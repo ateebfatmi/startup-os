@@ -1,24 +1,48 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { io, Socket } from "socket.io-client";
 import { createSupabaseBrowserClient, hasSupabaseConfig } from "@/lib/supabase/client";
+import { isUuid } from "@/features/workspace/workspace-service";
 import type { ConnectionState, PlayerSnapshot } from "@/features/virtual-office/types";
 import { isPlayerSnapshot, normalizeSnapshot } from "./protocol";
+
+export type OfficeBroadcastEvent =
+  | { type: "emote"; senderId: string; senderName: string; emote: string; timestamp: number }
+  | { type: "ring"; senderId: string; senderName: string; targetId: string; timestamp: number }
+  | { type: "desk_claim"; deskId: string; occupantName: string | null; playerId: string };
+
+function isOfficeBroadcastEvent(value: unknown): value is OfficeBroadcastEvent {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  if (candidate.type === "emote") {
+    return typeof candidate.senderId === "string" && typeof candidate.senderName === "string" && typeof candidate.emote === "string";
+  }
+  if (candidate.type === "ring") {
+    return typeof candidate.senderId === "string" && typeof candidate.senderName === "string" && typeof candidate.targetId === "string";
+  }
+  if (candidate.type === "desk_claim") {
+    return typeof candidate.deskId === "string" && (candidate.occupantName === null || typeof candidate.occupantName === "string");
+  }
+  return false;
+}
 
 export type MultiplayerEvents = {
   onPlayer: (player: PlayerSnapshot) => void;
   onLeave: (playerId: string) => void;
   onState: (state: ConnectionState, label: string) => void;
+  onOfficeEvent?: (event: OfficeBroadcastEvent) => void;
 };
 
 export interface MultiplayerTransport {
   connect(events: MultiplayerEvents): Promise<void>;
   publish(snapshot: PlayerSnapshot): Promise<void>;
+  broadcastEvent?: (event: OfficeBroadcastEvent) => Promise<void>;
   disconnect(): Promise<void>;
 }
 
 type BrowserMessage =
   | { type: "join" | "snapshot" | "heartbeat"; player: PlayerSnapshot }
-  | { type: "leave"; playerId: string };
+  | { type: "leave"; playerId: string }
+  | { type: "office-event"; event: OfficeBroadcastEvent };
 
 export class BrowserChannelTransport implements MultiplayerTransport {
   private channel: BroadcastChannel | null = null;
@@ -61,6 +85,9 @@ export class BrowserChannelTransport implements MultiplayerTransport {
         if (message.type === "join" && this.latest) this.post({ type: "snapshot", player: this.latest });
       }
       if (message.type === "leave" && typeof message.playerId === "string") events.onLeave(message.playerId);
+      if (message.type === "office-event" && isOfficeBroadcastEvent(message.event)) {
+        events.onOfficeEvent?.(message.event);
+      }
     };
     this.heartbeat = setInterval(() => { if (this.latest) this.post({ type: "heartbeat", player: { ...this.latest, updatedAt: Date.now() } }); }, 5_000);
     events.onState("connected", "Local network");
@@ -69,6 +96,10 @@ export class BrowserChannelTransport implements MultiplayerTransport {
   async publish(snapshot: PlayerSnapshot) {
     this.latest = normalizeSnapshot(snapshot);
     this.post({ type: "snapshot", player: this.latest });
+  }
+
+  async broadcastEvent(event: OfficeBroadcastEvent) {
+    this.post({ type: "office-event", event });
   }
 
   async disconnect() {
@@ -91,24 +122,52 @@ export class BrowserChannelTransport implements MultiplayerTransport {
 
 export class SupabaseRealtimeTransport implements MultiplayerTransport {
   private channel: RealtimeChannel | null = null;
+  private fallback: BrowserChannelTransport | null = null;
+  private fallbackTimer: ReturnType<typeof setTimeout> | null = null;
   private events: MultiplayerEvents | null = null;
   private latest: PlayerSnapshot | null = null;
   private supabase = createSupabaseBrowserClient();
 
   constructor(private readonly workspaceId: string, private readonly playerId: string) {}
 
+  private async teardownChannel() {
+    if (this.fallbackTimer) {
+      clearTimeout(this.fallbackTimer);
+      this.fallbackTimer = null;
+    }
+    if (this.channel) {
+      try {
+        await this.channel.untrack();
+        await this.channel.unsubscribe();
+        await this.supabase.removeChannel(this.channel);
+      } catch {
+        // Ignore teardown errors during reconnect/fallback transitions
+      }
+      this.channel = null;
+    }
+  }
+
+  private async activateFallback(events: MultiplayerEvents) {
+    if (this.fallback) return;
+    await this.teardownChannel();
+    this.fallback = new BrowserChannelTransport(this.workspaceId);
+    await this.fallback.connect(events);
+    if (this.latest) await this.fallback.publish(this.latest);
+  }
+
   async connect(events: MultiplayerEvents) {
     this.events = events;
     events.onState("connecting", "Supabase Realtime");
 
+    const { data } = await this.supabase.auth.getSession();
+    if (!data.session) {
+      await this.activateFallback(events);
+      return;
+    }
+
     // Clean up any existing channel with the same topic before subscribing
     const topic = `workspace:${this.workspaceId}`;
-    if (this.channel) {
-      await this.channel.untrack();
-      await this.channel.unsubscribe();
-      await this.supabase.removeChannel(this.channel);
-      this.channel = null;
-    }
+    await this.teardownChannel();
 
     // Also remove any existing channel on the client with the same topic
     const existingChannels = this.supabase.getChannels();
@@ -120,6 +179,13 @@ export class SupabaseRealtimeTransport implements MultiplayerTransport {
       }
     }
 
+    let hasConnectedOnce = false;
+    this.fallbackTimer = setTimeout(() => {
+      if (!hasConnectedOnce && !this.fallback && this.events) {
+        void this.activateFallback(this.events);
+      }
+    }, 5_000);
+
     this.channel = this.supabase.channel(topic, {
       config: { private: true, presence: { key: this.playerId }, broadcast: { self: false, ack: false } },
     });
@@ -128,19 +194,35 @@ export class SupabaseRealtimeTransport implements MultiplayerTransport {
       .on("broadcast", { event: "player-transform" }, ({ payload }) => {
         if (isPlayerSnapshot(payload)) events.onPlayer(normalizeSnapshot(payload));
       })
+      .on("broadcast", { event: "office-event" }, ({ payload }) => {
+        if (isOfficeBroadcastEvent(payload)) events.onOfficeEvent?.(payload);
+      })
       .on("presence", { event: "leave" }, ({ key }) => { if (key) events.onLeave(key); })
       .subscribe(async (status) => {
         if (status === "SUBSCRIBED") {
+          hasConnectedOnce = true;
+          if (this.fallbackTimer) {
+            clearTimeout(this.fallbackTimer);
+            this.fallbackTimer = null;
+          }
           events.onState("connected", "Supabase Realtime");
           if (this.latest) await this.channel?.track(this.latest);
+        } else if ((status === "CHANNEL_ERROR" || status === "TIMED_OUT") && !hasConnectedOnce) {
+          await this.activateFallback(events);
         } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
           events.onState("reconnecting", "Supabase Realtime");
-        } else if (status === "CLOSED") events.onState("offline", "Supabase Realtime");
+        } else if (status === "CLOSED") {
+          if (!this.fallback) events.onState("offline", "Supabase Realtime");
+        }
       });
   }
 
   async publish(snapshot: PlayerSnapshot) {
     this.latest = normalizeSnapshot(snapshot);
+    if (this.fallback) {
+      await this.fallback.publish(this.latest);
+      return;
+    }
     if (!this.channel) return;
     await Promise.all([
       this.channel.send({ type: "broadcast", event: "player-transform", payload: this.latest }),
@@ -148,12 +230,21 @@ export class SupabaseRealtimeTransport implements MultiplayerTransport {
     ]);
   }
 
+  async broadcastEvent(event: OfficeBroadcastEvent) {
+    if (this.fallback) {
+      await this.fallback.broadcastEvent(event);
+      return;
+    }
+    if (!this.channel) return;
+    await this.channel.send({ type: "broadcast", event: "office-event", payload: event });
+  }
+
   async disconnect() {
-    if (this.channel) {
-      await this.channel.untrack();
-      await this.channel.unsubscribe();
-      await this.supabase.removeChannel(this.channel);
-      this.channel = null;
+    await this.teardownChannel();
+    if (this.fallback) {
+      await this.fallback.disconnect();
+      this.fallback = null;
+      return;
     }
     this.events?.onState("offline", "Supabase Realtime");
   }
@@ -215,6 +306,12 @@ export class SocketIOMultiplayerTransport implements MultiplayerTransport {
       this.events?.onLeave(playerId);
     });
 
+    this.socket.on("office:event", (event: unknown) => {
+      if (isOfficeBroadcastEvent(event)) {
+        this.events?.onOfficeEvent?.(event);
+      }
+    });
+
     this.socket.on("connect_error", () => {
       this.events?.onState("reconnecting", "Socket.IO Multiplayer");
     });
@@ -230,6 +327,11 @@ export class SocketIOMultiplayerTransport implements MultiplayerTransport {
     this.socket.emit("player:move", this.latest);
   }
 
+  async broadcastEvent(event: OfficeBroadcastEvent) {
+    if (!this.socket?.connected) return;
+    this.socket.emit("office:event", event);
+  }
+
   async disconnect() {
     this.socket?.disconnect();
     this.socket = null;
@@ -241,5 +343,17 @@ export function createTransport(workspaceId: string, playerId: string): Multipla
   if (process.env.NEXT_PUBLIC_REALTIME_URL) {
     return new SocketIOMultiplayerTransport(workspaceId, playerId);
   }
-  return hasSupabaseConfig ? new SupabaseRealtimeTransport(workspaceId, playerId) : new BrowserChannelTransport(workspaceId);
+  return hasSupabaseConfig && isUuid(workspaceId)
+    ? new SupabaseRealtimeTransport(workspaceId, playerId)
+    : new BrowserChannelTransport(workspaceId);
+}
+
+let activeTransport: MultiplayerTransport | null = null;
+
+export function setActiveMultiplayerTransport(transport: MultiplayerTransport | null) {
+  activeTransport = transport;
+}
+
+export function dispatchOfficeEvent(event: OfficeBroadcastEvent) {
+  void activeTransport?.broadcastEvent?.(event);
 }

@@ -45,7 +45,8 @@ import { BillingView } from "./billing-view";
 import { AnalyticsView } from "./analytics-view";
 import { IntegrationsView } from "./integrations-view";
 import { loadOfficeObjects } from "./office-object-service";
-import { useProximityAudio, type ProximityAudioController } from "@/features/communication/use-proximity-audio";
+import { useProximityAudio, computeSpatialGain, isAtSpotlight, type ProximityAudioController } from "@/features/communication/use-proximity-audio";
+import { applySpeakerDevice, MEDIA_DEVICES_CHANGED_EVENT } from "@/features/communication/audio-devices";
 import { DEFAULT_OFFICE_DESIGN } from "@/features/virtual-office/office-design";
 import { OFFICE_ROOMS } from "@/features/virtual-office/office-data";
 import { ArcadePanel } from "@/features/virtual-office/arcade-panel";
@@ -206,6 +207,7 @@ function WorkspaceContent({ identity, workspaces, selectWorkspace }: { identity:
   const router = useRouter();
   const { signOut } = useClerk();
   useEffect(() => {
+    useOfficeStore.getState().setActiveWorkspaceId(identity.workspaceId);
     let active = true;
     void Promise.all([loadOfficeDesign(identity.workspaceId), loadOfficeObjects(identity.workspaceId)]).then(([design, objects]) => {
       if (active) { useOfficeStore.getState().setOfficeDesign(design); useOfficeStore.getState().setOfficeObjects(objects); }
@@ -323,6 +325,9 @@ function WorkspaceContent({ identity, workspaces, selectWorkspace }: { identity:
                 workspaceId={identity.workspaceId}
               />
               <SpatialOverlays displayName={identity.displayName} />
+              {huddle.status === "connected" && activePanel !== "meeting" && (
+                <ProximityAudioMixer participants={Object.values(huddle.participants)} />
+              )}
               {!hasSupabaseConfig && <AITeammateDialog />}
               <AvatarCustomizationDialog
                 open={avatarDialogOpen}
@@ -1650,10 +1655,76 @@ function MeetingPanel({ huddle }: { huddle: HuddleController }) {
   </div>;
 }
 
+function ProximityAudioMixer({ participants }: { participants: CallParticipant[] }) {
+  return (
+    <div className="sr-only" aria-hidden="true">
+      {participants.filter((p) => !p.isLocal).map((participant) => (
+        <RemoteSpatialAudio key={participant.id} participant={participant} />
+      ))}
+    </div>
+  );
+}
+
+function RemoteSpatialAudio({ participant }: { participant: CallParticipant }) {
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const localPlayer = useOfficeStore((state) => state.player);
+  const remotePlayer = useOfficeStore((state) => state.remotePlayers[participant.id]);
+  const inSpotlight = useOfficeStore((state) => state.inSpotlight);
+  const isQuietMode = useOfficeStore((state) => state.isQuietMode);
+
+  useEffect(() => {
+    const el = audioRef.current;
+    if (!el) return;
+    el.srcObject = participant.stream;
+    void applySpeakerDevice(el);
+    const onDeviceChange = () => void applySpeakerDevice(el);
+    window.addEventListener(MEDIA_DEVICES_CHANGED_EVENT, onDeviceChange);
+    return () => window.removeEventListener(MEDIA_DEVICES_CHANGED_EVENT, onDeviceChange);
+  }, [participant.stream]);
+
+  useEffect(() => {
+    const el = audioRef.current;
+    if (!el) return;
+    const remoteSpotlight = remotePlayer ? isAtSpotlight(remotePlayer.x, remotePlayer.z) : false;
+    const spotlight = inSpotlight || remoteSpotlight;
+    const distance = remotePlayer ? Math.hypot(remotePlayer.x - localPlayer.x, remotePlayer.z - localPlayer.z) : 0;
+    const maxRadius = isQuietMode ? 1.65 : 4.4;
+    el.volume = remotePlayer ? computeSpatialGain(distance, maxRadius, spotlight) : 1;
+  }, [inSpotlight, isQuietMode, localPlayer.x, localPlayer.z, remotePlayer]);
+
+  return <audio ref={audioRef} autoPlay playsInline />;
+}
+
 function VideoTile({ participant }: { participant: CallParticipant }) {
   const video = useRef<HTMLVideoElement>(null);
   const speaking = useSpeakingIndicator(participant.stream, participant.microphoneEnabled);
-  useEffect(() => { if (video.current) video.current.srcObject = participant.stream; }, [participant.stream]);
+  const localPlayer = useOfficeStore((state) => state.player);
+  const remotePlayer = useOfficeStore((state) => state.remotePlayers[participant.id]);
+  const inSpotlight = useOfficeStore((state) => state.inSpotlight);
+  const isQuietMode = useOfficeStore((state) => state.isQuietMode);
+
+  useEffect(() => {
+    const el = video.current;
+    if (!el) return;
+    el.srcObject = participant.stream;
+    if (!participant.isLocal) {
+      void applySpeakerDevice(el);
+      const onDeviceChange = () => void applySpeakerDevice(el);
+      window.addEventListener(MEDIA_DEVICES_CHANGED_EVENT, onDeviceChange);
+      return () => window.removeEventListener(MEDIA_DEVICES_CHANGED_EVENT, onDeviceChange);
+    }
+  }, [participant.isLocal, participant.stream]);
+
+  useEffect(() => {
+    const el = video.current;
+    if (!el || participant.isLocal) return;
+    const remoteSpotlight = remotePlayer ? isAtSpotlight(remotePlayer.x, remotePlayer.z) : false;
+    const spotlight = inSpotlight || remoteSpotlight;
+    const distance = remotePlayer ? Math.hypot(remotePlayer.x - localPlayer.x, remotePlayer.z - localPlayer.z) : 0;
+    const maxRadius = isQuietMode ? 1.65 : 4.4;
+    el.volume = remotePlayer ? computeSpatialGain(distance, maxRadius, spotlight) : 1;
+  }, [inSpotlight, isQuietMode, localPlayer.x, localPlayer.z, participant.isLocal, remotePlayer]);
+
   return <article className={`relative aspect-video overflow-hidden rounded-2xl bg-[#1d3027] text-white ring-2 transition ${speaking ? "ring-[#c8f560]" : "ring-transparent"}`}><video ref={video} autoPlay playsInline muted={participant.isLocal} className={`h-full w-full object-cover ${participant.isLocal && !participant.screenSharing ? "-scale-x-100" : ""}`} />{!participant.cameraEnabled && !participant.screenSharing && <div className="absolute inset-0 grid place-items-center"><div className="grid h-16 w-16 place-items-center rounded-full bg-[#c8f560] text-xl font-bold text-[#173f2b]">{participant.name.slice(0, 2).toUpperCase()}</div></div>}{participant.screenSharing && <span className="absolute left-3 top-3 rounded-full bg-[#c8f560] px-2.5 py-1 text-[10px] font-bold text-[#173f2b]">PRESENTING</span>}<div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/70 to-transparent p-3 pt-8"><span className="text-sm font-semibold">{participant.name}</span><div className="flex items-center gap-1.5">{speaking && <span className="text-[10px] font-bold text-[#c8f560]">Speaking</span>}{participant.connectionState === "connecting" && <Loader2 className="animate-spin" size={14} />}{participant.microphoneEnabled ? <Mic size={14} /> : <MicOff size={14} />}</div></div></article>;
 }
 

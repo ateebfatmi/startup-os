@@ -1,5 +1,6 @@
 import type { CallParticipant, MediaState, PeerState, SignalMessage } from "./types";
 import type { SignalingTransport } from "./signaling";
+import { getSavedMediaPreferences } from "./audio-devices";
 
 type CallEngineEvents = {
   onParticipant: (participant: CallParticipant) => void;
@@ -25,7 +26,16 @@ export class CallEngine {
   ) {}
 
   async join(withVideo: boolean) {
-    this.localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: withVideo });
+    const { micId, cameraId } = getSavedMediaPreferences();
+    const audioConstraint: MediaTrackConstraints | boolean = micId ? { deviceId: { ideal: micId } } : true;
+    const videoConstraint: MediaTrackConstraints | boolean = withVideo
+      ? (cameraId ? { deviceId: { ideal: cameraId } } : true)
+      : false;
+    try {
+      this.localStream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraint, video: videoConstraint });
+    } catch {
+      this.localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: withVideo });
+    }
     this.cameraTrack = this.localStream.getVideoTracks()[0] ?? null;
     await this.signaling.connect((message) => { void this.handleSignal(message); });
     this.active = true;

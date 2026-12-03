@@ -7,6 +7,19 @@ import type { HuddleController } from "./use-huddle";
 
 const ENTER_RADIUS = 3.2;
 const EXIT_RADIUS = 4.4;
+export const SPOTLIGHT_POS = { x: -7.5, z: -2.8, radius: 1.25 } as const;
+
+export function isAtSpotlight(x: number, z: number): boolean {
+  return Math.hypot(x - SPOTLIGHT_POS.x, z - SPOTLIGHT_POS.z) <= SPOTLIGHT_POS.radius;
+}
+
+export function computeSpatialGain(distance: number, maxRadius = EXIT_RADIUS, isSpotlight = false): number {
+  if (isSpotlight) return 1;
+  if (!Number.isFinite(distance) || distance <= 0.8) return 1;
+  if (maxRadius <= 0.8 || distance >= maxRadius) return 0;
+  const normalized = (distance - 0.8) / (maxRadius - 0.8);
+  return Math.max(0.08, Number((1 - normalized * 0.92).toFixed(3)));
+}
 
 export type ProximityGroup = { roomId: string; memberIds: string[]; names: string[] } | null;
 
@@ -20,13 +33,27 @@ export function computeProximityGroup(
   players: PlayerSnapshot[],
   localId: string,
   previous: ProximityGroup,
-  options?: { enterRadius?: number; exitRadius?: number; paused?: boolean },
+  options?: { enterRadius?: number; exitRadius?: number; paused?: boolean; spotlightActive?: boolean },
 ): ProximityGroup {
   if (options?.paused) return null;
   const enterRadius = options?.enterRadius ?? ENTER_RADIUS;
   const exitRadius = options?.exitRadius ?? EXIT_RADIUS;
-  const local = players.find((player) => player.id === localId); if (!local) return null;
+  const local = players.find((player) => player.id === localId);
+  if (!local || local.isGhost) return null;
   const byId = new Map(players.map((player) => [player.id, player]));
+
+  const spotlightBroadcast = Boolean(options?.spotlightActive) || players.some((p) => !p.isGhost && isAtSpotlight(p.x, p.z));
+  if (spotlightBroadcast) {
+    const broadcastIds = players.filter((p) => !p.isGhost).map((p) => p.id).sort();
+    return broadcastIds.length > 1
+      ? {
+          roomId: "proximity-townhall-spotlight",
+          memberIds: broadcastIds,
+          names: broadcastIds.filter((id) => id !== localId).map((id) => byId.get(id)?.name || "Teammate"),
+        }
+      : null;
+  }
+
   const members = new Set([localId]);
   let changed = true;
   while (changed) {
@@ -46,6 +73,7 @@ export function computeProximityGroup(
 export function useProximityAudio(huddle: HuddleController) {
   const [enabled, setEnabled] = useState(false);
   const [group, setGroup] = useState<ProximityGroup>(null);
+  const inSpotlight = useOfficeStore((state) => state.inSpotlight);
 
   useEffect(() => {
     const sample = () => {
@@ -53,6 +81,7 @@ export function useProximityAudio(huddle: HuddleController) {
       const players = [state.player, ...Object.values(state.remotePlayers)];
       const next = computeProximityGroup(players, state.player.id, group, {
         paused: state.isGhost,
+        spotlightActive: state.inSpotlight,
         enterRadius: state.isQuietMode ? 1.15 : ENTER_RADIUS,
         exitRadius: state.isQuietMode ? 1.65 : EXIT_RADIUS,
       });
@@ -77,7 +106,8 @@ export function useProximityAudio(huddle: HuddleController) {
 
   const toggle = useCallback(() => setEnabled((value) => !value), []);
   const active = enabled && Boolean(group) && activeRoomId === group?.roomId && status === "connected";
-  return { enabled, active, group, toggle, status };
+  const spotlightActive = inSpotlight || group?.roomId === "proximity-townhall-spotlight";
+  return { enabled, active, group, toggle, status, spotlightActive };
 }
 
 export type ProximityAudioController = ReturnType<typeof useProximityAudio>;

@@ -5,35 +5,16 @@ import { Hash, Lock, Send, Smile, MessageSquare, Plus, Search } from "lucide-rea
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import type { ChatChannel, ChatMessage } from "./messaging-types";
-
-const INITIAL_CHANNELS: ChatChannel[] = [
-  { id: "c-general", workspaceId: "demo", name: "general", description: "Company-wide startup announcements and updates", isPrivate: false },
-  { id: "c-engineering", workspaceId: "demo", name: "engineering", description: "Architecture, sprints, and code reviews", isPrivate: false },
-  { id: "c-design", workspaceId: "demo", name: "design", description: "Design system, Figma explorations, and UI specs", isPrivate: false },
-  { id: "c-founders", workspaceId: "demo", name: "founders", description: "Strategy, investor updates, and board meetings", isPrivate: true },
-];
-
-const INITIAL_MESSAGES: ChatMessage[] = [
-  {
-    id: "m-1",
-    workspaceId: "demo",
-    channelId: "c-general",
-    senderId: "dev-alex",
-    senderName: "Alex Mercer",
-    content: "Welcome to CrewVilla Virtual Office! 🚀 Check out the 3D office and grab a desk in engineering.",
-    reactions: { "🚀": ["Maya Lin"], "👍": ["You"] },
-    createdAt: Date.now() - 3600000,
-  },
-  {
-    id: "m-2",
-    workspaceId: "demo",
-    channelId: "c-general",
-    senderId: "design-maya",
-    senderName: "Maya Lin",
-    content: "Just updated the biophilic lounge styling in the Office Design studio. Let me know what you think!",
-    createdAt: Date.now() - 1800000,
-  },
-];
+import {
+  computeNextReactions,
+  createDefaultChannels,
+  createDefaultMessages,
+  createWorkspaceChannel,
+  loadWorkspaceMessaging,
+  sendWorkspaceMessage,
+  subscribeToWorkspaceMessages,
+  toggleWorkspaceReaction,
+} from "./messaging-service";
 
 const QUICK_REACTIONS = ["👍", "🚀", "❤️", "🔥"] as const;
 
@@ -44,12 +25,9 @@ export function ChatView({
   workspaceId: string;
   displayName: string;
 }) {
-  const channelsKey = `crewvilla-chat-channels:${workspaceId}`;
-  const messagesKey = `crewvilla-chat-messages:${workspaceId}`;
-
-  const [channels, setChannels] = useState<ChatChannel[]>(INITIAL_CHANNELS);
+  const [channels, setChannels] = useState<ChatChannel[]>(() => createDefaultChannels(workspaceId));
   const [activeChannelId, setActiveChannelId] = useState<string>("c-general");
-  const [messages, setMessages] = useState<ChatMessage[]>(INITIAL_MESSAGES);
+  const [messages, setMessages] = useState<ChatMessage[]>(() => createDefaultMessages(workspaceId));
   const [inputContent, setInputContent] = useState("");
   const [channelQuery, setChannelQuery] = useState("");
   const [newChannelOpen, setNewChannelOpen] = useState(false);
@@ -58,33 +36,30 @@ export function ChatView({
   const [newChannelPrivate, setNewChannelPrivate] = useState(false);
 
   useEffect(() => {
-    try {
-      const savedChannels = window.localStorage.getItem(channelsKey);
-      if (savedChannels) setChannels(JSON.parse(savedChannels) as ChatChannel[]);
-      const savedMessages = window.localStorage.getItem(messagesKey);
-      if (savedMessages) setMessages(JSON.parse(savedMessages) as ChatMessage[]);
-    } catch {
-      // Ignore storage read errors
-    }
-  }, [channelsKey, messagesKey]);
-
-  const persistMessages = (next: ChatMessage[]) => {
-    setMessages(next);
-    try {
-      window.localStorage.setItem(messagesKey, JSON.stringify(next));
-    } catch {
-      // Ignore storage write errors
-    }
-  };
-
-  const persistChannels = (next: ChatChannel[]) => {
-    setChannels(next);
-    try {
-      window.localStorage.setItem(channelsKey, JSON.stringify(next));
-    } catch {
-      // Ignore storage write errors
-    }
-  };
+    let active = true;
+    void loadWorkspaceMessaging(workspaceId).then((loaded) => {
+      if (!active) return;
+      setChannels(loaded.channels);
+      setMessages(loaded.messages);
+      if (loaded.channels.length > 0) {
+        setActiveChannelId((current) =>
+          loaded.channels.some((c) => c.id === current) ? current : loaded.channels[0].id
+        );
+      }
+    });
+    const unsubscribe = subscribeToWorkspaceMessages(workspaceId, {
+      onChannelsUpdated: (nextChannels) => {
+        if (active) setChannels(nextChannels);
+      },
+      onMessagesUpdated: (nextMessages) => {
+        if (active) setMessages(nextMessages);
+      },
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [workspaceId]);
 
   const activeChannel = channels.find((c) => c.id === activeChannelId) || channels[0];
   const visibleChannels = channels.filter((c) =>
@@ -94,56 +69,60 @@ export function ChatView({
 
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inputContent.trim()) return;
+    const content = inputContent.trim();
+    if (!content) return;
 
-    const newMessage: ChatMessage = {
-      id: `m-${Date.now()}`,
+    const optimisticId = `m-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const optimistic: ChatMessage = {
+      id: optimisticId,
       workspaceId,
       channelId: activeChannel.id,
       senderId: "local-user",
       senderName: displayName || "You",
-      content: inputContent.trim(),
+      content,
+      reactions: {},
       createdAt: Date.now(),
     };
-
-    persistMessages([...messages, newMessage]);
+    setMessages((prev) => [...prev, optimistic]);
     setInputContent("");
+
+    void sendWorkspaceMessage(workspaceId, {
+      channelId: activeChannel.id,
+      content,
+      senderName: displayName || "You",
+    }).then((persisted) => {
+      setMessages((prev) => prev.map((m) => (m.id === optimisticId ? persisted : m)));
+    });
   };
 
   const toggleReaction = (messageId: string, emoji: string) => {
     const actor = displayName || "You";
-    persistMessages(
-      messages.map((msg) => {
-        if (msg.id !== messageId) return msg;
-        const current = msg.reactions || {};
-        const users = current[emoji] || [];
-        const exists = users.includes(actor);
-        const nextUsers = exists ? users.filter((u) => u !== actor) : [...users, actor];
-        const nextReactions = { ...current };
-        if (nextUsers.length === 0) delete nextReactions[emoji];
-        else nextReactions[emoji] = nextUsers;
-        return { ...msg, reactions: nextReactions };
-      })
-    );
+    setMessages((prev) => {
+      const next = prev.map((msg) =>
+        msg.id === messageId
+          ? { ...msg, reactions: computeNextReactions(msg.reactions, emoji, actor) }
+          : msg
+      );
+      void toggleWorkspaceReaction(workspaceId, next, messageId, emoji, actor);
+      return next;
+    });
   };
 
   const handleCreateChannel = (e: React.FormEvent) => {
     e.preventDefault();
     const slug = newChannelName.trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-|-$/g, "");
     if (!slug) return;
-    const channel: ChatChannel = {
-      id: `c-${slug}-${Date.now().toString(36)}`,
-      workspaceId,
-      name: slug,
-      description: newChannelDesc.trim() || "Team discussion channel",
-      isPrivate: newChannelPrivate,
-    };
-    persistChannels([...channels, channel]);
-    setActiveChannelId(channel.id);
+    const description = newChannelDesc.trim() || "Team discussion channel";
+    const isPrivate = newChannelPrivate;
     setNewChannelName("");
     setNewChannelDesc("");
     setNewChannelPrivate(false);
     setNewChannelOpen(false);
+
+    void createWorkspaceChannel(workspaceId, { name: slug, description, isPrivate }).then((channel) => {
+      setChannels((prev) => (prev.some((c) => c.id === channel.id) ? prev : [...prev, channel]));
+      setActiveChannelId(channel.id);
+    });
   };
 
   return (

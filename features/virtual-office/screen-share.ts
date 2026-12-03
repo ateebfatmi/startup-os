@@ -5,9 +5,10 @@ import { playChime } from "./audio";
 
 export async function startScreenShare(presenterName = "You") {
   if (typeof window === "undefined" || !navigator.mediaDevices?.getDisplayMedia) {
-    alert("Screen sharing is not supported in this browser environment.");
+    useOfficeStore.getState().setScreenShareError("Screen sharing is not supported in this browser environment.");
     return false;
   }
+  useOfficeStore.getState().setScreenShareError(null);
 
   try {
     const stream = await navigator.mediaDevices.getDisplayMedia({

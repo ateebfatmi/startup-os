@@ -14,7 +14,10 @@ import { OFFICE_ROOMS } from "./office-data";
 export function SpatialOverlays({ displayName }: { displayName: string }) {
   const playerRoomId = useOfficeStore((state) => state.player.roomId);
   const inPhoneBooth = useOfficeStore((state) => state.player.inPhoneBooth ?? false);
+  const inSpotlight = useOfficeStore((state) => state.inSpotlight);
   const isScreenSharing = useOfficeStore((state) => state.isScreenSharing);
+  const screenShareError = useOfficeStore((state) => state.screenShareError);
+  const setScreenShareError = useOfficeStore((state) => state.setScreenShareError);
   const presenterName = useOfficeStore((state) => state.presenterName);
   const boardroomSlide = useOfficeStore((state) => state.boardroomSlide);
   const nextBoardroomSlide = useOfficeStore((state) => state.nextBoardroomSlide);
@@ -127,6 +130,18 @@ export function SpatialOverlays({ displayName }: { displayName: string }) {
   return (
     <>
       {/* 1. Gather.town Top Audio Perimeter HUD (Private Space / Proximity Audio / Spotlight / Quiet Mode) */}
+      {screenShareError && (
+        <div className="absolute top-14 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full border border-red-400/30 bg-[#2d1616]/95 px-4 py-1.5 text-xs text-red-100 shadow-lg backdrop-blur-md">
+          <span>{screenShareError}</span>
+          <button
+            type="button"
+            onClick={() => setScreenShareError(null)}
+            className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold hover:bg-white/20 cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
       <div className="absolute top-3.5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-white/10 px-4 py-1.5 text-xs shadow-xl backdrop-blur-md transition-all duration-200 select-none bg-[#121c17]/90 text-white">
         {isGhost ? (
           <>
@@ -147,6 +162,15 @@ export function SpatialOverlays({ displayName }: { displayName: string }) {
             </span>
             <span className="text-white/30">·</span>
             <span className="text-[11px] text-white/70">1m adjacent hearing only</span>
+          </>
+        ) : inSpotlight ? (
+          <>
+            <span className="flex h-2 w-2 rounded-full bg-[#ffd24d] animate-ping" />
+            <span className="font-bold text-[#ffd24d] flex items-center gap-1">
+              <span>Town Hall Spotlight</span>
+            </span>
+            <span className="text-white/30">·</span>
+            <span className="text-[11px] text-white/80">Broadcasting to entire office</span>
           </>
         ) : inPhoneBooth ? (
           <>

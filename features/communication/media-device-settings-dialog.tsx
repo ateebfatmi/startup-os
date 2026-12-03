@@ -1,9 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Mic, Volume2, Video, Settings2, Check, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Mic, Volume2, Video, Settings2, Check, RefreshCw, Activity, Square } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import {
+  getSavedMediaPreferences,
+  MEDIA_CAMERA_KEY,
+  MEDIA_DEVICES_CHANGED_EVENT,
+  MEDIA_MIC_KEY,
+  MEDIA_SPEAKER_KEY,
+} from "./audio-devices";
 
 export interface MediaDeviceOption {
   deviceId: string;
@@ -27,10 +34,39 @@ export function MediaDeviceSettingsDialog({
   const [loading, setLoading] = useState(false);
   const [saved, setSaved] = useState(false);
 
-  const loadDevices = async () => {
+  const [testing, setTesting] = useState(false);
+  const [testError, setTestError] = useState<string | null>(null);
+  const [micLevel, setMicLevel] = useState(0);
+  const previewVideoRef = useRef<HTMLVideoElement | null>(null);
+  const testStreamRef = useRef<MediaStream | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const rafRef = useRef<number>(0);
+
+  const stopPreview = useCallback(() => {
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = 0;
+    }
+    if (testStreamRef.current) {
+      testStreamRef.current.getTracks().forEach((t) => t.stop());
+      testStreamRef.current = null;
+    }
+    if (previewVideoRef.current) {
+      previewVideoRef.current.srcObject = null;
+    }
+    if (audioCtxRef.current) {
+      void audioCtxRef.current.close().catch(() => {});
+      audioCtxRef.current = null;
+    }
+    setTesting(false);
+    setMicLevel(0);
+  }, []);
+
+  const loadDevices = useCallback(async () => {
     if (typeof navigator === "undefined" || !navigator.mediaDevices) return;
     setLoading(true);
     try {
+      const savedPrefs = getSavedMediaPreferences();
       const devices = await navigator.mediaDevices.enumerateDevices();
       const mics: MediaDeviceOption[] = [];
       const spks: MediaDeviceOption[] = [];
@@ -39,7 +75,7 @@ export function MediaDeviceSettingsDialog({
       devices.forEach((device) => {
         const option = {
           deviceId: device.deviceId,
-          label: device.label || `${device.kind} (${device.deviceId.slice(0, 5)})`,
+          label: device.label || `${device.kind} (${device.deviceId.slice(0, 5) || "default"})`,
         };
         if (device.kind === "audioinput") mics.push(option);
         else if (device.kind === "audiooutput") spks.push(option);
@@ -50,34 +86,87 @@ export function MediaDeviceSettingsDialog({
       setSpeakers(spks);
       setCameras(cams);
 
-      if (!selectedMic && mics.length > 0) setSelectedMic(mics[0].deviceId);
-      if (!selectedSpeaker && spks.length > 0) setSelectedSpeaker(spks[0].deviceId);
-      if (!selectedCamera && cams.length > 0) setSelectedCamera(cams[0].deviceId);
+      setSelectedMic((prev) => prev || savedPrefs.micId || mics[0]?.deviceId || "");
+      setSelectedSpeaker((prev) => prev || savedPrefs.speakerId || spks[0]?.deviceId || "");
+      setSelectedCamera((prev) => prev || savedPrefs.cameraId || cams[0]?.deviceId || "");
     } catch (err) {
       console.warn("Could not enumerate media devices:", err);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     if (open) {
       void loadDevices();
+    } else {
+      stopPreview();
     }
-  }, [open]);
+    return () => {
+      stopPreview();
+    };
+  }, [open, loadDevices, stopPreview]);
+
+  const toggleHardwareTest = async () => {
+    if (testing) {
+      stopPreview();
+      return;
+    }
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      setTestError("Camera and microphone testing is not supported in this browser.");
+      return;
+    }
+    setTestError(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: selectedMic ? { deviceId: { ideal: selectedMic } } : true,
+        video: selectedCamera ? { deviceId: { ideal: selectedCamera } } : true,
+      });
+      testStreamRef.current = stream;
+      setTesting(true);
+      if (previewVideoRef.current) {
+        previewVideoRef.current.srcObject = stream;
+      }
+      // Refresh device labels now that permission has been granted.
+      void loadDevices();
+
+      const AudioContextClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (AudioContextClass && stream.getAudioTracks().length > 0) {
+        const ctx = new AudioContextClass();
+        audioCtxRef.current = ctx;
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        const source = ctx.createMediaStreamSource(stream);
+        source.connect(analyser);
+        const data = new Uint8Array(analyser.frequencyBinCount);
+        const tick = () => {
+          analyser.getByteFrequencyData(data);
+          const avg = data.reduce((sum, v) => sum + v, 0) / data.length;
+          setMicLevel(Math.min(100, Math.round(avg * 1.8)));
+          rafRef.current = requestAnimationFrame(tick);
+        };
+        rafRef.current = requestAnimationFrame(tick);
+      }
+    } catch (err) {
+      stopPreview();
+      setTestError(err instanceof Error ? err.message : "Could not access microphone or camera.");
+    }
+  };
 
   if (!open) return null;
 
   const handleSave = () => {
     try {
       if (typeof window !== "undefined") {
-        window.localStorage.setItem("crewvilla-selected-mic", selectedMic);
-        window.localStorage.setItem("crewvilla-selected-speaker", selectedSpeaker);
-        window.localStorage.setItem("crewvilla-selected-camera", selectedCamera);
+        window.localStorage.setItem(MEDIA_MIC_KEY, selectedMic);
+        window.localStorage.setItem(MEDIA_SPEAKER_KEY, selectedSpeaker);
+        window.localStorage.setItem(MEDIA_CAMERA_KEY, selectedCamera);
+        window.dispatchEvent(new CustomEvent(MEDIA_DEVICES_CHANGED_EVENT));
       }
     } catch {
       // Ignore storage errors in restricted contexts
     }
+    stopPreview();
     setSaved(true);
     setTimeout(() => {
       setSaved(false);
@@ -87,7 +176,7 @@ export function MediaDeviceSettingsDialog({
 
   return (
     <Dialog open title="Audio & Video Settings" onClose={onClose}>
-      <div className="space-y-6">
+      <div className="space-y-5">
         <div className="flex items-center justify-between rounded-2xl bg-[#f7f5ee] p-4 text-[#17211b] border border-black/10">
           <div className="flex items-center gap-3">
             <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#173f2b] text-[#c8f560]">
@@ -95,13 +184,53 @@ export function MediaDeviceSettingsDialog({
             </div>
             <div>
               <h4 className="font-bold text-sm">Media Hardware</h4>
-              <p className="text-xs text-[#68736b]">Select your active microphone, speakers, and camera.</p>
+              <p className="text-xs text-[#68736b]">Select and test your microphone, speakers, and camera.</p>
             </div>
           </div>
-          <Button variant="ghost" size="icon" onClick={() => void loadDevices()} disabled={loading} title="Refresh devices">
-            <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
-          </Button>
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              variant={testing ? "solid" : "outline"}
+              size="sm"
+              onClick={() => void toggleHardwareTest()}
+              className="gap-1.5 text-xs"
+            >
+              {testing ? <Square size={12} /> : <Activity size={13} />}
+              {testing ? "Stop test" : "Test devices"}
+            </Button>
+            <Button variant="ghost" size="icon" onClick={() => void loadDevices()} disabled={loading} title="Refresh devices">
+              <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
+            </Button>
+          </div>
         </div>
+
+        {testError && (
+          <p className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">
+            {testError}
+          </p>
+        )}
+
+        {testing && (
+          <div className="space-y-2.5 rounded-2xl border border-black/10 bg-[#121c17] p-3 text-white">
+            <video
+              ref={previewVideoRef}
+              autoPlay
+              playsInline
+              muted
+              className="aspect-video w-full rounded-xl bg-black/40 object-cover -scale-x-100"
+            />
+            <div className="flex items-center gap-2.5">
+              <Mic size={14} className="shrink-0 text-[#c8f560]" />
+              <div className="h-2 flex-1 overflow-hidden rounded-full bg-white/15">
+                <div
+                  className="h-full rounded-full bg-[#c8f560] transition-[width] duration-75"
+                  style={{ width: `${micLevel}%` }}
+                />
+              </div>
+              <span className="w-8 text-right text-[10px] font-semibold text-white/75">{micLevel}%</span>
+            </div>
+          </div>
+        )}
 
         {/* Microphone */}
         <div className="space-y-2">

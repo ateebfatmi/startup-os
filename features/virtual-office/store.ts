@@ -5,6 +5,7 @@ import type { Availability, ConnectionState, InteractionKind, PlayerSnapshot } f
 import { DEFAULT_OFFICE_DESIGN, type OfficeDesignSettings } from "./office-design";
 import type { OfficeAssetKey, OfficeObject } from "./office-object-catalog";
 import { getOfficeRoomAt } from "./office-data";
+import { dispatchOfficeEvent } from "@/features/multiplayer/transport";
 
 type OfficeState = {
   player: PlayerSnapshot;
@@ -34,6 +35,9 @@ type OfficeState = {
   isScreenSharing: boolean;
   screenStream: MediaStream | null;
   presenterName: string | null;
+  activeWorkspaceId: string | null;
+  inSpotlight: boolean;
+  screenShareError: string | null;
   avatarStatus: Availability;
   zoomLevel: number;
   proximityPlayers: string[];
@@ -74,7 +78,9 @@ type OfficeState = {
   setLocatedPlayerId: (id: string | null) => void;
   claimDesk: (deskIndex: number, ownerName?: string) => void;
   unclaimDesk: (deskIndex: number) => void;
+  syncRemoteDeskClaim: (deskIndex: number, owner: { odId: string; name: string } | null) => void;
   ringTeammate: (targetId: string) => void;
+  receiveIncomingRing: (senderId: string, senderName: string) => void;
   dismissRing: (ringId: string) => void;
   toggleMapmaker: () => void;
   setIsMapmakerOpen: (open: boolean) => void;
@@ -89,6 +95,8 @@ type OfficeState = {
   prevBoardroomSlide: () => void;
   setBoardroomSlide: (slide: number) => void;
   setScreenSharing: (active: boolean, stream?: MediaStream | null, presenterName?: string | null) => void;
+  setActiveWorkspaceId: (workspaceId: string | null) => void;
+  setScreenShareError: (error: string | null) => void;
   setProximityPlayers: (players: string[]) => void;
   openAITeammate: (teammate: "dev" | "design" | "finance") => void;
   closeAITeammate: () => void;
@@ -218,6 +226,9 @@ export const useOfficeStore = create<OfficeState>((set) => {
   isScreenSharing: false,
   screenStream: null,
   presenterName: null,
+  activeWorkspaceId: null,
+  inSpotlight: false,
+  screenShareError: null,
   avatarStatus: "available",
   zoomLevel: 1.0,
   proximityPlayers: [],
@@ -235,7 +246,9 @@ export const useOfficeStore = create<OfficeState>((set) => {
   setPlayerTransform: (x, z, rotation) => set((state) => {
     const roomId = getOfficeRoomAt(x, z)?.id;
     const inPhoneBooth = Math.hypot(x - 2.4, z - (-6.4)) <= 1.4;
+    const inSpotlight = Math.hypot(x - (-7.5), z - (-2.8)) <= 1.25;
     return {
+      inSpotlight,
       player: {
         ...state.player,
         x,
@@ -290,6 +303,12 @@ export const useOfficeStore = create<OfficeState>((set) => {
   setLocatedPlayerId: (locatedPlayerId) => set({ locatedPlayerId }),
   claimDesk: (deskIndex, ownerName) => set((state) => {
     const name = ownerName || state.player.name;
+    dispatchOfficeEvent({
+      type: "desk_claim",
+      deskId: String(deskIndex),
+      occupantName: name,
+      playerId: state.player.id,
+    });
     return {
       claimedDesks: { ...state.claimedDesks, [deskIndex]: { odId: state.player.id, name } },
       player: { ...state.player, claimedDeskIndex: deskIndex }
@@ -298,19 +317,50 @@ export const useOfficeStore = create<OfficeState>((set) => {
   unclaimDesk: (deskIndex) => set((state) => {
     const claimedDesks = { ...state.claimedDesks };
     delete claimedDesks[deskIndex];
+    dispatchOfficeEvent({
+      type: "desk_claim",
+      deskId: String(deskIndex),
+      occupantName: null,
+      playerId: state.player.id,
+    });
     return {
       claimedDesks,
       player: { ...state.player, claimedDeskIndex: null }
     };
   }),
+  syncRemoteDeskClaim: (deskIndex, owner) => set((state) => {
+    const claimedDesks = { ...state.claimedDesks };
+    if (owner) claimedDesks[deskIndex] = owner;
+    else delete claimedDesks[deskIndex];
+    return { claimedDesks };
+  }),
   ringTeammate: (targetId) => set((state) => {
-    // If target is local, simulate incoming ring for feedback; otherwise broadcast
-    const target = state.remotePlayers[targetId];
-    const ring = {
-      id: `ring-${Date.now()}`,
-      senderName: state.player.name,
+    if (targetId === state.player.id) {
+      const ring = {
+        id: `ring-${Date.now()}`,
+        senderName: state.player.name,
+        senderId: state.player.id,
+        senderPosition: { x: state.player.x, z: state.player.z },
+        timestamp: Date.now(),
+      };
+      return { incomingRings: [ring, ...state.incomingRings.slice(0, 4)] };
+    }
+    dispatchOfficeEvent({
+      type: "ring",
       senderId: state.player.id,
-      senderPosition: { x: state.player.x, z: state.player.z },
+      senderName: state.player.name,
+      targetId,
+      timestamp: Date.now(),
+    });
+    return {};
+  }),
+  receiveIncomingRing: (senderId, senderName) => set((state) => {
+    const sender = state.remotePlayers[senderId];
+    const ring = {
+      id: `ring-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      senderName,
+      senderId,
+      senderPosition: sender ? { x: sender.x, z: sender.z } : { x: 0, z: 0 },
       timestamp: Date.now(),
     };
     return { incomingRings: [ring, ...state.incomingRings.slice(0, 4)] };
@@ -355,13 +405,24 @@ export const useOfficeStore = create<OfficeState>((set) => {
   nextBoardroomSlide: () => set((state) => ({ boardroomSlide: (state.boardroomSlide + 1) % 3 })),
   prevBoardroomSlide: () => set((state) => ({ boardroomSlide: (state.boardroomSlide - 1 + 3) % 3 })),
   setBoardroomSlide: (boardroomSlide) => set({ boardroomSlide }),
-  setScreenSharing: (isScreenSharing, screenStream = null, presenterName = null) => set({ isScreenSharing, screenStream, presenterName }),
+  setScreenSharing: (isScreenSharing, screenStream = null, presenterName = null) => set({ isScreenSharing, screenStream, presenterName, screenShareError: null }),
+  setActiveWorkspaceId: (activeWorkspaceId) => set({ activeWorkspaceId }),
+  setScreenShareError: (screenShareError) => set({ screenShareError }),
   setProximityPlayers: (proximityPlayers) => set({ proximityPlayers }),
   openAITeammate: (activeAITeammate) => set({ activeAITeammate }),
   closeAITeammate: () => set({ activeAITeammate: null }),
   triggerEmote: (emoji, playerId = "local") => set((state) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const player = playerId === "local" ? state.player : state.remotePlayers[playerId] || state.player;
+    if (playerId === "local") {
+      dispatchOfficeEvent({
+        type: "emote",
+        senderId: state.player.id,
+        senderName: state.player.name,
+        emote: emoji,
+        timestamp: Date.now(),
+      });
+    }
     const newEmote = { id, playerId, emoji, x: player.x, y: 1.8, z: player.z, createdAt: Date.now() };
     return { recentEmotes: [...state.recentEmotes.slice(-20), newEmote] };
   }),

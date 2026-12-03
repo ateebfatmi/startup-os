@@ -1,5 +1,6 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { createSupabaseBrowserClient, hasSupabaseConfig } from "@/lib/supabase/client";
+import { isUuid } from "@/features/workspace/workspace-service";
 import type { SignalMessage } from "./types";
 
 export interface SignalingTransport {
@@ -28,22 +29,54 @@ class BrowserSignalingTransport implements SignalingTransport {
 
 class SupabaseSignalingTransport implements SignalingTransport {
   private channel: RealtimeChannel | null = null;
+  private fallback: BrowserSignalingTransport | null = null;
   constructor(private readonly workspaceId: string, private readonly roomId: string) {}
   async connect(onMessage: (message: SignalMessage) => void) {
     const supabase = createSupabaseBrowserClient();
+    const { data } = await supabase.auth.getSession();
+    if (!data.session) {
+      this.fallback = new BrowserSignalingTransport(this.workspaceId, this.roomId);
+      await this.fallback.connect(onMessage);
+      return;
+    }
     this.channel = supabase.channel(`call:${this.workspaceId}:${this.roomId}`, { config: { private: true, broadcast: { self: false, ack: false } } });
     this.channel.on("broadcast", { event: "signal" }, ({ payload }) => { if (isSignalMessage(payload)) onMessage(payload); });
     await new Promise<void>((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error("Signaling timed out")), 5000);
       this.channel?.subscribe((status) => {
-        if (status === "SUBSCRIBED") resolve();
-        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") reject(new Error("Could not connect to call signaling."));
+        if (status === "SUBSCRIBED") {
+          clearTimeout(timeout);
+          resolve();
+        }
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          clearTimeout(timeout);
+          reject(new Error("Could not connect to call signaling."));
+        }
       });
+    }).catch(async () => {
+      await this.channel?.unsubscribe();
+      this.channel = null;
+      this.fallback = new BrowserSignalingTransport(this.workspaceId, this.roomId);
+      await this.fallback.connect(onMessage);
     });
   }
-  async send(message: SignalMessage) { await this.channel?.send({ type: "broadcast", event: "signal", payload: message }); }
-  async disconnect() { await this.channel?.unsubscribe(); this.channel = null; }
+  async send(message: SignalMessage) {
+    if (this.fallback) {
+      await this.fallback.send(message);
+      return;
+    }
+    await this.channel?.send({ type: "broadcast", event: "signal", payload: message });
+  }
+  async disconnect() {
+    if (this.fallback) {
+      await this.fallback.disconnect();
+      this.fallback = null;
+    }
+    await this.channel?.unsubscribe();
+    this.channel = null;
+  }
 }
 
 export function createSignalingTransport(workspaceId: string, roomId: string): SignalingTransport {
-  return hasSupabaseConfig ? new SupabaseSignalingTransport(workspaceId, roomId) : new BrowserSignalingTransport(workspaceId, roomId);
+  return hasSupabaseConfig && isUuid(workspaceId) ? new SupabaseSignalingTransport(workspaceId, roomId) : new BrowserSignalingTransport(workspaceId, roomId);
 }

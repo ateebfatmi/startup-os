@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { useOfficeStore } from "@/features/virtual-office/store";
 import type { PlayerSnapshot } from "@/features/virtual-office/types";
 import { NETWORK_RATE_HZ, snapshotChanged, STALE_PLAYER_MS, STALE_PLAYER_SWEEP_MS } from "./protocol";
-import { createTransport } from "./transport";
+import { createTransport, setActiveMultiplayerTransport } from "./transport";
 
 const AVATAR_COLORS = ["#58a77b", "#6c86d9", "#d06fa9", "#e5a13e", "#7863c6"];
 
@@ -24,6 +24,7 @@ export function useMultiplayer(workspaceId: string) {
     const store = useOfficeStore.getState();
     store.setPlayerIdentity(identity);
     const transport = createTransport(workspaceId, identity.id);
+    setActiveMultiplayerTransport(transport);
     let previous: PlayerSnapshot | null = null;
     let disposed = false;
 
@@ -31,6 +32,24 @@ export function useMultiplayer(workspaceId: string) {
       onPlayer: (player) => useOfficeStore.getState().upsertRemotePlayer(player),
       onLeave: (id) => useOfficeStore.getState().removeRemotePlayer(id),
       onState: (state, label) => useOfficeStore.getState().setConnectionState(state, label),
+      onOfficeEvent: (event) => {
+        const currentStore = useOfficeStore.getState();
+        if (event.type === "emote") {
+          currentStore.triggerEmote(event.emote, event.senderId);
+        } else if (event.type === "ring") {
+          if (event.targetId === currentStore.player.id || event.targetId === "all") {
+            currentStore.receiveIncomingRing(event.senderId, event.senderName);
+          }
+        } else if (event.type === "desk_claim") {
+          const deskIndex = Number(event.deskId);
+          if (!Number.isNaN(deskIndex)) {
+            currentStore.syncRemoteDeskClaim(
+              deskIndex,
+              event.occupantName ? { odId: event.playerId, name: event.occupantName } : null
+            );
+          }
+        }
+      },
     }).then(() => {
       if (!disposed) void transport.publish(useOfficeStore.getState().player);
     });
@@ -46,6 +65,7 @@ export function useMultiplayer(workspaceId: string) {
 
     return () => {
       disposed = true;
+      setActiveMultiplayerTransport(null);
       window.clearInterval(publishTimer);
       window.clearInterval(pruneTimer);
       void transport.disconnect();

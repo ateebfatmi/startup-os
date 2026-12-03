@@ -12,6 +12,7 @@ import { playChime, playCoffeeSound, playLofiMusic, playSlideClick, stopLofiMusi
 import { AITeammateAvatars, AI_TEAMMATES } from "./ai-teammates";
 import { OFFICE_THEME_PALETTES } from "./office-design";
 import { OFFICE_OBJECT_CATALOG, officeObjectCollider, type OfficeObject } from "./office-object-catalog";
+import { createOfficeObject, deleteOfficeObject, updateOfficeObjectTransform } from "@/features/workspace/office-object-service";
 import { AvatarModel } from "./avatar-model";
 import { hasSupabaseConfig } from "@/lib/supabase/client";
 import { SpriteLabel } from "./sprite-label";
@@ -325,6 +326,8 @@ function FloorClickSurface() {
   const isMapmakerOpen = useOfficeStore((state) => state.isMapmakerOpen);
   const selectedCatalogAsset = useOfficeStore((state) => state.selectedCatalogAsset);
   const addOfficeObject = useOfficeStore((state) => state.addOfficeObject);
+  const setOfficeObjects = useOfficeStore((state) => state.setOfficeObjects);
+  const activeWorkspaceId = useOfficeStore((state) => state.activeWorkspaceId);
   const [hoverPos, setHoverPos] = useState<{ x: number; z: number } | null>(null);
 
   return (
@@ -347,20 +350,26 @@ function FloorClickSurface() {
           if (isMapmakerOpen && selectedCatalogAsset) {
             const asset = OFFICE_OBJECT_CATALOG[selectedCatalogAsset];
             const id = `obj-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+            const transform = {
+              x: Math.round(e.point.x * 2) / 2,
+              y: 0,
+              z: Math.round(e.point.z * 2) / 2,
+              rotationY: 0,
+              scale: 1,
+            };
             const newObj: OfficeObject = {
               id,
               assetKey: selectedCatalogAsset,
-              transform: {
-                x: Math.round(e.point.x * 2) / 2,
-                y: 0,
-                z: Math.round(e.point.z * 2) / 2,
-                rotationY: 0,
-                scale: 1,
-              },
+              transform,
               interaction: asset.interaction ? { kind: asset.interaction.kind, label: asset.interaction.label } : null,
             };
             addOfficeObject(newObj);
             playSlideClick();
+            if (activeWorkspaceId) {
+              void createOfficeObject(activeWorkspaceId, selectedCatalogAsset, transform)
+                .then((persisted) => setOfficeObjects(persisted))
+                .catch(() => {});
+            }
             return;
           }
           setIsSitting(false);
@@ -868,6 +877,8 @@ function CustomOfficeObject({ object }: { object: OfficeObject }) {
   const isMapmakerOpen = useOfficeStore((state) => state.isMapmakerOpen);
   const removeOfficeObject = useOfficeStore((state) => state.removeOfficeObject);
   const rotateOfficeObject = useOfficeStore((state) => state.rotateOfficeObject);
+  const setOfficeObjects = useOfficeStore((state) => state.setOfficeObjects);
+  const activeWorkspaceId = useOfficeStore((state) => state.activeWorkspaceId);
   const { x, y, z, rotationY, scale } = object.transform;
   const interactive = Boolean(object.interaction);
 
@@ -877,9 +888,23 @@ function CustomOfficeObject({ object }: { object: OfficeObject }) {
       if (event.nativeEvent?.shiftKey) {
         removeOfficeObject(object.id);
         playSlideClick();
+        if (activeWorkspaceId) {
+          void deleteOfficeObject(activeWorkspaceId, object.id)
+            .then((persisted) => setOfficeObjects(persisted))
+            .catch(() => {});
+        }
       } else {
+        const nextRotationY = (object.transform.rotationY + Math.PI / 2) % (Math.PI * 2);
         rotateOfficeObject(object.id);
         playSlideClick();
+        if (activeWorkspaceId) {
+          void updateOfficeObjectTransform(activeWorkspaceId, object.id, {
+            ...object.transform,
+            rotationY: nextRotationY,
+          })
+            .then((persisted) => setOfficeObjects(persisted))
+            .catch(() => {});
+        }
       }
       return;
     }
