@@ -2,7 +2,18 @@
 
 import { createSupabaseBrowserClient, hasSupabaseConfig } from "@/lib/supabase/client";
 import { isUuid } from "./workspace-service";
+import { fetchWorkspaceMembers } from "./member-service";
 import type { ChatChannel, ChatMessage } from "./messaging-types";
+
+export interface DirectMessageContact {
+  id: string;
+  name: string;
+  role: string;
+}
+
+export type ConversationTarget =
+  | { kind: "channel"; id: string }
+  | { kind: "dm"; id: string };
 
 export const DEFAULT_CHANNEL_TEMPLATES: Array<Omit<ChatChannel, "workspaceId">> = [
   { id: "c-general", name: "general", description: "Company-wide startup announcements and updates", isPrivate: false },
@@ -89,9 +100,48 @@ export function computeNextReactions(
   return nextReactions;
 }
 
+export function getConversationMessages(
+  messages: ChatMessage[],
+  target: ConversationTarget,
+  currentUserId: string
+): ChatMessage[] {
+  if (target.kind === "channel") {
+    return messages.filter((m) => m.channelId === target.id);
+  }
+  return messages.filter(
+    (m) =>
+      !m.channelId &&
+      ((m.senderId === currentUserId && m.recipientId === target.id) ||
+        (m.senderId === target.id && m.recipientId === currentUserId))
+  );
+}
+
+export async function loadDirectMessageContacts(
+  workspaceId: string,
+  currentUserId: string,
+  currentDisplayName: string
+): Promise<DirectMessageContact[]> {
+  try {
+    const members = await fetchWorkspaceMembers(workspaceId);
+    const peers = members
+      .filter((m) => m.userId !== currentUserId && m.displayName !== currentDisplayName)
+      .map((m) => ({ id: m.userId, name: m.displayName, role: m.role }));
+    if (peers.length > 0 || (hasSupabaseConfig && isUuid(workspaceId))) {
+      return peers;
+    }
+  } catch {
+    if (hasSupabaseConfig && isUuid(workspaceId)) return [];
+  }
+  return [
+    { id: "dev-alex", name: "Alex Mercer", role: "Engineering" },
+    { id: "design-maya", name: "Maya Lin", role: "Design" },
+  ];
+}
+
 export async function loadWorkspaceMessaging(workspaceId: string): Promise<{
   channels: ChatChannel[];
   messages: ChatMessage[];
+  currentUserId: string;
   persistentBackend: "supabase" | "local";
 }> {
   const authCtx = await getAuthenticatedSupabase(workspaceId);
@@ -99,6 +149,7 @@ export async function loadWorkspaceMessaging(workspaceId: string): Promise<{
     return {
       channels: readLocalJson(channelsStorageKey(workspaceId), createDefaultChannels(workspaceId)),
       messages: readLocalJson(messagesStorageKey(workspaceId), createDefaultMessages(workspaceId)),
+      currentUserId: "local-user",
       persistentBackend: "local",
     };
   }
@@ -114,6 +165,7 @@ export async function loadWorkspaceMessaging(workspaceId: string): Promise<{
     return {
       channels: readLocalJson(channelsStorageKey(workspaceId), createDefaultChannels(workspaceId)),
       messages: readLocalJson(messagesStorageKey(workspaceId), createDefaultMessages(workspaceId)),
+      currentUserId: "local-user",
       persistentBackend: "local",
     };
   }
@@ -168,6 +220,7 @@ export async function loadWorkspaceMessaging(workspaceId: string): Promise<{
   return {
     channels: channels.length > 0 ? channels : createDefaultChannels(workspaceId),
     messages,
+    currentUserId: user.id,
     persistentBackend: "supabase",
   };
 }
@@ -251,6 +304,55 @@ export async function sendWorkspaceMessage(
     workspaceId,
     channelId: input.channelId,
     senderId: "local-user",
+    senderName: input.senderName || "You",
+    content: input.content.trim(),
+    reactions: {},
+    createdAt: Date.now(),
+  };
+  const current = readLocalJson(messagesStorageKey(workspaceId), createDefaultMessages(workspaceId));
+  writeLocalJson(messagesStorageKey(workspaceId), [...current, newMessage]);
+  return newMessage;
+}
+
+export async function sendWorkspaceDirectMessage(
+  workspaceId: string,
+  input: { recipientId: string; content: string; senderName: string; currentUserId?: string }
+): Promise<ChatMessage> {
+  const authCtx = await getAuthenticatedSupabase(workspaceId);
+  if (authCtx && isUuid(input.recipientId)) {
+    const { supabase, user } = authCtx;
+    const { data, error } = await supabase
+      .from("messages")
+      .insert({
+        workspace_id: workspaceId,
+        channel_id: null,
+        recipient_id: input.recipientId,
+        sender_id: user.id,
+        content: input.content.trim(),
+        reactions: {},
+      })
+      .select("id, workspace_id, channel_id, recipient_id, sender_id, content, reactions, created_at")
+      .single();
+    if (!error && data) {
+      return {
+        id: data.id,
+        workspaceId: data.workspace_id,
+        channelId: undefined,
+        recipientId: data.recipient_id ?? undefined,
+        senderId: data.sender_id,
+        senderName: input.senderName || "You",
+        content: data.content,
+        reactions: (data.reactions as Record<string, string[]>) || {},
+        createdAt: new Date(data.created_at).getTime(),
+      };
+    }
+  }
+
+  const newMessage: ChatMessage = {
+    id: `dm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    workspaceId,
+    recipientId: input.recipientId,
+    senderId: input.currentUserId || "local-user",
     senderName: input.senderName || "You",
     content: input.content.trim(),
     reactions: {},

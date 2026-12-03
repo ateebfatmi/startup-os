@@ -10,6 +10,9 @@ import { useOfficeStore } from "./store";
 import { startScreenShare, stopScreenShare } from "./screen-share";
 import { playChime, playCoffeeSound, playSlideClick } from "./audio";
 import { OFFICE_ROOMS } from "./office-data";
+import { useWorkspaceData } from "@/features/workspace/use-workspace-data";
+import { hasSupabaseConfig } from "@/lib/supabase/client";
+import { isUuid } from "@/features/workspace/workspace-service";
 
 export function SpatialOverlays({ displayName }: { displayName: string }) {
   const playerRoomId = useOfficeStore((state) => state.player.roomId);
@@ -44,7 +47,22 @@ export function SpatialOverlays({ displayName }: { displayName: string }) {
   const [showPRModal, setShowPRModal] = useState(false);
   const [showFullscreenTV, setShowFullscreenTV] = useState(false);
   const [showArcadeModal, setShowArcadeModal] = useState(false);
-  const [mergedPRs, setMergedPRs] = useState<number[]>([]);
+  const activeWorkspaceId = useOfficeStore((state) => state.activeWorkspaceId);
+  const connectionState = useOfficeStore((state) => state.connectionState);
+  const transportLabel = useOfficeStore((state) => state.transportLabel);
+  const remotePlayerCount = useOfficeStore((state) => Object.keys(state.remotePlayers).length);
+  const { tasks, moveTask } = useWorkspaceData();
+  const [mergedPRs, setMergedPRs] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const saved = window.localStorage.getItem(`crewvilla-merged-prs:${activeWorkspaceId || "demo"}`);
+      setMergedPRs(saved ? (JSON.parse(saved) as string[]) : []);
+    } catch {
+      setMergedPRs([]);
+    }
+  }, [activeWorkspaceId]);
 
   // Gather.town Spatial Room & Audio Perimeter Detection (Optimized with room boundaries)
   const currentRoom = useMemo(() => OFFICE_ROOMS.find((r) => r.id === playerRoomId), [playerRoomId]);
@@ -84,6 +102,12 @@ export function SpatialOverlays({ displayName }: { displayName: string }) {
   // Listen for Z key to toggle Emote Wheel, X or E to interact
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setShowEmoteWheel(false);
+        setShowPRModal(false);
+        setShowFullscreenTV(false);
+        return;
+      }
       if (["input", "textarea"].includes((e.target as HTMLElement)?.tagName?.toLowerCase())) return;
       if (e.key.toLowerCase() === "z") {
         setShowEmoteWheel((prev) => !prev);
@@ -113,19 +137,50 @@ export function SpatialOverlays({ displayName }: { displayName: string }) {
     setShowEmoteWheel(false);
   };
 
-  const handleMergePR = (prId: number) => {
-    setMergedPRs((prev) => [...prev, prId]);
+  const handleMergePR = (prId: string, syncedTaskId?: string) => {
+    setMergedPRs((prev) => {
+      const next = prev.includes(prId) ? prev : [...prev, prId];
+      try {
+        window.localStorage.setItem(`crewvilla-merged-prs:${activeWorkspaceId || "demo"}`, JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+    if (syncedTaskId) {
+      void moveTask(syncedTaskId, "Done").catch(() => {});
+    }
     playChime();
     triggerEmote("🎉");
     triggerEmote("🚀");
   };
 
-  const samplePRs = [
-    { id: 101, title: "feat: add 60fps WebRTC video texture display in boardroom", author: "Alex (AI)", branch: "feat/screen-share", additions: "+342", deletions: "-18" },
-    { id: 102, title: "perf: spatial audio distance attenuation curve", author: "Ateeb Fatmi", branch: "perf/proximity-audio", additions: "+128", deletions: "-42" },
-    { id: 103, title: "design: Scandinavian minimalist penthouse terrace", author: "Maya (AI)", branch: "design/terrace", additions: "+410", deletions: "-8" },
-    { id: 104, title: "fix: client side render hydration mismatch on canvas", author: "Alex (AI)", branch: "fix/hydration", additions: "+14", deletions: "-9" },
+  const syncedGithubItems = useMemo(
+    () =>
+      tasks
+        .filter((t) => t.project.toLowerCase() === "github" || /github|\bpr\b/i.test(t.title))
+        .map((t) => ({
+          id: `gh-${t.id}`,
+          taskId: t.id,
+          code: t.id.slice(0, 6),
+          title: t.title,
+          author: `${t.priority} · ${t.due}`,
+          branch: t.project,
+          isDone: t.status === "Done",
+        })),
+    [tasks]
+  );
+
+  const isDemoPreviewWorkspace = !hasSupabaseConfig || !activeWorkspaceId || !isUuid(activeWorkspaceId);
+  const demoPreviewPRs = [
+    { id: "101", code: "101", title: "feat: WebRTC proximity audio and screen-share presentation", author: "Engineering", branch: "feat/spatial-media", additions: "+342", deletions: "-18" },
+    { id: "102", code: "102", title: "perf: distance attenuation curve and Town Hall spotlight", author: "Audio", branch: "perf/proximity-audio", additions: "+128", deletions: "-42" },
+    { id: "103", code: "103", title: "feat: persisted workspace channels, DMs, and desk claims", author: "Product", branch: "feat/realtime-chat", additions: "+410", deletions: "-14" },
   ];
+
+  const completedTaskCount = tasks.filter((t) => t.status === "Done").length;
+  const openHighPriorityCount = tasks.filter((t) => t.status !== "Done" && t.priority === "High").length;
+  const completionPct = tasks.length > 0 ? Math.round((completedTaskCount / tasks.length) * 100) : 0;
 
   return (
     <>
@@ -396,45 +451,95 @@ export function SpatialOverlays({ displayName }: { displayName: string }) {
             </div>
 
             <div className="mt-4 space-y-2.5 max-h-[60vh] overflow-y-auto pr-1">
-              {samplePRs.map((pr) => {
-                const isMerged = mergedPRs.includes(pr.id);
-                return (
-                  <div
-                    key={pr.id}
-                    className={`flex items-center justify-between rounded-2xl border p-3.5 transition ${
-                      isMerged ? "bg-emerald-50/60 border-emerald-200" : "bg-white border-black/10 hover:border-black/20"
-                    }`}
-                  >
-                    <div className="min-w-0 flex-1 pr-3">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-[#17211b]">#{pr.id}</span>
-                        <span className="truncate text-xs font-semibold text-[#17211b]">{pr.title}</span>
+              {syncedGithubItems.length > 0 ? (
+                syncedGithubItems.map((item) => {
+                  const isMerged = item.isDone || mergedPRs.includes(item.id);
+                  return (
+                    <div
+                      key={item.id}
+                      className={`flex items-center justify-between rounded-2xl border p-3.5 transition ${
+                        isMerged ? "bg-emerald-50/60 border-emerald-200" : "bg-white border-black/10 hover:border-black/20"
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1 pr-3">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-bold text-[#17211b]">#{item.code}</span>
+                          <span className="truncate text-xs font-semibold text-[#17211b]">{item.title}</span>
+                        </div>
+                        <div className="mt-1 flex items-center gap-2 text-[10px] text-[#68736b]">
+                          <span>by {item.author}</span>
+                          <span>·</span>
+                          <code className="rounded bg-black/5 px-1 py-0.5">{item.branch}</code>
+                          <span className="text-emerald-700 font-bold">Synced GitHub</span>
+                        </div>
                       </div>
-                      <div className="mt-1 flex items-center gap-2 text-[10px] text-[#68736b]">
-                        <span>by {pr.author}</span>
-                        <span>·</span>
-                        <code className="rounded bg-black/5 px-1 py-0.5">{pr.branch}</code>
-                        <span className="text-emerald-700 font-bold">{pr.additions}</span>
-                        <span className="text-red-600 font-bold">{pr.deletions}</span>
-                      </div>
-                    </div>
 
-                    {isMerged ? (
-                      <span className="flex items-center gap-1 rounded-full bg-emerald-100 text-emerald-800 px-3 py-1 text-xs font-bold">
-                        <Check size={12} /> Merged
-                      </span>
-                    ) : (
-                      <button
-                        onClick={() => handleMergePR(pr.id)}
-                        className="flex items-center gap-1.5 rounded-xl bg-[#17211b] text-[#c8f560] px-3 py-1.5 text-xs font-bold shadow-xs hover:bg-[#23583c] transition"
-                      >
-                        <GitMerge size={13} />
-                        <span>Merge PR</span>
-                      </button>
-                    )}
+                      {isMerged ? (
+                        <span className="flex items-center gap-1 rounded-full bg-emerald-100 text-emerald-800 px-3 py-1 text-xs font-bold">
+                          <Check size={12} /> Complete
+                        </span>
+                      ) : (
+                        <button
+                          onClick={() => handleMergePR(item.id, item.taskId)}
+                          className="flex items-center gap-1.5 rounded-xl bg-[#17211b] text-[#c8f560] px-3 py-1.5 text-xs font-bold shadow-xs hover:bg-[#23583c] transition cursor-pointer"
+                        >
+                          <GitMerge size={13} />
+                          <span>Mark Complete</span>
+                        </button>
+                      )}
+                    </div>
+                  );
+                })
+              ) : isDemoPreviewWorkspace ? (
+                <>
+                  <div className="rounded-xl bg-[#f7f5ee] px-3 py-1.5 text-[11px] font-medium text-[#68736b]">
+                    Demo preview · Sync GitHub in Integrations on a cloud workspace to load live repository items.
                   </div>
-                );
-              })}
+                  {demoPreviewPRs.map((pr) => {
+                    const isMerged = mergedPRs.includes(pr.id);
+                    return (
+                      <div
+                        key={pr.id}
+                        className={`flex items-center justify-between rounded-2xl border p-3.5 transition ${
+                          isMerged ? "bg-emerald-50/60 border-emerald-200" : "bg-white border-black/10 hover:border-black/20"
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1 pr-3">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-bold text-[#17211b]">#{pr.code}</span>
+                            <span className="truncate text-xs font-semibold text-[#17211b]">{pr.title}</span>
+                          </div>
+                          <div className="mt-1 flex items-center gap-2 text-[10px] text-[#68736b]">
+                            <span>by {pr.author}</span>
+                            <span>·</span>
+                            <code className="rounded bg-black/5 px-1 py-0.5">{pr.branch}</code>
+                            <span className="text-emerald-700 font-bold">{pr.additions}</span>
+                            <span className="text-red-600 font-bold">{pr.deletions}</span>
+                          </div>
+                        </div>
+
+                        {isMerged ? (
+                          <span className="flex items-center gap-1 rounded-full bg-emerald-100 text-emerald-800 px-3 py-1 text-xs font-bold">
+                            <Check size={12} /> Merged
+                          </span>
+                        ) : (
+                          <button
+                            onClick={() => handleMergePR(pr.id)}
+                            className="flex items-center gap-1.5 rounded-xl bg-[#17211b] text-[#c8f560] px-3 py-1.5 text-xs font-bold shadow-xs hover:bg-[#23583c] transition cursor-pointer"
+                          >
+                            <GitMerge size={13} />
+                            <span>Merge PR</span>
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </>
+              ) : (
+                <div className="rounded-2xl border border-black/10 bg-[#f7f5ee] p-5 text-center text-xs text-[#68736b]">
+                  No synced GitHub issues or PRs yet. Connect GitHub in <strong>Integrations</strong> and run sync to review live engineering items here.
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -459,7 +564,7 @@ export function SpatialOverlays({ displayName }: { displayName: string }) {
             <div className="w-full max-w-4xl aspect-video rounded-3xl bg-gradient-to-br from-[#132c22] to-[#0c1813] border border-white/20 p-8 shadow-2xl flex flex-col justify-between">
               <div className="flex items-center justify-between border-b border-white/10 pb-4">
                 <span className="text-sm font-black tracking-widest text-[#c8f560] uppercase">
-                  {boardroomSlide === 0 ? "🚀 Q4 LAUNCH ROADMAP" : boardroomSlide === 1 ? "📡 SPATIAL MESH NETWORK HEALTH" : "📈 SEED TRACTION ROUND"}
+                  {boardroomSlide === 0 ? "🚀 LIVE SPRINT VELOCITY" : boardroomSlide === 1 ? "📡 SPATIAL OFFICE PRESENCE" : "📦 WORKSPACE DELIVERY SNAPSHOT"}
                 </span>
                 <span className="rounded bg-black/40 px-3 py-1 text-xs font-bold text-white/80">
                   Slide {boardroomSlide + 1} / 3
@@ -467,10 +572,18 @@ export function SpatialOverlays({ displayName }: { displayName: string }) {
               </div>
               <div className="my-auto py-8">
                 <div className="text-5xl font-black text-white">
-                  {boardroomSlide === 0 ? "94.2% Velocity" : boardroomSlide === 1 ? "18ms Peer Latency" : "$1.5M Seed Target"}
+                  {boardroomSlide === 0
+                    ? `${completionPct}% Complete`
+                    : boardroomSlide === 1
+                    ? `${remotePlayerCount + 1} Active Online`
+                    : `${tasks.length - completedTaskCount} Open Tasks`}
                 </div>
                 <p className="mt-3 text-base text-white/75 font-medium">
-                  {boardroomSlide === 0 ? "Beta launch in 12 days · 0 blocker items · Sprint #14 complete" : boardroomSlide === 1 ? "WebRTC DataChannel active · Supabase Broadcast sync · 99.98% uptime" : "$1.18M committed (78.6%) · 1,420 active workspaces · 42m avg DAU"}
+                  {boardroomSlide === 0
+                    ? `${completedTaskCount} of ${tasks.length} workspace tasks shipped · ${openHighPriorityCount} high-priority open`
+                    : boardroomSlide === 1
+                    ? `Transport: ${transportLabel} (${connectionState}) · Proximity WebRTC & Town Hall Spotlight ready`
+                    : `${syncedGithubItems.length} synced GitHub items · Workspace channels and live whiteboard active`}
                 </p>
               </div>
               <div className="flex items-center justify-between pt-4 border-t border-white/10 text-sm text-[#c8f560]">

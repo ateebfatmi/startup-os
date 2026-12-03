@@ -10,10 +10,15 @@ import {
   createDefaultChannels,
   createDefaultMessages,
   createWorkspaceChannel,
+  getConversationMessages,
+  loadDirectMessageContacts,
   loadWorkspaceMessaging,
+  sendWorkspaceDirectMessage,
   sendWorkspaceMessage,
   subscribeToWorkspaceMessages,
   toggleWorkspaceReaction,
+  type ConversationTarget,
+  type DirectMessageContact,
 } from "./messaging-service";
 
 const QUICK_REACTIONS = ["👍", "🚀", "❤️", "🔥"] as const;
@@ -26,7 +31,9 @@ export function ChatView({
   displayName: string;
 }) {
   const [channels, setChannels] = useState<ChatChannel[]>(() => createDefaultChannels(workspaceId));
-  const [activeChannelId, setActiveChannelId] = useState<string>("c-general");
+  const [contacts, setContacts] = useState<DirectMessageContact[]>([]);
+  const [currentUserId, setCurrentUserId] = useState<string>("local-user");
+  const [activeTarget, setActiveTarget] = useState<ConversationTarget>({ kind: "channel", id: "c-general" });
   const [messages, setMessages] = useState<ChatMessage[]>(() => createDefaultMessages(workspaceId));
   const [inputContent, setInputContent] = useState("");
   const [channelQuery, setChannelQuery] = useState("");
@@ -41,11 +48,17 @@ export function ChatView({
       if (!active) return;
       setChannels(loaded.channels);
       setMessages(loaded.messages);
+      setCurrentUserId(loaded.currentUserId);
       if (loaded.channels.length > 0) {
-        setActiveChannelId((current) =>
-          loaded.channels.some((c) => c.id === current) ? current : loaded.channels[0].id
+        setActiveTarget((current) =>
+          current.kind === "dm" || loaded.channels.some((c) => c.id === current.id)
+            ? current
+            : { kind: "channel", id: loaded.channels[0].id }
         );
       }
+      void loadDirectMessageContacts(workspaceId, loaded.currentUserId, displayName).then((peers) => {
+        if (active) setContacts(peers);
+      });
     });
     const unsubscribe = subscribeToWorkspaceMessages(workspaceId, {
       onChannelsUpdated: (nextChannels) => {
@@ -59,13 +72,21 @@ export function ChatView({
       active = false;
       unsubscribe();
     };
-  }, [workspaceId]);
+  }, [displayName, workspaceId]);
 
-  const activeChannel = channels.find((c) => c.id === activeChannelId) || channels[0];
-  const visibleChannels = channels.filter((c) =>
-    !channelQuery.trim() || c.name.toLowerCase().includes(channelQuery.toLowerCase())
-  );
-  const channelMessages = messages.filter((m) => m.channelId === activeChannel.id);
+  const activeChannel =
+    activeTarget.kind === "channel"
+      ? channels.find((c) => c.id === activeTarget.id) || channels[0]
+      : null;
+  const activeContact =
+    activeTarget.kind === "dm"
+      ? contacts.find((c) => c.id === activeTarget.id) || null
+      : null;
+
+  const queryLower = channelQuery.trim().toLowerCase();
+  const visibleChannels = channels.filter((c) => !queryLower || c.name.toLowerCase().includes(queryLower));
+  const visibleContacts = contacts.filter((c) => !queryLower || c.name.toLowerCase().includes(queryLower));
+  const activeMessages = getConversationMessages(messages, activeTarget, currentUserId);
 
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
@@ -76,8 +97,9 @@ export function ChatView({
     const optimistic: ChatMessage = {
       id: optimisticId,
       workspaceId,
-      channelId: activeChannel.id,
-      senderId: "local-user",
+      channelId: activeChannel ? activeChannel.id : undefined,
+      recipientId: activeContact ? activeContact.id : undefined,
+      senderId: currentUserId,
       senderName: displayName || "You",
       content,
       reactions: {},
@@ -86,11 +108,20 @@ export function ChatView({
     setMessages((prev) => [...prev, optimistic]);
     setInputContent("");
 
-    void sendWorkspaceMessage(workspaceId, {
-      channelId: activeChannel.id,
-      content,
-      senderName: displayName || "You",
-    }).then((persisted) => {
+    const persistPromise = activeContact
+      ? sendWorkspaceDirectMessage(workspaceId, {
+          recipientId: activeContact.id,
+          content,
+          senderName: displayName || "You",
+          currentUserId,
+        })
+      : sendWorkspaceMessage(workspaceId, {
+          channelId: activeChannel!.id,
+          content,
+          senderName: displayName || "You",
+        });
+
+    void persistPromise.then((persisted) => {
       setMessages((prev) => prev.map((m) => (m.id === optimisticId ? persisted : m)));
     });
   };
@@ -121,7 +152,7 @@ export function ChatView({
 
     void createWorkspaceChannel(workspaceId, { name: slug, description, isPrivate }).then((channel) => {
       setChannels((prev) => (prev.some((c) => c.id === channel.id) ? prev : [...prev, channel]));
-      setActiveChannelId(channel.id);
+      setActiveTarget({ kind: "channel", id: channel.id });
     });
   };
 
@@ -162,11 +193,11 @@ export function ChatView({
             Channels ({visibleChannels.length})
           </div>
           {visibleChannels.map((channel) => {
-            const isActive = channel.id === activeChannel.id;
+            const isActive = activeTarget.kind === "channel" && channel.id === activeChannel?.id;
             return (
               <button
                 key={channel.id}
-                onClick={() => setActiveChannelId(channel.id)}
+                onClick={() => setActiveTarget({ kind: "channel", id: channel.id })}
                 className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold transition cursor-pointer text-left ${
                   isActive
                     ? "bg-[#173f2b] text-[#c8f560]"
@@ -178,6 +209,40 @@ export function ChatView({
               </button>
             );
           })}
+
+          {visibleContacts.length > 0 && (
+            <>
+              <div className="px-3 pt-4 pb-1.5 text-[10px] font-bold text-[#68736b] uppercase tracking-wider">
+                Direct Messages ({visibleContacts.length})
+              </div>
+              {visibleContacts.map((contact) => {
+                const isActive = activeTarget.kind === "dm" && activeContact?.id === contact.id;
+                return (
+                  <button
+                    key={contact.id}
+                    onClick={() => setActiveTarget({ kind: "dm", id: contact.id })}
+                    className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-semibold transition cursor-pointer text-left ${
+                      isActive
+                        ? "bg-[#173f2b] text-[#c8f560]"
+                        : "text-[#17211b] hover:bg-black/5"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-md text-[10px] font-bold ${
+                        isActive ? "bg-[#c8f560] text-[#173f2b]" : "bg-[#173f2b]/10 text-[#173f2b]"
+                      }`}>
+                        {contact.name.slice(0, 2).toUpperCase()}
+                      </span>
+                      <span className="truncate">{contact.name}</span>
+                    </span>
+                    <span className={`text-[10px] capitalize ${isActive ? "text-[#c8f560]/75" : "text-[#68736b]"}`}>
+                      {contact.role}
+                    </span>
+                  </button>
+                );
+              })}
+            </>
+          )}
         </div>
       </div>
 
@@ -186,31 +251,51 @@ export function ChatView({
         {/* Header */}
         <div className="p-4 border-b border-black/10 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            {activeChannel.isPrivate ? <Lock size={16} className="text-[#68736b]" /> : <Hash size={16} className="text-[#68736b]" />}
-            <span className="font-bold text-sm text-[#17211b]">{activeChannel.name}</span>
-            {activeChannel.description && (
-              <span className="text-xs text-[#68736b] hidden sm:inline border-l border-black/10 pl-2 ml-1">
-                {activeChannel.description}
-              </span>
-            )}
+            {activeContact ? (
+              <>
+                <span className="grid h-6 w-6 place-items-center rounded-lg bg-[#173f2b] text-[10px] font-bold text-[#c8f560]">
+                  {activeContact.name.slice(0, 2).toUpperCase()}
+                </span>
+                <span className="font-bold text-sm text-[#17211b]">{activeContact.name}</span>
+                <span className="text-xs text-[#68736b] hidden sm:inline border-l border-black/10 pl-2 ml-1 capitalize">
+                  Direct Message · {activeContact.role}
+                </span>
+              </>
+            ) : activeChannel ? (
+              <>
+                {activeChannel.isPrivate ? <Lock size={16} className="text-[#68736b]" /> : <Hash size={16} className="text-[#68736b]" />}
+                <span className="font-bold text-sm text-[#17211b]">{activeChannel.name}</span>
+                {activeChannel.description && (
+                  <span className="text-xs text-[#68736b] hidden sm:inline border-l border-black/10 pl-2 ml-1">
+                    {activeChannel.description}
+                  </span>
+                )}
+              </>
+            ) : null}
           </div>
-          <span className="text-[11px] font-medium text-[#68736b]">{channelMessages.length} messages</span>
+          <span className="text-[11px] font-medium text-[#68736b]">{activeMessages.length} messages</span>
         </div>
 
         {/* Message List */}
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
-          {channelMessages.length === 0 ? (
+          {activeMessages.length === 0 ? (
             <div className="grid h-full place-items-center text-center">
               <div className="max-w-xs space-y-2">
                 <div className="mx-auto grid h-11 w-11 place-items-center rounded-2xl bg-[#f7f5ee] text-[#173f2b]">
-                  {activeChannel.isPrivate ? <Lock size={18} /> : <Hash size={18} />}
+                  {activeContact ? <MessageSquare size={18} /> : activeChannel?.isPrivate ? <Lock size={18} /> : <Hash size={18} />}
                 </div>
-                <p className="text-sm font-bold text-[#17211b]">Welcome to #{activeChannel.name}</p>
-                <p className="text-xs text-[#68736b]">{activeChannel.description || "Send the first message to kick off the conversation."}</p>
+                <p className="text-sm font-bold text-[#17211b]">
+                  {activeContact ? `Direct message with ${activeContact.name}` : `Welcome to #${activeChannel?.name}`}
+                </p>
+                <p className="text-xs text-[#68736b]">
+                  {activeContact
+                    ? "Start a 1-on-1 conversation with your teammate."
+                    : activeChannel?.description || "Send the first message to kick off the conversation."}
+                </p>
               </div>
             </div>
           ) : (
-            channelMessages.map((msg) => (
+            activeMessages.map((msg) => (
               <div key={msg.id} className="flex items-start gap-3 group rounded-2xl p-2 -mx-2 hover:bg-black/[.02] transition">
                 <div className="h-9 w-9 shrink-0 rounded-xl bg-[#173f2b] text-[#c8f560] font-bold grid place-items-center text-xs">
                   {msg.senderName.slice(0, 2).toUpperCase()}
@@ -278,7 +363,7 @@ export function ChatView({
             type="text"
             value={inputContent}
             onChange={(e) => setInputContent(e.target.value)}
-            placeholder={`Message #${activeChannel.name}…`}
+            placeholder={activeContact ? `Message @${activeContact.name}…` : `Message #${activeChannel?.name ?? "general"}…`}
             className="flex-1 rounded-xl border border-black/10 bg-white px-3.5 py-2.5 text-xs text-[#17211b] focus:border-[#173f2b] focus:outline-none shadow-xs"
           />
           <Button

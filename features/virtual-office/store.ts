@@ -179,6 +179,38 @@ const getSavedOfficeObjects = (): OfficeObject[] => {
   ];
 };
 
+const DEFAULT_DEMO_CLAIMED_DESKS: Record<number, { odId: string; name: string }> = {
+  0: { odId: "demo-1", name: "Ateeb (Lead)" },
+  1: { odId: "demo-dev", name: "Dev AI" },
+  4: { odId: "demo-design", name: "Design AI" },
+};
+
+const deskClaimsKey = (workspaceId: string | null) =>
+  workspaceId ? `crewvilla-claimed-desks:${workspaceId}` : "crewvilla-claimed-desks";
+
+const loadClaimedDesks = (workspaceId: string | null): Record<number, { odId: string; name: string }> => {
+  const fallback = !workspaceId || workspaceId === "northstar-demo" ? DEFAULT_DEMO_CLAIMED_DESKS : {};
+  if (typeof window === "undefined") return fallback;
+  try {
+    const saved = window.localStorage.getItem(deskClaimsKey(workspaceId));
+    return saved ? (JSON.parse(saved) as Record<number, { odId: string; name: string }>) : fallback;
+  } catch {
+    return fallback;
+  }
+};
+
+const saveClaimedDesks = (
+  workspaceId: string | null,
+  claimedDesks: Record<number, { odId: string; name: string }>
+) => {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(deskClaimsKey(workspaceId), JSON.stringify(claimedDesks));
+  } catch {
+    // Ignore storage access errors
+  }
+};
+
 export const useOfficeStore = create<OfficeState>((set) => {
   const initialOutfit = getSavedAvatarOutfit();
   return {
@@ -212,11 +244,7 @@ export const useOfficeStore = create<OfficeState>((set) => {
   isQuietMode: false,
   followingPlayerId: null,
   locatedPlayerId: null,
-  claimedDesks: {
-    0: { odId: "demo-1", name: "Ateeb (Lead)" },
-    1: { odId: "demo-dev", name: "Dev AI" },
-    4: { odId: "demo-design", name: "Design AI" },
-  },
+  claimedDesks: loadClaimedDesks(null),
   incomingRings: [],
   isMapmakerOpen: false,
   selectedCatalogAsset: null,
@@ -303,6 +331,8 @@ export const useOfficeStore = create<OfficeState>((set) => {
   setLocatedPlayerId: (locatedPlayerId) => set({ locatedPlayerId }),
   claimDesk: (deskIndex, ownerName) => set((state) => {
     const name = ownerName || state.player.name;
+    const nextClaimed = { ...state.claimedDesks, [deskIndex]: { odId: state.player.id, name } };
+    saveClaimedDesks(state.activeWorkspaceId, nextClaimed);
     dispatchOfficeEvent({
       type: "desk_claim",
       deskId: String(deskIndex),
@@ -310,13 +340,14 @@ export const useOfficeStore = create<OfficeState>((set) => {
       playerId: state.player.id,
     });
     return {
-      claimedDesks: { ...state.claimedDesks, [deskIndex]: { odId: state.player.id, name } },
+      claimedDesks: nextClaimed,
       player: { ...state.player, claimedDeskIndex: deskIndex }
     };
   }),
   unclaimDesk: (deskIndex) => set((state) => {
     const claimedDesks = { ...state.claimedDesks };
     delete claimedDesks[deskIndex];
+    saveClaimedDesks(state.activeWorkspaceId, claimedDesks);
     dispatchOfficeEvent({
       type: "desk_claim",
       deskId: String(deskIndex),
@@ -332,6 +363,7 @@ export const useOfficeStore = create<OfficeState>((set) => {
     const claimedDesks = { ...state.claimedDesks };
     if (owner) claimedDesks[deskIndex] = owner;
     else delete claimedDesks[deskIndex];
+    saveClaimedDesks(state.activeWorkspaceId, claimedDesks);
     return { claimedDesks };
   }),
   ringTeammate: (targetId) => set((state) => {
@@ -406,7 +438,18 @@ export const useOfficeStore = create<OfficeState>((set) => {
   prevBoardroomSlide: () => set((state) => ({ boardroomSlide: (state.boardroomSlide - 1 + 3) % 3 })),
   setBoardroomSlide: (boardroomSlide) => set({ boardroomSlide }),
   setScreenSharing: (isScreenSharing, screenStream = null, presenterName = null) => set({ isScreenSharing, screenStream, presenterName, screenShareError: null }),
-  setActiveWorkspaceId: (activeWorkspaceId) => set({ activeWorkspaceId }),
+  setActiveWorkspaceId: (activeWorkspaceId) => set((state) => {
+    const claimedDesks = loadClaimedDesks(activeWorkspaceId);
+    const ownedEntry = Object.entries(claimedDesks).find(([, owner]) => owner.odId === state.player.id);
+    return {
+      activeWorkspaceId,
+      claimedDesks,
+      player: {
+        ...state.player,
+        claimedDeskIndex: ownedEntry ? Number(ownedEntry[0]) : null,
+      },
+    };
+  }),
   setScreenShareError: (screenShareError) => set({ screenShareError }),
   setProximityPlayers: (proximityPlayers) => set({ proximityPlayers }),
   openAITeammate: (activeAITeammate) => set({ activeAITeammate }),

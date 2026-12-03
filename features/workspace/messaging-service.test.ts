@@ -3,7 +3,9 @@ import {
   computeNextReactions,
   createDefaultChannels,
   createWorkspaceChannel,
+  getConversationMessages,
   loadWorkspaceMessaging,
+  sendWorkspaceDirectMessage,
   sendWorkspaceMessage,
   toggleWorkspaceReaction,
 } from "./messaging-service";
@@ -48,5 +50,18 @@ describe("messaging-service local fallback & reaction state", () => {
 
     const updated = await toggleWorkspaceReaction(ws, loadedAfterSend.messages, msg.id, "🔥", "Ateeb");
     expect(updated.find((m) => m.id === msg.id)?.reactions).toEqual({ "🔥": ["Ateeb"] });
+
+    const dm = await sendWorkspaceDirectMessage(ws, {
+      recipientId: "demo-user-2",
+      content: "Quick review on the PR?",
+      senderName: "Ateeb",
+      currentUserId: "local-user",
+    });
+    expect(dm.recipientId).toBe("demo-user-2");
+
+    const allAfterDm = await loadWorkspaceMessaging(ws);
+    const dmThread = getConversationMessages(allAfterDm.messages, { kind: "dm", id: "demo-user-2" }, "local-user");
+    expect(dmThread.some((m) => m.id === dm.id && m.content === "Quick review on the PR?")).toBe(true);
+    expect(getConversationMessages(allAfterDm.messages, { kind: "channel", id: ch.id }, "local-user").some((m) => m.id === dm.id)).toBe(false);
   });
 });
