@@ -32,5 +32,9 @@ describe("multiplayer protocol", () => {
     expect(snapshotChanged(snapshot, { ...snapshot, x: 1.1, updatedAt: 2_000 })).toBe(true);
     expect(snapshotChanged(snapshot, { ...snapshot, status: "focus", updatedAt: 2_000 })).toBe(true);
     expect(snapshotChanged(snapshot, { ...snapshot, color: "#6c86d9", updatedAt: 2_000 })).toBe(true);
+    expect(snapshotChanged(snapshot, { ...snapshot, isGhost: true, updatedAt: 2_000 })).toBe(true);
+    expect(snapshotChanged(snapshot, { ...snapshot, isDancing: true, updatedAt: 2_000 })).toBe(true);
+    expect(snapshotChanged(snapshot, { ...snapshot, activeAppStatus: "VS Code", updatedAt: 2_000 })).toBe(true);
+    expect(snapshotChanged(snapshot, { ...snapshot, hairColor: "#1a1817", glasses: false, updatedAt: 2_000 })).toBe(true);
   });
 });

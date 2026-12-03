@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Bot, Send, Sparkles, X, Terminal, Palette, TrendingUp, Check } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Bot, Send, Sparkles, X, Terminal, Palette, TrendingUp, Check, Copy } from "lucide-react";
 import { useOfficeStore } from "./store";
 import { AI_TEAMMATES } from "./ai-teammates";
 import { playChime } from "./audio";
@@ -12,6 +12,47 @@ interface Message {
   timestamp: string;
 }
 
+const DEFAULT_MESSAGES: Record<string, Message[]> = {
+  dev: [
+    {
+      role: "assistant",
+      content: "Hey! I'm **Alex**, your Lead AI Architect. I'm currently monitoring our WebRTC mesh network and checking our latest PRs. What can I build or optimize for you today?",
+      timestamp: "Just now",
+    },
+  ],
+  design: [
+    {
+      role: "assistant",
+      content: "Hello! I'm **Maya**, Principal AI Designer. I'm reviewing our spatial office layouts and UX onboarding flows. Want to review wireframes, refine our visual design system, or discuss user feedback?",
+      timestamp: "Just now",
+    },
+  ],
+  finance: [
+    {
+      role: "assistant",
+      content: "Hi! I'm **Marcus**, your AI CFO. I've updated our metrics: **$48.2K MRR**, **$14.5K/mo burn rate**, giving us **18.4 months of runway**. How can I help with financial modeling or investor updates?",
+      timestamp: "Just now",
+    },
+  ],
+};
+
+function FormattedText({ content }: { content: string }) {
+  const parts = content.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  return (
+    <div className="whitespace-pre-wrap font-sans">
+      {parts.map((part, i) => {
+        if (part.startsWith("**") && part.endsWith("**")) {
+          return <strong key={i} className="font-bold">{part.slice(2, -2)}</strong>;
+        }
+        if (part.startsWith("`") && part.endsWith("`")) {
+          return <code key={i} className="rounded bg-black/[.07] px-1 py-0.5 font-mono text-[11px]">{part.slice(1, -1)}</code>;
+        }
+        return <span key={i}>{part}</span>;
+      })}
+    </div>
+  );
+}
+
 export function AITeammateDialog() {
   const activeTeammate = useOfficeStore((state) => state.activeAITeammate);
   const closeAITeammate = useOfficeStore((state) => state.closeAITeammate);
@@ -19,29 +60,25 @@ export function AITeammateDialog() {
 
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [messages, setMessages] = useState<Record<string, Message[]>>({
-    dev: [
-      {
-        role: "assistant",
-        content: "Hey! I'm **Alex**, your Lead AI Architect. I'm currently monitoring our WebRTC mesh network and checking our latest PRs. What can I build or optimize for you today?",
-        timestamp: "Just now",
-      },
-    ],
-    design: [
-      {
-        role: "assistant",
-        content: "Hello! I'm **Maya**, Principal AI Designer. I'm reviewing our spatial office layouts and UX onboarding flows. Want to review wireframes, refine our visual design system, or discuss user feedback?",
-        timestamp: "Just now",
-      },
-    ],
-    finance: [
-      {
-        role: "assistant",
-        content: "Hi! I'm **Marcus**, your AI CFO. I've updated our metrics: **$48.2K MRR**, **$14.5K/mo burn rate**, giving us **18.4 months of runway**. How can I help with financial modeling or investor updates?",
-        timestamp: "Just now",
-      },
-    ],
+  const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
+  const [messages, setMessages] = useState<Record<string, Message[]>>(() => {
+    if (typeof window === "undefined") return DEFAULT_MESSAGES;
+    try {
+      const saved = window.sessionStorage.getItem("crewvilla-ai-teammate-chat");
+      if (saved) return JSON.parse(saved) as Record<string, Message[]>;
+    } catch {
+      // Ignore storage errors
+    }
+    return DEFAULT_MESSAGES;
   });
+
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem("crewvilla-ai-teammate-chat", JSON.stringify(messages));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [messages]);
 
   if (!config) return null;
 
@@ -168,14 +205,30 @@ export function AITeammateDialog() {
             key={i}
             className={`flex flex-col ${msg.role === "user" ? "items-end" : "items-start"}`}
           >
-            <div
-              className={`max-w-[88%] rounded-2xl px-4 py-2.5 text-xs leading-relaxed shadow-xs ${
-                msg.role === "user"
-                  ? "bg-[#173f2b] text-white rounded-br-xs"
-                  : "border border-black/10 bg-white text-[#1f2d26] rounded-bl-xs"
-              }`}
-            >
-              <div className="whitespace-pre-wrap font-sans">{msg.content}</div>
+            <div className="relative group/msg max-w-[88%]">
+              <div
+                className={`rounded-2xl px-4 py-2.5 text-xs leading-relaxed shadow-xs ${
+                  msg.role === "user"
+                    ? "bg-[#173f2b] text-white rounded-br-xs"
+                    : "border border-black/10 bg-white text-[#1f2d26] rounded-bl-xs"
+                }`}
+              >
+                <FormattedText content={msg.content} />
+              </div>
+              {msg.role === "assistant" && (
+                <button
+                  type="button"
+                  aria-label="Copy message"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(msg.content);
+                    setCopiedIdx(i);
+                    setTimeout(() => setCopiedIdx(null), 1500);
+                  }}
+                  className="mt-1 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium text-[#68736b] hover:bg-black/5 cursor-pointer"
+                >
+                  {copiedIdx === i ? <><Check size={10} className="text-emerald-600" /> Copied</> : <><Copy size={10} /> Copy</>}
+                </button>
+              )}
             </div>
             <span className="mt-1 px-1 text-[9px] text-[#8c968f]">{msg.timestamp}</span>
           </div>

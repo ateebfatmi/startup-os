@@ -82,6 +82,7 @@ export function KanbanView({
 
   // Task Detail Modal
   const [activeTask, setActiveTask] = useState<TaskItem | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [comments, setComments] = useState<TaskComment[]>([]);
   const [loadingComments, setLoadingComments] = useState(false);
   const [commentBody, setCommentBody] = useState("");
@@ -108,6 +109,7 @@ export function KanbanView({
 
   const openTaskDetail = (task: TaskItem) => {
     setActiveTask(task);
+    setConfirmDelete(false);
     void loadComments(task.id);
   };
 
@@ -157,14 +159,34 @@ export function KanbanView({
   };
 
   const handleDeleteTask = async (taskId: string) => {
-    if (!confirm("Are you sure you want to delete this task?")) return;
     try {
       await deleteTask(workspaceId, taskId);
+      setConfirmDelete(false);
       setActiveTask(null);
       await reload();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to delete task";
       setError(msg);
+    }
+  };
+
+  const handleUpdateTaskFields = async (taskId: string, patch: { priority?: TaskPriority; assigneeId?: string | null }) => {
+    try {
+      await updateTask({ workspaceId, taskId, ...patch });
+      await reload();
+      const memberName = patch.assigneeId ? members.find((m) => m.userId === patch.assigneeId)?.displayName || "Teammate" : null;
+      setActiveTask((prev) =>
+        prev && prev.id === taskId
+          ? {
+              ...prev,
+              priority: patch.priority ?? prev.priority,
+              assigneeId: patch.assigneeId !== undefined ? patch.assigneeId : prev.assigneeId,
+              assigneeName: patch.assigneeId !== undefined ? memberName : prev.assigneeName,
+            }
+          : prev
+      );
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to update task");
     }
   };
 
@@ -283,15 +305,31 @@ export function KanbanView({
           <option value="low">Low</option>
         </select>
 
-        {/* Search */}
-        <div className="ml-auto flex items-center gap-2 rounded-xl border border-black/15 bg-white px-2.5 py-1 min-w-[200px]">
-          <Search size={14} className="text-[#68736b]" />
-          <input
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search tasks…"
-            className="w-full bg-transparent outline-none text-xs"
-          />
+        {/* Search & Reset */}
+        <div className="ml-auto flex items-center gap-2">
+          {(selectedProject !== "all" || selectedAssignee !== "all" || selectedPriority !== "all" || searchQuery.trim() !== "") && (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedProject("all");
+                setSelectedAssignee("all");
+                setSelectedPriority("all");
+                setSearchQuery("");
+              }}
+              className="rounded-xl bg-black/5 px-2.5 py-1.5 text-[11px] font-bold text-[#17211b] hover:bg-black/10 transition cursor-pointer"
+            >
+              Clear
+            </button>
+          )}
+          <div className="flex items-center gap-2 rounded-xl border border-black/15 bg-white px-2.5 py-1 min-w-[200px]">
+            <Search size={14} className="text-[#68736b]" />
+            <input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search tasks…"
+              className="w-full bg-transparent outline-none text-xs"
+            />
+          </div>
         </div>
       </div>
 
@@ -601,31 +639,86 @@ export function KanbanView({
             )}
 
             {/* Task Controls */}
-            <div className="flex items-center justify-between border-y border-black/10 py-3 text-xs">
-              <div className="flex items-center gap-2">
-                <span className="font-semibold text-[#68736b]">Status:</span>
-                <select
-                  value={activeTask.status}
-                  onChange={(e) =>
-                    void handleMoveTask(activeTask.id, e.target.value as TaskDbStatus)
-                  }
-                  className="rounded-lg border border-black/15 bg-white px-2 py-1 outline-none font-semibold"
-                >
-                  <option value="todo">Todo</option>
-                  <option value="in_progress">In progress</option>
-                  <option value="in_review">In review</option>
-                  <option value="done">Done</option>
-                </select>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-y border-black/10 py-3 text-xs">
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="flex items-center gap-1.5">
+                  <span className="font-semibold text-[#68736b]">Status:</span>
+                  <select
+                    value={activeTask.status}
+                    onChange={(e) =>
+                      void handleMoveTask(activeTask.id, e.target.value as TaskDbStatus)
+                    }
+                    className="rounded-lg border border-black/15 bg-white px-2 py-1 outline-none font-semibold"
+                  >
+                    <option value="todo">Todo</option>
+                    <option value="in_progress">In progress</option>
+                    <option value="in_review">In review</option>
+                    <option value="done">Done</option>
+                  </select>
+                </label>
+
+                <label className="flex items-center gap-1.5">
+                  <span className="font-semibold text-[#68736b]">Priority:</span>
+                  <select
+                    value={activeTask.priority}
+                    onChange={(e) =>
+                      void handleUpdateTaskFields(activeTask.id, { priority: e.target.value as TaskPriority })
+                    }
+                    className="rounded-lg border border-black/15 bg-white px-2 py-1 outline-none font-semibold"
+                  >
+                    <option value="low">Low</option>
+                    <option value="medium">Medium</option>
+                    <option value="high">High</option>
+                    <option value="urgent">Urgent</option>
+                  </select>
+                </label>
+
+                <label className="flex items-center gap-1.5">
+                  <span className="font-semibold text-[#68736b]">Owner:</span>
+                  <select
+                    value={activeTask.assigneeId || ""}
+                    onChange={(e) =>
+                      void handleUpdateTaskFields(activeTask.id, { assigneeId: e.target.value || null })
+                    }
+                    className="rounded-lg border border-black/15 bg-white px-2 py-1 outline-none font-semibold"
+                  >
+                    <option value="">Unassigned</option>
+                    {members.map((m) => (
+                      <option key={m.userId} value={m.userId}>
+                        {m.displayName}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               </div>
 
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => void handleDeleteTask(activeTask.id)}
-                className="text-red-600 hover:bg-red-50"
-              >
-                <Trash2 size={15} /> Delete Task
-              </Button>
+              {confirmDelete ? (
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setConfirmDelete(false)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => void handleDeleteTask(activeTask.id)}
+                    className="bg-[#b64b3e] text-white hover:bg-[#9f3f34]"
+                  >
+                    Confirm delete
+                  </Button>
+                </div>
+              ) : (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setConfirmDelete(true)}
+                  className="text-red-600 hover:bg-red-50"
+                >
+                  <Trash2 size={15} /> Delete Task
+                </Button>
+              )}
             </div>
 
             {/* Comments Section */}

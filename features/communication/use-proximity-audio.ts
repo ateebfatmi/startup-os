@@ -16,7 +16,15 @@ function roomHash(ids: string[]) {
   return `proximity-${(hash >>> 0).toString(36)}`;
 }
 
-export function computeProximityGroup(players: PlayerSnapshot[], localId: string, previous: ProximityGroup): ProximityGroup {
+export function computeProximityGroup(
+  players: PlayerSnapshot[],
+  localId: string,
+  previous: ProximityGroup,
+  options?: { enterRadius?: number; exitRadius?: number; paused?: boolean },
+): ProximityGroup {
+  if (options?.paused) return null;
+  const enterRadius = options?.enterRadius ?? ENTER_RADIUS;
+  const exitRadius = options?.exitRadius ?? EXIT_RADIUS;
   const local = players.find((player) => player.id === localId); if (!local) return null;
   const byId = new Map(players.map((player) => [player.id, player]));
   const members = new Set([localId]);
@@ -24,8 +32,8 @@ export function computeProximityGroup(players: PlayerSnapshot[], localId: string
   while (changed) {
     changed = false;
     for (const candidate of players) {
-      if (members.has(candidate.id)) continue;
-      const threshold = previous?.memberIds.includes(candidate.id) ? EXIT_RADIUS : ENTER_RADIUS;
+      if (members.has(candidate.id) || candidate.isGhost) continue;
+      const threshold = previous?.memberIds.includes(candidate.id) ? exitRadius : enterRadius;
       if ([...members].some((id) => { const member = byId.get(id)!; return Math.hypot(member.x - candidate.x, member.z - candidate.z) <= threshold; })) {
         members.add(candidate.id); changed = true;
       }
@@ -43,11 +51,15 @@ export function useProximityAudio(huddle: HuddleController) {
     const sample = () => {
       const state = useOfficeStore.getState();
       const players = [state.player, ...Object.values(state.remotePlayers)];
-      const next = computeProximityGroup(players, state.player.id, group);
+      const next = computeProximityGroup(players, state.player.id, group, {
+        paused: state.isGhost,
+        enterRadius: state.isQuietMode ? 1.15 : ENTER_RADIUS,
+        exitRadius: state.isQuietMode ? 1.65 : EXIT_RADIUS,
+      });
       setGroup((current) => current?.roomId === next?.roomId && current?.names.join("|") === next?.names.join("|") ? current : next);
     };
     sample(); const timer = window.setInterval(sample, 350); return () => window.clearInterval(timer);
-  }, [group?.memberIds]);
+  }, [group]);
 
   const { activeRoomId, join, leave, status } = huddle;
   useEffect(() => {

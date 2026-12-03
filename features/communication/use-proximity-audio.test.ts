@@ -19,4 +19,16 @@ describe("proximity grouping", () => {
     expect(computeProximityGroup([player("local-a", 0), player("local-b", 4)], "local-a", active)?.memberIds).toContain("local-b");
     expect(computeProximityGroup([player("local-a", 0), player("local-b", 4.8)], "local-a", active)).toBeNull();
   });
+
+  it("excludes ghost players and disconnects when local player pauses audio", () => {
+    const ghostPeer: PlayerSnapshot = { ...player("local-b", 1), isGhost: true };
+    expect(computeProximityGroup([player("local-a", 0), ghostPeer], "local-a", null)).toBeNull();
+    expect(computeProximityGroup([player("local-a", 0), player("local-b", 1)], "local-a", null, { paused: true })).toBeNull();
+  });
+
+  it("supports tight quiet mode radius", () => {
+    const players = [player("local-a", 0), player("local-b", 2.0)];
+    expect(computeProximityGroup(players, "local-a", null, { enterRadius: 1.15, exitRadius: 1.65 })).toBeNull();
+    expect(computeProximityGroup([player("local-a", 0), player("local-b", 0.9)], "local-a", null, { enterRadius: 1.15, exitRadius: 1.65 })?.memberIds).toEqual(["local-a", "local-b"]);
+  });
 });

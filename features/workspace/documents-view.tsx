@@ -1,8 +1,9 @@
 "use client";
 
-import { Download, FileText, Loader2, RefreshCw, Trash2, UploadCloud } from "lucide-react";
+import { Download, FileText, Loader2, RefreshCw, Search, Trash2, UploadCloud } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
 import { deleteWorkspaceDocument, fetchWorkspaceDocuments, getWorkspaceDocumentUrl, uploadWorkspaceDocument, type WorkspaceDocument } from "./document-service";
 
 function readableBytes(size: number) {
@@ -16,31 +17,130 @@ export function DocumentsView({ workspaceId }: { workspaceId: string }) {
   const [documents, setDocuments] = useState<WorkspaceDocument[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [query, setQuery] = useState("");
+  const [deletingDoc, setDeletingDoc] = useState<WorkspaceDocument | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const reload = useCallback(async () => { setLoading(true); setError(null); try { setDocuments(await fetchWorkspaceDocuments(workspaceId)); } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not load files"); } finally { setLoading(false); } }, [workspaceId]);
+
+  const reload = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try { setDocuments(await fetchWorkspaceDocuments(workspaceId)); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "Could not load files"); }
+    finally { setLoading(false); }
+  }, [workspaceId]);
+
   useEffect(() => { void reload(); }, [reload]);
 
   const upload = async (file?: File) => {
     if (!file) return;
-    setUploading(true); setError(null);
+    setUploading(true);
+    setError(null);
     try { await uploadWorkspaceDocument(workspaceId, file); await reload(); }
     catch (cause) { setError(cause instanceof Error ? cause.message : "Upload failed"); }
     finally { setUploading(false); if (input.current) input.current.value = ""; }
   };
+
   const open = async (document: WorkspaceDocument) => {
-    try { const url = await getWorkspaceDocumentUrl(document); if (url) window.open(url, "_blank", "noopener,noreferrer"); else setError("Demo files store metadata only. Connect Supabase for private file downloads."); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Download failed"); }
-  };
-  const remove = async (document: WorkspaceDocument) => {
-    if (!confirm(`Delete “${document.fileName}”?`)) return;
-    try { await deleteWorkspaceDocument(document); await reload(); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Delete failed"); }
+    try {
+      const url = await getWorkspaceDocumentUrl(document);
+      if (url) window.open(url, "_blank", "noopener,noreferrer");
+      else setError("Demo files store metadata only. Connect Supabase for private file downloads.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Download failed");
+    }
   };
 
-  return <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-7">
-    <div className="flex flex-wrap items-end justify-between gap-4"><div><div className="text-xs font-bold tracking-[.18em] text-[#4b7a5e]">PRIVATE FILES</div><h2 className="mt-2 text-3xl font-bold tracking-tight">Workspace library</h2><p className="mt-1 text-sm text-[#68736b]">Secure files shared only with members of this workspace.</p></div><div className="flex gap-2"><Button variant="outline" size="sm" onClick={() => void reload()} disabled={loading}><RefreshCw size={15} className={loading ? "animate-spin" : ""} /> Refresh</Button><input ref={input} type="file" className="hidden" onChange={(event) => void upload(event.target.files?.[0])} /><Button onClick={() => input.current?.click()} disabled={uploading}>{uploading ? <Loader2 className="animate-spin" size={17} /> : <UploadCloud size={17} />} Upload file</Button></div></div>
-    <div className="rounded-2xl border border-[#c9ddbc] bg-[#eef6e6] p-4 text-xs leading-5 text-[#315e45]">Files are private, limited to 25 MB, and delivered through one-minute signed URLs. PDF, Office, image, text, CSV, JSON, and ZIP files are accepted.</div>
-    {error && <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</div>}
-    {loading ? <div className="flex justify-center p-16 text-[#68736b]"><Loader2 className="animate-spin" /></div> : documents.length === 0 ? <button onClick={() => input.current?.click()} className="w-full rounded-[24px] border-2 border-dashed border-black/10 bg-white/45 p-14 text-center hover:border-[#4b7a5e]"><UploadCloud className="mx-auto text-black/25" size={36} /><h3 className="mt-3 font-bold">Upload the first workspace file</h3><p className="mt-1 text-sm text-[#68736b]">Product briefs, research, decks, and supporting assets belong here.</p></button> : <div className="grid gap-3 md:grid-cols-2">{documents.map((document) => <article key={document.id} className="flex items-center gap-3 rounded-2xl border border-black/[.07] bg-[#fffdf7] p-4"><div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#173f2b] text-[#c8f560]"><FileText size={20} /></div><div className="min-w-0 flex-1"><h3 className="truncate text-sm font-bold">{document.fileName}</h3><p className="mt-1 text-xs text-[#68736b]">{readableBytes(document.size)} · {document.createdByName} · {new Date(document.createdAt).toLocaleDateString()}</p></div><Button variant="ghost" size="icon" onClick={() => void open(document)} aria-label={`Download ${document.fileName}`}><Download size={16} /></Button><Button variant="ghost" size="icon" onClick={() => void remove(document)} aria-label={`Delete ${document.fileName}`} className="text-red-600"><Trash2 size={16} /></Button></article>)}</div>}
-  </div>;
+  const confirmRemove = async () => {
+    if (!deletingDoc) return;
+    try {
+      await deleteWorkspaceDocument(deletingDoc);
+      setDeletingDoc(null);
+      await reload();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Delete failed");
+    }
+  };
+
+  const filteredDocs = documents.filter((d) =>
+    !query.trim() || d.fileName.toLowerCase().includes(query.toLowerCase()) || d.createdByName.toLowerCase().includes(query.toLowerCase())
+  );
+
+  return (
+    <div
+      className="mx-auto max-w-6xl space-y-6 p-4 md:p-7"
+      onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragging(false);
+        const file = e.dataTransfer.files?.[0];
+        if (file) void upload(file);
+      }}
+    >
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <div className="text-xs font-bold tracking-[.18em] text-[#4b7a5e]">PRIVATE FILES</div>
+          <h2 className="mt-2 text-3xl font-bold tracking-tight">Workspace library</h2>
+          <p className="mt-1 text-sm text-[#68736b]">Secure files shared only with members of this workspace.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {documents.length > 0 && (
+            <div className="flex items-center gap-2 rounded-xl border border-black/10 bg-white px-3 py-1.5">
+              <Search size={14} className="text-[#68736b]" />
+              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search files…" className="w-36 bg-transparent text-xs outline-none" />
+            </div>
+          )}
+          <Button variant="outline" size="sm" onClick={() => void reload()} disabled={loading}><RefreshCw size={15} className={loading ? "animate-spin" : ""} /> Refresh</Button>
+          <input ref={input} type="file" className="hidden" onChange={(event) => void upload(event.target.files?.[0])} />
+          <Button onClick={() => input.current?.click()} disabled={uploading}>{uploading ? <Loader2 className="animate-spin" size={17} /> : <UploadCloud size={17} />} Upload file</Button>
+        </div>
+      </div>
+
+      <div className={`rounded-2xl border p-4 text-xs leading-5 transition ${dragging ? "border-[#173f2b] bg-[#d8f3dc] text-[#173f2b] font-semibold" : "border-[#c9ddbc] bg-[#eef6e6] text-[#315e45]"}`}>
+        {dragging ? "Drop file anywhere here to upload securely to this workspace…" : "Files are private, limited to 25 MB, and delivered through one-minute signed URLs. Drag & drop or click Upload file."}
+      </div>
+
+      {error && <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</div>}
+
+      {loading ? (
+        <div className="flex justify-center p-16 text-[#68736b]"><Loader2 className="animate-spin" /></div>
+      ) : documents.length === 0 ? (
+        <button onClick={() => input.current?.click()} className="w-full rounded-[24px] border-2 border-dashed border-black/10 bg-white/45 p-14 text-center hover:border-[#4b7a5e] transition">
+          <UploadCloud className="mx-auto text-black/25" size={36} />
+          <h3 className="mt-3 font-bold">Upload the first workspace file</h3>
+          <p className="mt-1 text-sm text-[#68736b]">Product briefs, research, decks, and supporting assets belong here.</p>
+        </button>
+      ) : (
+        <div className="grid gap-3 md:grid-cols-2">
+          {filteredDocs.map((document) => (
+            <article key={document.id} className="flex items-center gap-3 rounded-2xl border border-black/[.07] bg-[#fffdf7] p-4 shadow-xs transition hover:shadow-sm">
+              <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#173f2b] text-[#c8f560]"><FileText size={20} /></div>
+              <div className="min-w-0 flex-1">
+                <h3 className="truncate text-sm font-bold">{document.fileName}</h3>
+                <p className="mt-1 text-xs text-[#68736b]">{readableBytes(document.size)} · {document.createdByName} · {new Date(document.createdAt).toLocaleDateString()}</p>
+              </div>
+              <Button variant="ghost" size="icon" onClick={() => void open(document)} aria-label={`Download ${document.fileName}`}><Download size={16} /></Button>
+              <Button variant="ghost" size="icon" onClick={() => setDeletingDoc(document)} aria-label={`Delete ${document.fileName}`} className="text-red-600"><Trash2 size={16} /></Button>
+            </article>
+          ))}
+          {filteredDocs.length === 0 && (
+            <div className="col-span-full rounded-2xl border border-dashed border-black/15 p-8 text-center text-sm text-[#68736b]">
+              No files match &ldquo;{query}&rdquo;.
+            </div>
+          )}
+        </div>
+      )}
+
+      {deletingDoc && (
+        <Dialog open title="Delete file?" onClose={() => setDeletingDoc(null)}>
+          <p className="text-sm text-[#68736b]">Remove <strong className="text-[#17211b]">{deletingDoc.fileName}</strong> from the workspace library?</p>
+          <div className="mt-5 flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setDeletingDoc(null)}>Cancel</Button>
+            <Button className="bg-[#b64b3e] text-white hover:bg-[#9f3f34]" onClick={() => void confirmRemove()}>Delete</Button>
+          </div>
+        </Dialog>
+      )}
+    </div>
+  );
 }

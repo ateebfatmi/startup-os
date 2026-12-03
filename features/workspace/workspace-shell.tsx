@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { Activity, AudioLines, BarChart3, Bot, Bell, CalendarDays, CheckSquare2, ChevronDown, CircleHelp, Coffee, Command, Compass, CreditCard, DoorOpen, Eye, Files, FolderKanban, Headphones, LayoutGrid, Loader2, LogOut, Map, MapPin, Maximize2, Menu, MessageSquare, Mic, MicOff, Minimize2, MonitorUp, Moon, Music, Navigation, Palette, PanelLeftClose, PanelLeftOpen, PenTool, PhoneOff, Plug, Plus, Radio, Search, Smile, Sparkles, Sun, Sunset, Target, Users, Video, VideoOff, VolumeX, Wifi, X } from "lucide-react";
+import { Activity, AudioLines, BarChart3, Bot, Bell, CalendarDays, CheckSquare2, ChevronDown, CircleHelp, Coffee, Command, Compass, CreditCard, DoorOpen, Eye, Files, FolderKanban, Headphones, LayoutGrid, Loader2, LogOut, Map, MapPin, Maximize2, Menu, MessageSquare, Mic, MicOff, Minimize2, MonitorUp, Moon, Music, Navigation, Palette, PanelLeftClose, PanelLeftOpen, Pause, PenTool, PhoneOff, Play, Plug, Plus, Radio, RotateCcw, Search, Smile, Sparkles, Sun, Sunset, Target, Users, Video, VideoOff, VolumeX, Wifi, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -40,7 +40,7 @@ import { loadOfficeDesign } from "./office-design-service";
 import { OfficeDesignView } from "./office-design-view";
 import { MeetingsView } from "./meetings-view";
 import { GoalsView } from "./goals-view";
-import { fetchNotifications, markNotificationRead, type WorkspaceNotification } from "./operating-system-service";
+import { fetchMeetings, fetchNotifications, markNotificationRead, type Meeting, type WorkspaceNotification } from "./operating-system-service";
 import { BillingView } from "./billing-view";
 import { AnalyticsView } from "./analytics-view";
 import { IntegrationsView } from "./integrations-view";
@@ -228,6 +228,7 @@ function WorkspaceContent({ identity, workspaces, selectWorkspace }: { identity:
   const [fullOfficeView, setFullOfficeView] = useState(false);
   const [avatarDialogOpen, setAvatarDialogOpen] = useState(false);
   const [deviceDialogOpen, setDeviceDialogOpen] = useState(false);
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -294,7 +295,11 @@ function WorkspaceContent({ identity, workspaces, selectWorkspace }: { identity:
             onMenu={() => setMobileNav(true)}
             onHelp={() => setHelpOpen(true)}
             displayName={identity.displayName}
-            onNavigate={setView}
+            onNavigate={(nextView) => {
+              if (nextView !== "tasks") setSelectedProjectId(null);
+              setView(nextView);
+            }}
+            onOpenAvatarCustomizer={() => setAvatarDialogOpen(true)}
             isSidebarCollapsed={sidebarCollapsed}
             onToggleSidebar={() => setSidebarCollapsed((v) => !v)}
           />
@@ -315,6 +320,7 @@ function WorkspaceContent({ identity, workspaces, selectWorkspace }: { identity:
                 onToggleFullOffice={() => setFullOfficeView((v) => !v)}
                 showMinimap={showMinimap}
                 onToggleMinimap={() => setShowMinimap((v) => !v)}
+                workspaceId={identity.workspaceId}
               />
               <SpatialOverlays displayName={identity.displayName} />
               {!hasSupabaseConfig && <AITeammateDialog />}
@@ -340,7 +346,22 @@ function WorkspaceContent({ identity, workspaces, selectWorkspace }: { identity:
                 onOpenDeviceSettings={() => setDeviceDialogOpen(true)}
               />
             </>
-          ) : <DashboardView view={view} {...data} workspaceId={identity.workspaceId} workspaceRole={identity.workspaceRole} displayName={identity.displayName} workspaceName={identity.workspaceName} />}
+          ) : (
+            <DashboardView
+              view={view}
+              {...data}
+              workspaceId={identity.workspaceId}
+              workspaceRole={identity.workspaceRole}
+              displayName={identity.displayName}
+              workspaceName={identity.workspaceName}
+              onNavigate={setView}
+              selectedProjectId={selectedProjectId}
+              onSelectProject={(projectId) => {
+                setSelectedProjectId(projectId);
+                setView("tasks");
+              }}
+            />
+          )}
         </div>
       </div>
       <FeatureDialog key={identity.workspaceId} kind={activePanel} onClose={closePanel} tasks={data.tasks} moveTask={data.moveTask} addTask={data.addTask} huddle={huddle} workspaceId={identity.workspaceId} workspaceName={identity.workspaceName} />
@@ -394,14 +415,61 @@ function Sidebar({ view, setView, mobileNav, onClose, taskCount, workspaceName, 
   </>;
 }
 
-function Topbar({ view, onMenu, onHelp, displayName, onNavigate, isSidebarCollapsed, onToggleSidebar }: { view: View; onMenu: () => void; onHelp: () => void; displayName: string; onNavigate: (view: View) => void; isSidebarCollapsed: boolean; onToggleSidebar: () => void }) {
+function Topbar({ view, onMenu, onHelp, displayName, onNavigate, onOpenAvatarCustomizer, isSidebarCollapsed, onToggleSidebar }: { view: View; onMenu: () => void; onHelp: () => void; displayName: string; onNavigate: (view: View) => void; onOpenAvatarCustomizer?: () => void; isSidebarCollapsed: boolean; onToggleSidebar: () => void }) {
   const title = nav.find((item) => item.id === view)?.label ?? "Office";
   const teammateCount = useOfficeStore((state) => Object.keys(state.remotePlayers).length);
   const availability = useOfficeStore((state) => state.avatarStatus);
   const setAvailability = useOfficeStore((state) => state.setAvatarStatus);
-  const [query, setQuery] = useState(""); const [searchOpen, setSearchOpen] = useState(false);
-  useEffect(() => { const shortcut = (event: KeyboardEvent) => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); setSearchOpen(true); } if (event.key === "Escape") setSearchOpen(false); }; window.addEventListener("keydown", shortcut); return () => window.removeEventListener("keydown", shortcut); }, []);
-  const matches = nav.filter((item) => item.label.toLowerCase().includes(query.toLowerCase()));
+  const { tasks } = useWorkspaceRecords();
+  const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  useEffect(() => {
+    const shortcut = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setSearchOpen(true);
+      }
+      if (event.key === "Escape") setSearchOpen(false);
+    };
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, []);
+
+  const normalizedQuery = query.trim().toLowerCase();
+  const matches = nav.filter((item) => item.label.toLowerCase().includes(normalizedQuery));
+  const roomMatches = normalizedQuery
+    ? OFFICE_ROOMS.filter((room) => room.name.toLowerCase().includes(normalizedQuery) || room.shortName.toLowerCase().includes(normalizedQuery)).slice(0, 4)
+    : [];
+  const taskMatches = normalizedQuery
+    ? tasks.filter((task) => task.title.toLowerCase().includes(normalizedQuery) || (task.projectName || "").toLowerCase().includes(normalizedQuery)).slice(0, 4)
+    : [];
+  const quickCommands = [
+    { id: "cmd-copilot", label: "Ask AI Startup Copilot", hint: "Action", run: () => useOfficeStore.getState().openPanel("ai_assistant") },
+    { id: "cmd-viewmode", label: "Toggle 3D / 2D Office", hint: "Action", run: () => { onNavigate("office"); useOfficeStore.getState().toggleViewMode(); } },
+    { id: "cmd-quiet", label: "Toggle Quiet Mode (⌘U)", hint: "Action", run: () => { useOfficeStore.getState().toggleQuietMode(); playChime(); } },
+    { id: "cmd-lofi", label: "Toggle Lo-Fi Ambient Radio", hint: "Action", run: () => { useOfficeStore.getState().toggleLofi(); playChime(); } },
+    ...(onOpenAvatarCustomizer ? [{ id: "cmd-avatar", label: "Customize 3D Avatar", hint: "Action", run: onOpenAvatarCustomizer }] : []),
+  ].filter((cmd) => !normalizedQuery || cmd.label.toLowerCase().includes(normalizedQuery));
+
+  const flatActions: Array<() => void> = [
+    ...matches.map((item) => () => { onNavigate(item.id); setSearchOpen(false); setQuery(""); }),
+    ...roomMatches.map((room) => () => {
+      onNavigate("office");
+      useOfficeStore.getState().setClickTarget(room.destination);
+      playChime();
+      setSearchOpen(false);
+      setQuery("");
+    }),
+    ...taskMatches.map(() => () => { onNavigate("tasks"); setSearchOpen(false); setQuery(""); }),
+    ...quickCommands.map((cmd) => () => { cmd.run(); setSearchOpen(false); setQuery(""); }),
+  ];
+
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [query, searchOpen]);
+
   const today = new Intl.DateTimeFormat("en", { weekday: "long", month: "long", day: "numeric" }).format(new Date());
   return <header className="relative z-20 flex h-[4.5rem] shrink-0 items-center gap-3 border-b border-black/[.07] bg-[#fffdf7]/90 px-4 shadow-[0_1px_0_rgba(255,255,255,.75)] backdrop-blur-xl md:px-6">
     <button aria-label="Open navigation" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl hover:bg-black/5 lg:hidden" onClick={onMenu}><Menu size={20} /></button>
@@ -412,8 +480,127 @@ function Topbar({ view, onMenu, onHelp, displayName, onNavigate, isSidebarCollap
     <Button variant="ghost" size="icon" aria-label="Help and keyboard shortcuts" onClick={onHelp}><CircleHelp size={19} /></Button>
     <NotificationMenu />
     <label className="hidden items-center gap-2 rounded-xl border border-black/10 bg-white px-2 py-1.5 text-xs font-semibold text-[#4d5a52] xl:flex"><span className={`h-2 w-2 rounded-full ${availability === "available" ? "bg-[#55ac74]" : availability === "focus" ? "bg-blue-500" : availability === "away" ? "bg-amber-500" : "bg-red-500"}`} /><select aria-label="Availability" value={availability} onChange={(event) => setAvailability(event.target.value as Availability)} className="bg-transparent outline-none"><option value="available">Available</option><option value="focus">Focusing</option><option value="do_not_disturb">Do not disturb</option><option value="away">Away</option></select></label>
-    <button className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#efad73] text-xs font-bold" aria-label={`${displayName} profile`}>{initialsFor(displayName)}</button>
-    {searchOpen && createPortal(<div className="fixed inset-0 z-[70] flex items-start justify-center bg-[#102018]/45 px-4 pt-[12vh] backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Search workspace" onMouseDown={() => setSearchOpen(false)}><section className="w-full max-w-lg overflow-hidden rounded-[24px] border border-white/60 bg-[#fffdf7] shadow-2xl" onMouseDown={(event) => event.stopPropagation()}><div className="flex items-center gap-3 border-b border-black/[.07] px-4"><Search size={19} className="text-[#4b7a5e]" /><input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} className="h-14 min-w-0 flex-1 bg-transparent text-base outline-none" placeholder="Where do you want to go?" aria-label="Search destinations" /><button className="rounded-lg bg-black/5 px-2 py-1 text-xs text-[#68736b]" onClick={() => setSearchOpen(false)}>Esc</button></div><div className="max-h-[55vh] overflow-auto p-2"><div className="px-3 pb-2 pt-1 text-[10px] font-bold uppercase tracking-[.16em] text-[#7a857d]">Destinations</div>{matches.map((item) => <button key={item.id} onClick={() => { onNavigate(item.id); setSearchOpen(false); setQuery(""); }} className="group flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm hover:bg-[#edf3e7]"><span className="grid h-9 w-9 place-items-center rounded-xl bg-black/[.04] text-[#326447] group-hover:bg-white"><item.icon size={17} /></span><span className="flex-1 font-semibold">{item.label}</span><span className="text-xs text-[#8a938d]">{item.group}</span></button>)}{matches.length === 0 && <div className="p-8 text-center"><Search className="mx-auto text-[#a0aaa3]" size={24} /><div className="mt-3 text-sm font-semibold">No destination found</div><div className="mt-1 text-xs text-[#68736b]">Try projects, tasks, meetings, or team.</div></div>}</div></section></div>, document.body)}
+    <button
+      onClick={() => (onOpenAvatarCustomizer && view === "office" ? onOpenAvatarCustomizer() : onNavigate("team"))}
+      title={view === "office" ? "Customize 3D Avatar" : "View Team & Profile"}
+      className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#efad73] text-xs font-bold ring-2 ring-transparent transition hover:ring-[#173f2b]/25"
+      aria-label={`${displayName} profile`}
+    >
+      {initialsFor(displayName)}
+    </button>
+    {searchOpen && createPortal(
+      <div className="fixed inset-0 z-[70] flex items-start justify-center bg-[#102018]/45 px-4 pt-[12vh] backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Search workspace" onMouseDown={() => setSearchOpen(false)}>
+        <section className="w-full max-w-lg overflow-hidden rounded-[24px] border border-white/60 bg-[#fffdf7] shadow-2xl" onMouseDown={(event) => event.stopPropagation()}>
+          <div className="flex items-center gap-3 border-b border-black/[.07] px-4">
+            <Search size={19} className="text-[#4b7a5e]" />
+            <input
+              autoFocus
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "ArrowDown" && flatActions.length > 0) {
+                  event.preventDefault();
+                  setActiveIndex((i) => (i + 1) % flatActions.length);
+                } else if (event.key === "ArrowUp" && flatActions.length > 0) {
+                  event.preventDefault();
+                  setActiveIndex((i) => (i - 1 + flatActions.length) % flatActions.length);
+                } else if (event.key === "Enter" && flatActions[activeIndex]) {
+                  event.preventDefault();
+                  flatActions[activeIndex]();
+                }
+              }}
+              className="h-14 min-w-0 flex-1 bg-transparent text-base outline-none"
+              placeholder="Jump to view, room, task, or command…"
+              aria-label="Search destinations"
+            />
+            <button className="rounded-lg bg-black/5 px-2 py-1 text-xs text-[#68736b]" onClick={() => setSearchOpen(false)}>Esc</button>
+          </div>
+          <div className="max-h-[55vh] overflow-auto p-2">
+            {matches.length > 0 && (
+              <>
+                <div className="px-3 pb-1.5 pt-1 text-[10px] font-bold uppercase tracking-[.16em] text-[#7a857d]">Destinations</div>
+                {matches.map((item, idx) => (
+                  <button
+                    key={item.id}
+                    onClick={() => { onNavigate(item.id); setSearchOpen(false); setQuery(""); }}
+                    className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm ${activeIndex === idx ? "bg-[#edf3e7]" : "hover:bg-[#edf3e7]"}`}
+                  >
+                    <span className="grid h-8 w-8 place-items-center rounded-xl bg-black/[.04] text-[#326447] group-hover:bg-white"><item.icon size={16} /></span>
+                    <span className="flex-1 font-semibold">{item.label}</span>
+                    <span className="text-xs text-[#8a938d]">{item.group}</span>
+                  </button>
+                ))}
+              </>
+            )}
+            {roomMatches.length > 0 && (
+              <>
+                <div className="px-3 pb-1.5 pt-3 text-[10px] font-bold uppercase tracking-[.16em] text-[#7a857d]">Walk to Office Room</div>
+                {roomMatches.map((room, rIdx) => {
+                  const flatIdx = matches.length + rIdx;
+                  return (
+                    <button
+                      key={room.id}
+                      onClick={() => flatActions[flatIdx]?.()}
+                      className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm ${activeIndex === flatIdx ? "bg-[#edf3e7]" : "hover:bg-[#edf3e7]"}`}
+                    >
+                      <span className="grid h-8 w-8 place-items-center rounded-xl bg-emerald-50 text-[#326447]"><MapPin size={16} /></span>
+                      <span className="flex-1 font-semibold">{room.name}</span>
+                      <span className="text-xs text-[#8a938d]">Walk here</span>
+                    </button>
+                  );
+                })}
+              </>
+            )}
+            {taskMatches.length > 0 && (
+              <>
+                <div className="px-3 pb-1.5 pt-3 text-[10px] font-bold uppercase tracking-[.16em] text-[#7a857d]">Tasks</div>
+                {taskMatches.map((task, tIdx) => {
+                  const flatIdx = matches.length + roomMatches.length + tIdx;
+                  return (
+                    <button
+                      key={task.id}
+                      onClick={() => flatActions[flatIdx]?.()}
+                      className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm ${activeIndex === flatIdx ? "bg-[#edf3e7]" : "hover:bg-[#edf3e7]"}`}
+                    >
+                      <span className="grid h-8 w-8 place-items-center rounded-xl bg-amber-50 text-amber-700"><CheckSquare2 size={16} /></span>
+                      <span className="flex-1 truncate font-semibold">{task.title}</span>
+                      <span className="text-xs text-[#8a938d]">{task.status}</span>
+                    </button>
+                  );
+                })}
+              </>
+            )}
+            {quickCommands.length > 0 && (
+              <>
+                <div className="px-3 pb-1.5 pt-3 text-[10px] font-bold uppercase tracking-[.16em] text-[#7a857d]">Quick Actions</div>
+                {quickCommands.map((cmd, cIdx) => {
+                  const flatIdx = matches.length + roomMatches.length + taskMatches.length + cIdx;
+                  return (
+                    <button
+                      key={cmd.id}
+                      onClick={() => flatActions[flatIdx]?.()}
+                      className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm ${activeIndex === flatIdx ? "bg-[#edf3e7]" : "hover:bg-[#edf3e7]"}`}
+                    >
+                      <span className="grid h-8 w-8 place-items-center rounded-xl bg-[#173f2b] text-[#c8f560]"><Sparkles size={15} /></span>
+                      <span className="flex-1 font-semibold">{cmd.label}</span>
+                      <span className="text-xs text-[#8a938d]">{cmd.hint}</span>
+                    </button>
+                  );
+                })}
+              </>
+            )}
+            {flatActions.length === 0 && (
+              <div className="p-8 text-center">
+                <Search className="mx-auto text-[#a0aaa3]" size={24} />
+                <div className="mt-3 text-sm font-semibold">No destination found</div>
+                <div className="mt-1 text-xs text-[#68736b]">Try projects, tasks, rooms, or team.</div>
+              </div>
+            )}
+          </div>
+        </section>
+      </div>,
+      document.body
+    )}
   </header>;
 }
 
@@ -421,13 +608,63 @@ function NotificationMenu() {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<WorkspaceNotification[]>([]);
   const [loading, setLoading] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
   const unread = items.filter((item) => !item.readAt).length;
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
   const toggle = async () => {
     const next = !open; setOpen(next);
     if (next) { setLoading(true); try { setItems(await fetchNotifications()); } finally { setLoading(false); } }
   };
-  const read = async (item: WorkspaceNotification) => { await markNotificationRead(item.id); setItems((current) => current.map((entry) => entry.id === item.id ? { ...entry, readAt: new Date().toISOString() } : entry)); };
-  return <div className="relative"><Button variant="ghost" size="icon" aria-label="Notifications" aria-expanded={open} className="relative" onClick={() => void toggle()}><Bell size={19} />{unread > 0 && <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[#ff8a4c]" />}</Button>{open && <div className="absolute right-0 top-12 z-50 w-80 overflow-hidden rounded-2xl border border-black/10 bg-[#fffdf7] shadow-2xl"><div className="border-b border-black/[.07] p-4"><h3 className="text-sm font-bold">Notifications</h3><p className="mt-0.5 text-xs text-[#68736b]">{unread} unread</p></div>{loading ? <div className="grid place-items-center p-8"><Loader2 className="animate-spin" size={18} /></div> : <div className="max-h-80 overflow-auto">{items.map((item) => <button key={item.id} onClick={() => void read(item)} className={`block w-full border-b border-black/[.05] p-4 text-left last:border-0 ${item.readAt ? "opacity-60" : "bg-[#f4f8ed]"}`}><div className="text-sm font-semibold">{item.title}</div><div className="mt-1 text-xs text-[#68736b]">{item.body}</div></button>)}{items.length === 0 && <div className="p-8 text-center text-sm text-[#68736b]">You’re all caught up.</div>}</div>}</div>}</div>;
+  const read = async (item: WorkspaceNotification) => {
+    if (item.readAt) return;
+    await markNotificationRead(item.id);
+    setItems((current) => current.map((entry) => entry.id === item.id ? { ...entry, readAt: new Date().toISOString() } : entry));
+  };
+  const markAllRead = async () => {
+    const unreadItems = items.filter((item) => !item.readAt);
+    await Promise.all(unreadItems.map((item) => markNotificationRead(item.id)));
+    const nowIso = new Date().toISOString();
+    setItems((current) => current.map((entry) => entry.readAt ? entry : { ...entry, readAt: nowIso }));
+  };
+
+  return <div ref={containerRef} className="relative">
+    <Button variant="ghost" size="icon" aria-label="Notifications" aria-expanded={open} className="relative" onClick={() => void toggle()}>
+      <Bell size={19} />
+      {unread > 0 && <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[#ff8a4c]" />}
+    </Button>
+    {open && <div className="absolute right-0 top-12 z-50 w-80 overflow-hidden rounded-2xl border border-black/10 bg-[#fffdf7] shadow-2xl">
+      <div className="flex items-center justify-between border-b border-black/[.07] p-4">
+        <div>
+          <h3 className="text-sm font-bold">Notifications</h3>
+          <p className="mt-0.5 text-xs text-[#68736b]">{unread} unread</p>
+        </div>
+        {unread > 0 && (
+          <button onClick={() => void markAllRead()} className="text-xs font-semibold text-[#397455] hover:underline">
+            Mark all read
+          </button>
+        )}
+      </div>
+      {loading ? <div className="grid place-items-center p-8"><Loader2 className="animate-spin" size={18} /></div> : <div className="max-h-80 overflow-auto">{items.map((item) => <button key={item.id} onClick={() => void read(item)} className={`block w-full border-b border-black/[.05] p-4 text-left transition last:border-0 hover:bg-black/[.02] ${item.readAt ? "opacity-60" : "bg-[#f4f8ed]"}`}><div className="text-sm font-semibold">{item.title}</div><div className="mt-1 text-xs text-[#68736b]">{item.body}</div></button>)}{items.length === 0 && <div className="p-8 text-center text-sm text-[#68736b]">You’re all caught up.</div>}</div>}
+    </div>}
+  </div>;
 }
 
 function OfficeHud({
@@ -439,6 +676,7 @@ function OfficeHud({
   onToggleFullOffice,
   showMinimap,
   onToggleMinimap,
+  workspaceId,
 }: {
   rightRail: boolean;
   onToggleRail: () => void;
@@ -448,6 +686,7 @@ function OfficeHud({
   onToggleFullOffice?: () => void;
   showMinimap: boolean;
   onToggleMinimap: () => void;
+  workspaceId: string;
 }) {
   const playerRoomId = useOfficeStore((state) => state.player.roomId);
   const remotePlayers = useOfficeStore((state) => state.remotePlayers);
@@ -461,80 +700,102 @@ function OfficeHud({
   const setIsSitting = useOfficeStore((state) => state.setIsSitting);
   const viewMode = useOfficeStore((state) => state.viewMode);
   const toggleViewMode = useOfficeStore((state) => state.toggleViewMode);
+  const activeAppStatus = useOfficeStore((state) => state.activeAppStatus);
+  const [nextMeeting, setNextMeeting] = useState<Meeting | null>(null);
   const onlineCount = Object.keys(remotePlayers).length + 1;
+
+  useEffect(() => {
+    if (!rightRail) return;
+    let active = true;
+    void fetchMeetings(workspaceId).then((meetings) => {
+      if (!active) return;
+      const now = Date.now();
+      const upcoming = meetings
+        .filter((m) => new Date(m.endsAt).getTime() >= now)
+        .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime())[0] || null;
+      setNextMeeting(upcoming);
+    }).catch(() => {
+      // Fall back to default meeting card
+    });
+    return () => { active = false; };
+  }, [rightRail, workspaceId]);
 
   return (
     <>
       {/* Discreet Top-Left HUD */}
-      <div className="absolute left-4 top-4 z-20 flex items-center gap-2 select-none">
-        <div className="flex items-center gap-2 rounded-xl border border-white/50 bg-[#fffdf7]/95 px-3 py-1.5 shadow-sm backdrop-blur-md text-xs font-bold text-[#173f2b]">
-          <span className={`h-2.5 w-2.5 rounded-full ${connectionState === "connected" ? "bg-[#52aa72]" : connectionState === "offline" ? "bg-[#d46b52]" : "animate-pulse bg-[#e5a13e]"}`} />
-          <span>{connectionState === "connected" ? `${onlineCount} online` : "Connecting…"}</span>
-          {Object.values(remotePlayers).map((remote) => (
-            <span key={remote.id} className="flex items-center gap-1 font-normal text-[#68736b] text-[11px]">
-              <span className="text-black/30">·</span>
-              <span className="font-semibold text-[#173f2b]">{remote.name}:</span>
-              <span className="text-blue-600 font-medium">{remote.status || "available"}</span>
-            </span>
-          ))}
-          {isCaffeinated && (
-            <span className="flex items-center gap-1 rounded-md bg-amber-100 border border-amber-300 text-amber-800 px-1.5 py-0.5 text-[10px] font-bold">
-              <Coffee size={10} /> +30%
-            </span>
-          )}
-          {isSitting && (
-            <button
-              onClick={() => setIsSitting(false)}
-              className="rounded-md bg-blue-100 border border-blue-300 text-blue-800 px-1.5 py-0.5 text-[10px] font-bold hover:bg-blue-200 transition cursor-pointer"
-              title="Click or press F / WASD to stand up"
-            >
-              🪑 Seated
-            </button>
-          )}
-        </div>
+      <div className="absolute left-4 top-4 z-20 flex flex-col items-start gap-1.5 select-none">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2 rounded-xl border border-white/50 bg-[#fffdf7]/95 px-3 py-1.5 shadow-sm backdrop-blur-md text-xs font-bold text-[#173f2b]">
+            <span className={`h-2.5 w-2.5 rounded-full ${connectionState === "connected" ? "bg-[#52aa72]" : connectionState === "offline" ? "bg-[#d46b52]" : "animate-pulse bg-[#e5a13e]"}`} />
+            <span>{connectionState === "connected" ? `${onlineCount} online` : "Connecting…"}</span>
+            {Object.values(remotePlayers).map((remote) => (
+              <span key={remote.id} className="flex items-center gap-1 font-normal text-[#68736b] text-[11px]">
+                <span className="text-black/30">·</span>
+                <span className="font-semibold text-[#173f2b]">{remote.name}:</span>
+                <span className="text-blue-600 font-medium">{remote.status || "available"}</span>
+              </span>
+            ))}
+            {isCaffeinated && (
+              <span className="flex items-center gap-1 rounded-md bg-amber-100 border border-amber-300 text-amber-800 px-1.5 py-0.5 text-[10px] font-bold">
+                <Coffee size={10} /> +30%
+              </span>
+            )}
+            {isSitting && (
+              <button
+                onClick={() => setIsSitting(false)}
+                className="rounded-md bg-blue-100 border border-blue-300 text-blue-800 px-1.5 py-0.5 text-[10px] font-bold hover:bg-blue-200 transition cursor-pointer"
+                title="Click or press F / WASD to stand up"
+              >
+                🪑 Seated
+              </button>
+            )}
+          </div>
 
-        {/* Quick icon actions: Fullscreen, Lighting, Lofi, Quality */}
-        <div className="flex items-center gap-1 rounded-xl border border-white/50 bg-[#fffdf7]/95 p-1 shadow-sm backdrop-blur-md">
-          {onToggleFullOffice && (
+          {/* Quick icon actions: Fullscreen, Lighting, Lofi, View Mode */}
+          <div className="flex items-center gap-1 rounded-xl border border-white/50 bg-[#fffdf7]/95 p-1 shadow-sm backdrop-blur-md">
+            {onToggleFullOffice && (
+              <button
+                onClick={onToggleFullOffice}
+                className={`grid h-7 w-7 place-items-center rounded-lg text-xs transition cursor-pointer ${
+                  isFullOffice ? "bg-[#173f2b] text-[#c8f560]" : "text-[#3a443e] hover:bg-black/5"
+                }`}
+                title={isFullOffice ? "Exit full office screen (ESC)" : "Maximize office area (Full Screen)"}
+              >
+                {isFullOffice ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+              </button>
+            )}
             <button
-              onClick={onToggleFullOffice}
-              className={`grid h-7 w-7 place-items-center rounded-lg text-xs transition cursor-pointer ${
-                isFullOffice ? "bg-[#173f2b] text-[#c8f560]" : "text-[#3a443e] hover:bg-black/5"
+              onClick={cycleLightingMode}
+              className="grid h-7 w-7 place-items-center rounded-lg text-[#3a443e] hover:bg-black/5 transition cursor-pointer"
+              title={`Atmosphere Lighting: ${lightingMode.toUpperCase()}`}
+            >
+              {lightingMode === "day" ? <Sun size={14} className="text-amber-500" /> : lightingMode === "sunset" ? <Sunset size={14} className="text-orange-500" /> : <Moon size={14} className="text-blue-500" />}
+            </button>
+            <button
+              onClick={toggleLofi}
+              className={`grid h-7 w-7 place-items-center rounded-lg transition cursor-pointer ${
+                lofiPlaying ? "bg-[#173f2b] text-[#c8f560]" : "text-[#3a443e] hover:bg-black/5"
               }`}
-              title={isFullOffice ? "Exit full office screen (ESC)" : "Maximize office area (Full Screen)"}
+              title={lofiPlaying ? "Lofi Radio: Playing ♫" : "Toggle Lofi Ambient Radio"}
             >
-              {isFullOffice ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+              <Radio size={14} className={lofiPlaying ? "animate-pulse text-[#c8f560]" : ""} />
             </button>
-          )}
-          <button
-            onClick={cycleLightingMode}
-            className="grid h-7 w-7 place-items-center rounded-lg text-[#3a443e] hover:bg-black/5 transition cursor-pointer"
-            title={`Atmosphere Lighting: ${lightingMode.toUpperCase()}`}
-          >
-            {lightingMode === "day" ? <Sun size={14} className="text-amber-500" /> : lightingMode === "sunset" ? <Sunset size={14} className="text-orange-500" /> : <Moon size={14} className="text-blue-500" />}
-          </button>
-          <button
-            onClick={toggleLofi}
-            className={`grid h-7 w-7 place-items-center rounded-lg transition cursor-pointer ${
-              lofiPlaying ? "bg-[#173f2b] text-[#c8f560]" : "text-[#3a443e] hover:bg-black/5"
-            }`}
-            title={lofiPlaying ? "Lofi Radio: Playing ♫" : "Toggle Lofi Ambient Radio"}
-          >
-            <Radio size={14} className={lofiPlaying ? "animate-pulse text-[#c8f560]" : ""} />
-          </button>
-          <button
-            onClick={toggleViewMode}
-            className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition cursor-pointer ${
-              viewMode === "3d" ? "bg-[#173f2b] text-[#c8f560]" : "bg-black/5 text-[#173f2b] hover:bg-black/10"
-            }`}
-            title={viewMode === "3d" ? "Currently in 3D Isometric View (Click for 2D Blueprint)" : "Currently in 2D Blueprint (Click for 3D Office)"}
-          >
-            {viewMode === "3d" ? <LayoutGrid size={12} className="text-[#c8f560]" /> : <Map size={12} className="text-[#397455]" />}
-            <span>{viewMode === "3d" ? "3D Office" : "2D Blueprint"}</span>
-          </button>
+            <button
+              onClick={toggleViewMode}
+              className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition cursor-pointer ${
+                viewMode === "3d" ? "bg-[#173f2b] text-[#c8f560]" : "bg-black/5 text-[#173f2b] hover:bg-black/10"
+              }`}
+              title={viewMode === "3d" ? "Currently in 3D Isometric View (Click for 2D Blueprint)" : "Currently in 2D Blueprint (Click for 3D Office)"}
+            >
+              {viewMode === "3d" ? <LayoutGrid size={12} className="text-[#c8f560]" /> : <Map size={12} className="text-[#397455]" />}
+              <span>{viewMode === "3d" ? "3D Office" : "2D Blueprint"}</span>
+            </button>
+          </div>
         </div>
 
-        <p className="hidden text-xs text-[#68736b]/80 xl:block ml-2">Move with WASD or arrow keys · Click floor to walk · Press E to interact</p>
+        <p className="hidden rounded-lg border border-white/40 bg-[#fffdf7]/80 px-2.5 py-0.5 text-[11px] font-medium text-[#536159] shadow-2xs backdrop-blur-xs xl:inline-block">
+          Move with WASD or arrow keys · Click floor to walk · Press E to interact
+        </p>
       </div>
 
       {/* Office Minimap Popover */}
@@ -570,7 +831,7 @@ function OfficeHud({
           <div className="mt-2.5 flex items-center gap-1 overflow-x-auto pb-1 text-[10px]">
             <span className="text-[#68736b] font-medium shrink-0">Status:</span>
             {["VS Code", "Figma", "PR Review", "Deep Focus", "Break"].map((status) => {
-              const active = useOfficeStore.getState().activeAppStatus === status;
+              const active = activeAppStatus === status;
               return (
                 <button
                   key={status}
@@ -720,9 +981,15 @@ function OfficeHud({
             <button aria-label="Open office task board" onClick={() => useOfficeStore.getState().openPanel("projects")} className="text-xs text-[#397455] underline underline-offset-2">{tasks.filter((task) => task.status !== "Done").length} open tasks</button>
           </div>
           <div className="mt-3 rounded-2xl bg-[#173f2b] p-3 text-[#f5f0e4]">
-            <div className="text-xs text-white/55">Next meeting · 3:30 PM</div>
-            <div className="mt-1 text-sm font-semibold">Weekly product pulse</div>
-            <button onClick={() => useOfficeStore.getState().openPanel("meeting")} className="mt-3 w-full rounded-xl bg-[#c8f560] py-2 text-xs font-bold text-[#173f2b] cursor-pointer">
+            <div className="text-xs text-white/55">
+              {nextMeeting
+                ? `Next meeting · ${new Date(nextMeeting.startsAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
+                : "Next meeting · 3:30 PM"}
+            </div>
+            <div className="mt-1 truncate text-sm font-semibold">
+              {nextMeeting ? nextMeeting.title : "Weekly product pulse"}
+            </div>
+            <button onClick={() => useOfficeStore.getState().openPanel("meeting")} className="mt-3 w-full rounded-xl bg-[#c8f560] py-2 text-xs font-bold text-[#173f2b] cursor-pointer hover:bg-[#d5fa82] transition">
               View meeting
             </button>
           </div>
@@ -771,6 +1038,8 @@ function GatherBottomDock({
   const setIsMapmakerOpen = useOfficeStore((state) => state.setIsMapmakerOpen);
   const selectedCatalogAsset = useOfficeStore((state) => state.selectedCatalogAsset);
   const setSelectedCatalogAsset = useOfficeStore((state) => state.setSelectedCatalogAsset);
+  const isDancing = useOfficeStore((state) => state.isDancing);
+  const setIsDancing = useOfficeStore((state) => state.setIsDancing);
 
   const [showEmotePicker, setShowEmotePicker] = useState(false);
 
@@ -888,7 +1157,7 @@ function GatherBottomDock({
           <Smile size={18} />
         </button>
         {showEmotePicker && (
-          <div className="absolute bottom-13 left-1/2 -translate-x-1/2 mb-1 flex flex-col gap-1 rounded-2xl border border-black/10 bg-[#fffdf7] p-2 shadow-2xl backdrop-blur-md animate-in zoom-in-95 duration-150 z-40">
+          <div className="absolute bottom-14 left-1/2 -translate-x-1/2 mb-1 flex flex-col gap-1.5 rounded-2xl border border-black/10 bg-[#fffdf7] p-2.5 shadow-2xl backdrop-blur-md animate-in zoom-in-95 duration-150 z-40">
             <div className="px-2 py-0.5 text-[10px] font-bold text-[#68736b] uppercase tracking-wider text-center">
               Reactions (Z)
             </div>
@@ -908,6 +1177,18 @@ function GatherBottomDock({
                 </button>
               ))}
             </div>
+            <button
+              onClick={() => {
+                setIsDancing(!isDancing);
+                if (!isDancing) triggerEmote("🎵");
+                setShowEmotePicker(false);
+              }}
+              className={`mt-1 w-full rounded-xl py-1.5 text-[11px] font-bold transition cursor-pointer ${
+                isDancing ? "bg-[#173f2b] text-[#c8f560]" : "bg-black/5 text-[#17211b] hover:bg-black/10"
+              }`}
+            >
+              {isDancing ? "💃 Stop Dancing" : "💃 Dance Mode (Z)"}
+            </button>
           </div>
         )}
       </div>
@@ -1150,9 +1431,33 @@ function OfficeMinimap({ open, onToggle }: { open: boolean; onToggle: () => void
   );
 }
 
-function DashboardView({ view, tasks, moveTask, addTask, workspaceId, workspaceRole, displayName, workspaceName }: { view: Exclude<View, "office">; tasks: ReturnType<typeof useWorkspaceData>["tasks"]; moveTask: ReturnType<typeof useWorkspaceData>["moveTask"]; addTask: ReturnType<typeof useWorkspaceData>["addTask"]; workspaceId: string; workspaceRole: WorkspaceSummary["role"]; displayName: string; workspaceName: string }) {
-  if (view === "projects") return <div className="h-full overflow-auto"><ProjectsView /></div>;
-  if (view === "tasks") return <div className="h-full overflow-auto"><KanbanView /></div>;
+function DashboardView({
+  view,
+  tasks,
+  moveTask,
+  addTask,
+  workspaceId,
+  workspaceRole,
+  displayName,
+  workspaceName,
+  onNavigate,
+  selectedProjectId,
+  onSelectProject,
+}: {
+  view: Exclude<View, "office">;
+  tasks: ReturnType<typeof useWorkspaceData>["tasks"];
+  moveTask: ReturnType<typeof useWorkspaceData>["moveTask"];
+  addTask: ReturnType<typeof useWorkspaceData>["addTask"];
+  workspaceId: string;
+  workspaceRole: WorkspaceSummary["role"];
+  displayName: string;
+  workspaceName: string;
+  onNavigate: (view: View) => void;
+  selectedProjectId: string | null;
+  onSelectProject: (projectId: string) => void;
+}) {
+  if (view === "projects") return <div className="h-full overflow-auto"><ProjectsView onSelectProject={onSelectProject} /></div>;
+  if (view === "tasks") return <div className="h-full overflow-auto"><KanbanView key={selectedProjectId || "all"} initialProjectId={selectedProjectId} /></div>;
   if (view === "goals") return <div className="h-full overflow-auto"><GoalsView workspaceId={workspaceId} /></div>;
   if (view === "analytics") return <div className="h-full overflow-auto"><AnalyticsView workspaceId={workspaceId} /></div>;
   if (view === "meetings") return <div className="h-full overflow-auto"><MeetingsView workspaceId={workspaceId} /></div>;
@@ -1164,23 +1469,126 @@ function DashboardView({ view, tasks, moveTask, addTask, workspaceId, workspaceR
   if (view === "billing") return <div className="h-full overflow-auto"><BillingView workspaceId={workspaceId} canManage={workspaceRole === "owner" || workspaceRole === "admin"} /></div>;
   if (view === "integrations") return <div className="h-full overflow-auto"><IntegrationsView workspaceId={workspaceId} canManage={workspaceRole === "owner" || workspaceRole === "admin"} /></div>;
   if (view === "team") return <div className="h-full overflow-auto"><TeamView workspaceId={workspaceId} /></div>;
-  return <div className="h-full overflow-auto p-4 md:p-7"><Overview view={view} tasks={tasks} moveTask={moveTask} displayName={displayName} workspaceName={workspaceName} /></div>;
+  return <div className="h-full overflow-auto p-4 md:p-7"><Overview view={view} tasks={tasks} moveTask={moveTask} addTask={addTask} displayName={displayName} workspaceName={workspaceName} onNavigate={onNavigate} /></div>;
 }
 
-function Overview({ view, tasks, moveTask, displayName, workspaceName }: { view: Exclude<View, "office" | "projects" | "tasks">; tasks: ReturnType<typeof useWorkspaceData>["tasks"]; moveTask: ReturnType<typeof useWorkspaceData>["moveTask"]; displayName: string; workspaceName: string }) {
+function Overview({ view, tasks, moveTask, addTask, displayName, workspaceName, onNavigate }: { view: Exclude<View, "office" | "projects" | "tasks">; tasks: ReturnType<typeof useWorkspaceData>["tasks"]; moveTask: ReturnType<typeof useWorkspaceData>["moveTask"]; addTask: ReturnType<typeof useWorkspaceData>["addTask"]; displayName: string; workspaceName: string; onNavigate: (view: View) => void }) {
   const { projects } = useWorkspaceRecords();
   const onlineCount = useOfficeStore((state) => Object.keys(state.remotePlayers).length + 1);
   const [actionError, setActionError] = useState<string | null>(null);
-  const dueThisWeek = tasks.filter((task) => task.status !== "Done" && /^\d{4}-\d{2}-\d{2}$/.test(task.due) && new Date(task.due).getTime() >= Date.now() && new Date(task.due).getTime() <= Date.now() + 7 * 86400000).length;
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [quickTitle, setQuickTitle] = useState("");
+  const [quickPriority, setQuickPriority] = useState<"High" | "Medium" | "Low">("Medium");
+  const [creating, setCreating] = useState(false);
 
+  const dueThisWeek = tasks.filter((task) => task.status !== "Done" && /^\d{4}-\d{2}-\d{2}$/.test(task.due) && new Date(task.due).getTime() >= Date.now() && new Date(task.due).getTime() <= Date.now() + 7 * 86400000).length;
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   const firstName = displayName.trim().split(/\s+/)[0] || "there";
-  const openTasks = tasks.filter((task) => task.status !== "Done").length;
+  const openTasks = tasks.filter((task) => task.status !== "Done");
+  const doneCount = tasks.length - openTasks.length;
+  const pct = tasks.length ? Math.round((doneCount / tasks.length) * 100) : 0;
+
+  const submitQuickTask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quickTitle.trim() || creating) return;
+    setCreating(true);
+    setActionError(null);
+    try {
+      await addTask({ title: quickTitle.trim(), priority: quickPriority, project: projects[0]?.name || "General", status: "Todo", due: new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10) });
+      setQuickTitle("");
+      setQuickOpen(false);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "Could not create task");
+    } finally {
+      setCreating(false);
+    }
+  };
+
   return <div className="mx-auto max-w-6xl">
-    <div className="mb-7 flex flex-wrap items-end justify-between gap-4"><div><div className="eyebrow mb-3">{workspaceName} · Daily brief</div><h2 className="text-3xl font-extrabold tracking-[-.045em] md:text-[2.5rem]">Good afternoon, {firstName}.</h2><p className="mt-2 max-w-xl text-sm leading-6 text-[#68736b] md:text-base">Your workspace is moving. Here’s what deserves attention next.</p></div><Button><Plus size={17} /> Create new</Button></div>
-    {actionError && <div role="alert" className="mb-3 text-red-700">{actionError}</div>}
-    <div className="grid gap-4 md:grid-cols-3"><Metric label="Active projects" value={String(projects.filter((project) => project.status === "active").length)} note="In this workspace" color="#c8f560" /><Metric label="Open tasks" value={String(openTasks)} note={`${dueThisWeek} due this week`} color="#ffc98b" /><Metric label="Team availability" value={String(onlineCount)} note="Connected to this office" color="#9dd8c1" /></div>
-    <div className="mt-4 grid gap-4 lg:grid-cols-[1.4fr_.8fr]"><section className="surface-card rounded-[24px] p-5 md:p-6"><div className="mb-4 flex items-center justify-between"><div><div className="eyebrow">Focus queue</div><h3 className="mt-1 font-bold">Priority work</h3></div><Button variant="ghost" size="sm">View all</Button></div><div className="space-y-2">{tasks.slice(0,3).map((task) => <div key={task.id} className="group flex items-center gap-3 rounded-2xl border border-black/[.055] bg-white/65 p-3 transition hover:border-black/10 hover:bg-white hover:shadow-sm"><button className="h-5 w-5 rounded-md border-2 border-black/15 transition group-hover:border-[#397455]" aria-label={`Complete ${task.title}`} onClick={() => { void moveTask(task.id, "Done").catch((error) => setActionError(error instanceof Error ? error.message : "Could not complete task")); }} /><div className="min-w-0 flex-1"><div className="truncate text-sm font-semibold">{task.title}</div><div className="mt-0.5 text-xs text-[#68736b]">{task.project} · {task.due}</div></div><Badge className={task.priority === "High" ? "bg-[#ffe0d1] text-[#8a3d24]" : "bg-black/5 text-[#68736b]"}>{task.priority}</Badge></div>)}</div></section><section className="surface-card rounded-[24px] p-5"><div className="eyebrow">Workspace execution</div><h3 className="mt-3 font-bold">Shared task progress</h3><div className="mt-5 text-4xl font-bold">{tasks.filter((task) => task.status === "Done").length} / {tasks.length}</div><p className="mt-3 text-sm text-[#68736b]">Tasks completed in {workspaceName}. Changes from your teammates refresh automatically.</p></section></div>
+    <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <div className="eyebrow mb-3">{workspaceName} · Daily brief</div>
+        <h2 className="text-3xl font-extrabold tracking-[-.045em] md:text-[2.5rem]">{greeting}, {firstName}.</h2>
+        <p className="mt-2 max-w-xl text-sm leading-6 text-[#68736b] md:text-base">Your workspace is moving. Here’s what deserves attention next.</p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" onClick={() => onNavigate("office")}><DoorOpen size={16} /> Back to office</Button>
+        <Button onClick={() => setQuickOpen(true)}><Plus size={17} /> Create new</Button>
+      </div>
+    </div>
+    {actionError && <div role="alert" className="mb-3 rounded-xl bg-red-50 p-3 text-sm text-red-700">{actionError}</div>}
+    <div className="grid gap-4 md:grid-cols-3"><Metric label="Active projects" value={String(projects.filter((project) => project.status === "active").length)} note="In this workspace" color="#c8f560" /><Metric label="Open tasks" value={String(openTasks.length)} note={`${dueThisWeek} due this week`} color="#ffc98b" /><Metric label="Team availability" value={String(onlineCount)} note="Connected to this office" color="#9dd8c1" /></div>
+    <div className="mt-4 grid gap-4 lg:grid-cols-[1.4fr_.8fr]">
+      <section className="surface-card rounded-[24px] p-5 md:p-6">
+        <div className="mb-4 flex items-center justify-between">
+          <div><div className="eyebrow">Focus queue</div><h3 className="mt-1 font-bold">Priority work</h3></div>
+          <Button variant="ghost" size="sm" onClick={() => onNavigate("tasks")}>View all</Button>
+        </div>
+        <div className="space-y-2">
+          {openTasks.slice(0, 4).map((task) => (
+            <div key={task.id} className="group flex items-center gap-3 rounded-2xl border border-black/[.055] bg-white/65 p-3 transition hover:border-black/10 hover:bg-white hover:shadow-sm">
+              <button className="h-5 w-5 shrink-0 rounded-md border-2 border-black/15 transition group-hover:border-[#397455]" aria-label={`Complete ${task.title}`} onClick={() => { void moveTask(task.id, "Done").catch((error) => setActionError(error instanceof Error ? error.message : "Could not complete task")); }} />
+              <div className="min-w-0 flex-1 cursor-pointer" onClick={() => onNavigate("tasks")}>
+                <div className="truncate text-sm font-semibold">{task.title}</div>
+                <div className="mt-0.5 text-xs text-[#68736b]">{task.project} · {task.due}</div>
+              </div>
+              <Badge className={task.priority === "High" ? "bg-[#ffe0d1] text-[#8a3d24]" : "bg-black/5 text-[#68736b]"}>{task.priority}</Badge>
+            </div>
+          ))}
+          {openTasks.length === 0 && (
+            <div className="rounded-2xl border border-dashed border-black/10 bg-white/50 p-6 text-center text-sm text-[#68736b]">
+              All caught up! Add a new task or launch the AI Copilot to plan the next sprint.
+            </div>
+          )}
+        </div>
+      </section>
+      <section className="surface-card flex flex-col justify-between rounded-[24px] p-5">
+        <div>
+          <div className="eyebrow">Workspace execution</div>
+          <h3 className="mt-3 font-bold">Shared task progress</h3>
+          <div className="mt-5 flex items-baseline justify-between">
+            <div className="text-4xl font-bold">{doneCount} / {tasks.length}</div>
+            <span className="rounded-full bg-[#e5f3e7] px-2.5 py-0.5 text-xs font-bold text-[#276141]">{pct}%</span>
+          </div>
+          <div className="mt-3 h-2 overflow-hidden rounded-full bg-black/[.06]">
+            <div className="h-full rounded-full bg-[#173f2b] transition-all duration-500" style={{ width: `${pct}%` }} />
+          </div>
+          <p className="mt-3 text-sm text-[#68736b]">Tasks completed in {workspaceName}. Changes from your teammates refresh automatically.</p>
+        </div>
+        <div className="mt-5 flex flex-wrap gap-2 border-t border-black/[.06] pt-4">
+          <Button variant="outline" size="sm" onClick={() => onNavigate("projects")}>Projects</Button>
+          <Button variant="outline" size="sm" onClick={() => onNavigate("goals")}>Goals</Button>
+          <Button variant="outline" size="sm" onClick={() => onNavigate("analytics")}>Analytics</Button>
+        </div>
+      </section>
+    </div>
     {view !== "overview" && <div className="mt-4 rounded-[24px] border border-dashed border-black/15 bg-white/45 p-10 text-center"><h3 className="font-bold capitalize">{view} workspace</h3><p className="mt-2 text-sm text-[#68736b]">This view is wired into the shared application shell and ready for Supabase data.</p></div>}
+    <Dialog open={quickOpen} title="Quick create" onClose={() => setQuickOpen(false)}>
+      <form onSubmit={(e) => void submitQuickTask(e)} className="space-y-4">
+        <div>
+          <label className="block text-xs font-bold uppercase tracking-wider text-[#68736b]">Quick Task Title</label>
+          <input autoFocus required value={quickTitle} onChange={(e) => setQuickTitle(e.target.value)} placeholder="e.g. Ship onboarding video walkthrough" className="input mt-1.5" />
+        </div>
+        <div>
+          <label className="block text-xs font-bold uppercase tracking-wider text-[#68736b]">Priority</label>
+          <select value={quickPriority} onChange={(e) => setQuickPriority(e.target.value as "High" | "Medium" | "Low")} className="input mt-1.5">
+            <option value="High">High</option>
+            <option value="Medium">Medium</option>
+            <option value="Low">Low</option>
+          </select>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-black/10">
+          <div className="flex gap-2">
+            <Button type="button" variant="ghost" size="sm" onClick={() => { setQuickOpen(false); onNavigate("projects"); }}>New Project</Button>
+            <Button type="button" variant="ghost" size="sm" onClick={() => { setQuickOpen(false); onNavigate("meetings"); }}>Schedule Meeting</Button>
+          </div>
+          <Button type="submit" disabled={creating || !quickTitle.trim()}>
+            {creating ? <Loader2 className="animate-spin" size={16} /> : <Plus size={16} />} Add Task
+          </Button>
+        </div>
+      </form>
+    </Dialog>
   </div>;
 }
 
@@ -1197,7 +1605,19 @@ function QuickStartDialog({ open, onClose, onNavigate }: { open: boolean; onClos
       <section className="rounded-2xl border border-black/[.07] bg-white p-4"><div className="flex items-center gap-2 font-bold"><Search size={17} className="text-[#397455]" /> Jump anywhere</div><p className="mt-2 text-sm leading-6 text-[#68736b]">Open workspace search with <kbd className="rounded-md bg-black/5 px-1.5 py-0.5 text-xs">⌘ K</kbd> or use the search button on any screen.</p></section>
       <section className="rounded-2xl border border-black/[.07] bg-white p-4"><div className="flex items-center gap-2 font-bold"><Users size={17} className="text-[#397455]" /> Know who is around</div><p className="mt-2 text-sm leading-6 text-[#68736b]">Open the people panel to see availability. Set your own status from the top bar.</p></section>
     </div>
-    <div className="mt-4 rounded-2xl bg-[#edf3e7] p-4"><div className="text-xs font-bold uppercase tracking-[.15em] text-[#4b7a5e]">Office shortcuts</div><div className="mt-3 grid grid-cols-2 gap-x-5 gap-y-2 text-sm sm:grid-cols-4"><Shortcut keys="WASD" label="Move" /><Shortcut keys="E" label="Interact" /><Shortcut keys="F" label="Sit / stand" /><Shortcut keys="V" label="Change view" /></div></div>
+    <div className="mt-4 rounded-2xl bg-[#edf3e7] p-4">
+      <div className="text-xs font-bold uppercase tracking-[.15em] text-[#4b7a5e]">Office shortcuts</div>
+      <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2.5 text-sm sm:grid-cols-4">
+        <Shortcut keys="WASD" label="Move" />
+        <Shortcut keys="Shift" label="Sprint" />
+        <Shortcut keys="E / X" label="Interact" />
+        <Shortcut keys="F" label="Sit / stand" />
+        <Shortcut keys="V" label="Camera view" />
+        <Shortcut keys="G" label="Ghost pass" />
+        <Shortcut keys="Z" label="Emotes / dance" />
+        <Shortcut keys="⌘ U" label="Quiet mode" />
+      </div>
+    </div>
     <div className="mt-5 flex flex-wrap justify-end gap-2"><Button variant="outline" onClick={() => onNavigate("team")}><Users size={17} /> View team</Button><Button onClick={() => onNavigate("tasks")}><CheckSquare2 size={17} /> Open my tasks</Button></div>
   </Dialog>;
 }
@@ -1241,7 +1661,9 @@ function useSpeakingIndicator(stream: MediaStream | null, enabled: boolean) {
   const [speaking, setSpeaking] = useState(false);
   useEffect(() => {
     if (!stream || !enabled || stream.getAudioTracks().length === 0) { setSpeaking(false); return; }
-    const context = new AudioContext();
+    const AudioContextClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioContextClass) { setSpeaking(false); return; }
+    const context = new AudioContextClass();
     const analyser = context.createAnalyser();
     analyser.fftSize = 256;
     const source = context.createMediaStreamSource(stream);
@@ -1264,4 +1686,91 @@ function useSpeakingIndicator(stream: MediaStream | null, enabled: boolean) {
   return speaking;
 }
 
-function FocusPanel() { const [active, setActive] = useState(false); return <div className="text-center"><div className="mx-auto grid h-36 w-36 place-items-center rounded-full border-[10px] border-[#e6eadf] text-3xl font-bold">25:00</div><h3 className="mt-5 text-lg font-bold">Protect one block of attention</h3><p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#68736b]">Your office presence will show as focusing while this session is active.</p><Button className="mt-5" onClick={() => setActive((value) => !value)}>{active ? "End session" : "Start focus session"}</Button></div>; }
+function FocusPanel() {
+  const [durationMinutes, setDurationMinutes] = useState(25);
+  const [secondsLeft, setSecondsLeft] = useState(25 * 60);
+  const [running, setRunning] = useState(false);
+  const setAvatarStatus = useOfficeStore((state) => state.setAvatarStatus);
+
+  useEffect(() => {
+    if (!running) return;
+    const interval = window.setInterval(() => {
+      setSecondsLeft((prev) => {
+        if (prev <= 1) {
+          setRunning(false);
+          setAvatarStatus("available");
+          playChime();
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [running, setAvatarStatus]);
+
+  const selectPreset = (mins: number) => {
+    setRunning(false);
+    setDurationMinutes(mins);
+    setSecondsLeft(mins * 60);
+    setAvatarStatus("available");
+  };
+
+  const toggleRun = () => {
+    const next = !running;
+    setRunning(next);
+    setAvatarStatus(next ? "focus" : "available");
+    if (next && secondsLeft === 0) setSecondsLeft(durationMinutes * 60);
+    playSlideClick();
+  };
+
+  const reset = () => {
+    setRunning(false);
+    setSecondsLeft(durationMinutes * 60);
+    setAvatarStatus("available");
+  };
+
+  const mins = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
+  const secs = String(secondsLeft % 60).padStart(2, "0");
+  const totalSeconds = durationMinutes * 60;
+  const pct = totalSeconds > 0 ? ((totalSeconds - secondsLeft) / totalSeconds) * 100 : 0;
+
+  return (
+    <div className="text-center">
+      <div className="mb-4 flex justify-center gap-1.5">
+        {[25, 15, 5].map((m) => (
+          <button
+            key={m}
+            onClick={() => selectPreset(m)}
+            className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+              durationMinutes === m ? "bg-[#173f2b] text-[#c8f560]" : "bg-black/5 text-[#68736b] hover:bg-black/10"
+            }`}
+          >
+            {m}m
+          </button>
+        ))}
+      </div>
+      <div
+        className="mx-auto grid h-40 w-40 place-items-center rounded-full p-2.5 transition-all"
+        style={{
+          background: `conic-gradient(#173f2b ${pct}%, #e6eadf ${pct}%)`,
+        }}
+      >
+        <div className="grid h-full w-full place-items-center rounded-full bg-[#fffdf7] text-3xl font-extrabold tabular-nums text-[#173f2b]">
+          {mins}:{secs}
+        </div>
+      </div>
+      <h3 className="mt-5 text-lg font-bold">{running ? "Deep focus in progress" : secondsLeft === 0 ? "Focus block complete!" : "Protect one block of attention"}</h3>
+      <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#68736b]">
+        {running ? "Your office presence is set to Focusing while the timer runs." : "Start a timed focus sprint and automatically broadcast your Focusing status."}
+      </p>
+      <div className="mt-5 flex justify-center gap-2">
+        <Button onClick={toggleRun}>
+          {running ? <><Pause size={16} /> Pause</> : <><Play size={16} /> {secondsLeft < totalSeconds && secondsLeft > 0 ? "Resume" : "Start focus session"}</>}
+        </Button>
+        <Button variant="outline" onClick={reset} aria-label="Reset timer">
+          <RotateCcw size={16} />
+        </Button>
+      </div>
+    </div>
+  );
+}

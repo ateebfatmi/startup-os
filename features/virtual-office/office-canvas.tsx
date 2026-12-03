@@ -228,10 +228,8 @@ function FrameMetrics() {
 }
 
 function TouchMoveCenter() {
-  const x = useOfficeStore((state) => state.player.x);
-  const z = useOfficeStore((state) => state.player.z);
   return (
-    <div aria-label="Player position" data-x={x.toFixed(2)} data-z={z.toFixed(2)} className="grid h-11 w-11 place-items-center rounded-xl bg-[#173f2b] text-[9px] font-bold text-[#c8f560]">
+    <div aria-hidden="true" className="grid h-11 w-11 place-items-center rounded-xl bg-[#173f2b] text-[9px] font-bold text-[#c8f560]">
       MOVE
     </div>
   );
@@ -459,6 +457,7 @@ function LocalPlayer() {
   const setFollowingPlayerId = useOfficeStore((state) => state.setFollowingPlayerId);
   const setAvatarAssetReady = useOfficeStore((state) => state.setAvatarAssetReady);
   const activeAppStatus = useOfficeStore((state) => state.activeAppStatus);
+  const avatarOutfit = useOfficeStore((state) => state.avatarOutfit);
 
   // Keyboard controls
   useEffect(() => {
@@ -495,13 +494,28 @@ function LocalPlayer() {
         setFollowingPlayerId(null);
       }
 
-      if ((key === "e" || key === "x" || event.key === "Enter") && nearbyAction) {
+      if (event.key === "Enter" && nearbyAction) {
         if (nearbyAction.teammateId) {
           playChime();
           openAITeammate(nearbyAction.teammateId);
+        } else if (nearbyAction.special === "elevator_terrace") {
+          playChime();
+          triggerEmote("✨");
+          useOfficeStore.getState().setPlayerTransform(4.8, 11.5, Math.PI);
+          position.current.set(4.8, 11.5);
+          localAvatarPosition.set(4.8, 11.5);
+          useOfficeStore.getState().setClickTarget(null);
+        } else if (nearbyAction.special === "elevator_reception") {
+          playChime();
+          triggerEmote("✨");
+          useOfficeStore.getState().setPlayerTransform(4.8, 6.0, 0);
+          position.current.set(4.8, 6.0);
+          localAvatarPosition.set(4.8, 6.0);
+          useOfficeStore.getState().setClickTarget(null);
         } else if (nearbyAction.special === "espresso") {
           playCoffeeSound();
           setIsCaffeinated(true);
+          triggerEmote("☕");
         } else if (nearbyAction.special === "vinyl") {
           playChime();
           toggleLofi();
@@ -530,6 +544,14 @@ function LocalPlayer() {
   }, [nearbyAction, openPanel, openAITeammate, toggleCameraMode, isSitting, setIsSitting, setIsCaffeinated, toggleLofi, isDancing, setIsDancing, setIsGhost, toggleQuietMode, triggerEmote, followingPlayerId, setFollowingPlayerId]);
 
   useFrame((_, rawDelta) => {
+    // Sync external teleports (e.g., Elevator portal from SpatialOverlays) back into LocalPlayer ref
+    const storePlayer = useOfficeStore.getState().player;
+    if (Math.hypot(storePlayer.x - position.current.x, storePlayer.z - position.current.y) > 2.2) {
+      position.current.set(storePlayer.x, storePlayer.z);
+      localAvatarPosition.set(storePlayer.x, storePlayer.z);
+      velocity.current.set(0, 0);
+    }
+
     const delta = Math.min(rawDelta, 1 / 30);
     const wasd = new THREE.Vector2(
       Number(keys.has("d") || keys.has("arrowright")) - Number(keys.has("a") || keys.has("arrowleft")),
@@ -544,12 +566,23 @@ function LocalPlayer() {
     }
 
     let input = wasd;
-    // Check if following another player
-    const followedPlayer = followingPlayerId ? (useOfficeStore.getState().remotePlayers[followingPlayerId] || demoTeammates.find(t => t.id === followingPlayerId) ? { x: demoTeammates.find(t => t.id === followingPlayerId)?.position[0] ?? 0, z: demoTeammates.find(t => t.id === followingPlayerId)?.position[2] ?? 0 } : null) : null;
+    // Check if following another human or AI teammate
+    let followedPlayer: { x: number; z: number } | null = null;
+    if (followingPlayerId) {
+      const remote = useOfficeStore.getState().remotePlayers[followingPlayerId];
+      if (remote) {
+        followedPlayer = { x: remote.x, z: remote.z };
+      } else {
+        const ai = demoTeammates.find((t) => t.id === followingPlayerId);
+        if (ai) followedPlayer = { x: ai.position[0], z: ai.position[2] };
+      }
+    }
     if (followedPlayer && wasd.lengthSq() === 0) {
       const toFollow = new THREE.Vector2(followedPlayer.x - position.current.x, followedPlayer.z - position.current.y);
-      if (toFollow.length() > 1.2) {
-        input = toFollow.normalize();
+      const followDist = toFollow.length();
+      if (followDist > 1.2) {
+        const followEase = Math.min(1.0, (followDist - 1.1) / 0.8);
+        input = toFollow.normalize().multiplyScalar(Math.max(0.25, followEase));
       } else {
         input.set(0, 0);
       }
@@ -666,7 +699,10 @@ function LocalPlayer() {
   return (
     <group ref={group}>
       <AvatarModel
-        color={isCaffeinated ? "#ff7030" : "#ff8a4c"}
+        color={isCaffeinated ? "#ff7030" : (avatarOutfit.jacketColor || "#ff8a4c")}
+        hairColor={avatarOutfit.hairColor || "#36271e"}
+        skinTone={avatarOutfit.skinTone || "#cda077"}
+        glasses={avatarOutfit.glasses ?? true}
         motion={motion}
         seated={isSitting}
         caffeinated={isCaffeinated}
@@ -761,7 +797,15 @@ function RemotePlayer({
         </group>
       )}
 
-      <AvatarModel color={player.color} motion={motion} />
+      <AvatarModel
+        color={player.color}
+        hairColor={player.hairColor}
+        skinTone={player.skinTone}
+        glasses={player.glasses ?? true}
+        ghost={player.isGhost}
+        dancing={player.isDancing}
+        motion={motion}
+      />
       <SpriteLabel
         text={`${player.name}${player.isGhost ? " 👻" : ""}${player.isDancing ? " 💃" : ""}${player.activeAppStatus ? ` · ${player.activeAppStatus}` : ""}`}
         position={[0, 1.78, 0]}
@@ -925,15 +969,20 @@ function CustomOfficeObject({ object }: { object: OfficeObject }) {
 
 function EmoteSpriteItem({
   emoji,
-  position,
-  opacity,
-  scale,
+  x,
+  y,
+  z,
+  createdAt,
 }: {
   emoji: string;
-  position: [number, number, number];
-  opacity: number;
-  scale: number;
+  x: number;
+  y: number;
+  z: number;
+  createdAt: number;
 }) {
+  const spriteRef = useRef<THREE.Sprite>(null);
+  const materialRef = useRef<THREE.SpriteMaterial>(null);
+
   const texture = useMemo(() => {
     if (typeof document === "undefined") return null;
     const canvas = document.createElement("canvas");
@@ -951,43 +1000,59 @@ function EmoteSpriteItem({
   }, [emoji]);
 
   useEffect(() => () => texture?.dispose(), [texture]);
+
+  useFrame(() => {
+    const elapsed = Math.max(0, (Date.now() - createdAt) / 1000);
+    const opacity = Math.max(0, 1 - elapsed / 2.8);
+    const scale = Math.min(1.3, 0.6 + elapsed * 0.7);
+    if (spriteRef.current) {
+      spriteRef.current.position.set(x, y + elapsed * 0.85, z);
+      spriteRef.current.scale.set(0.85 * scale, 0.85 * scale, 1);
+      spriteRef.current.visible = opacity > 0.01;
+    }
+    if (materialRef.current) {
+      materialRef.current.opacity = opacity;
+    }
+  });
+
   if (!texture) return null;
 
   return (
-    <sprite position={position} scale={[0.85 * scale, 0.85 * scale, 1]} renderOrder={1001}>
-      <spriteMaterial map={texture} transparent opacity={opacity} depthTest={false} depthWrite={false} toneMapped={false} />
+    <sprite ref={spriteRef} position={[x, y, z]} scale={[0.51, 0.51, 1]} renderOrder={1001}>
+      <spriteMaterial ref={materialRef} map={texture} transparent opacity={1} depthTest={false} depthWrite={false} toneMapped={false} />
     </sprite>
   );
 }
 
 function EmoteParticleManager() {
   const recentEmotes = useOfficeStore((state) => state.recentEmotes);
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(() => Date.now());
 
-  useFrame(() => {
+  useEffect(() => {
+    if (recentEmotes.length === 0) return;
     setNow(Date.now());
-  });
+    const timer = window.setInterval(() => {
+      setNow(Date.now());
+    }, 350);
+    return () => window.clearInterval(timer);
+  }, [recentEmotes.length]);
 
-  const activeEmotes = recentEmotes.filter((e) => now - e.createdAt < 2800);
+  const activeEmotes = recentEmotes.filter((e) => now - e.createdAt < 2900);
+
+  if (activeEmotes.length === 0) return null;
 
   return (
     <group>
-      {activeEmotes.map((e) => {
-        const elapsed = (now - e.createdAt) / 1000;
-        const yOffset = elapsed * 0.85;
-        const opacity = Math.max(0, 1 - elapsed / 2.8);
-        const scale = Math.min(1.3, 0.6 + elapsed * 0.7);
-
-        return (
-          <EmoteSpriteItem
-            key={e.id}
-            emoji={e.emoji}
-            position={[e.x, e.y + yOffset, e.z]}
-            opacity={opacity}
-            scale={scale}
-          />
-        );
-      })}
+      {activeEmotes.map((e) => (
+        <EmoteSpriteItem
+          key={e.id}
+          emoji={e.emoji}
+          x={e.x}
+          y={e.y}
+          z={e.z}
+          createdAt={e.createdAt}
+        />
+      ))}
     </group>
   );
 }

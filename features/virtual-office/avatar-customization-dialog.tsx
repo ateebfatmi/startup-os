@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Check, Sparkles, User, Palette, Shield } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Check, Glasses, Sparkles, User, Palette, Shield } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useOfficeStore } from "@/features/virtual-office/store";
@@ -48,21 +48,36 @@ export function AvatarCustomizationDialog({
   const avatarStatus = useOfficeStore((state) => state.avatarStatus);
   const setAvatarStatus = useOfficeStore((state) => state.setAvatarStatus);
 
-  const [selectedColor, setSelectedColor] = useState(player.color || "#ff8a4c");
-  const [selectedHair, setSelectedHair] = useState(avatarOutfit.jacketColor ? "#1a1817" : "#36271e");
-  const [selectedSkin, setSelectedSkin] = useState("#c89b7b");
+  const [selectedColor, setSelectedColor] = useState(avatarOutfit.jacketColor || player.color || "#ff8a4c");
+  const [selectedHair, setSelectedHair] = useState(avatarOutfit.hairColor || "#36271e");
+  const [selectedSkin, setSelectedSkin] = useState(avatarOutfit.skinTone || "#cda077");
+  const [hasGlasses, setHasGlasses] = useState(avatarOutfit.glasses ?? true);
   const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setSelectedColor(avatarOutfit.jacketColor || player.color || "#ff8a4c");
+    setSelectedHair(avatarOutfit.hairColor || "#36271e");
+    setSelectedSkin(avatarOutfit.skinTone || "#cda077");
+    setHasGlasses(avatarOutfit.glasses ?? true);
+    setSaved(false);
+  }, [open, avatarOutfit.jacketColor, avatarOutfit.hairColor, avatarOutfit.skinTone, avatarOutfit.glasses, player.color]);
 
   if (!open) return null;
 
   const handleSave = () => {
     setPlayerIdentity({ id: player.id, name: player.name, color: selectedColor });
-    setAvatarOutfit({ jacketColor: selectedColor });
+    setAvatarOutfit({
+      jacketColor: selectedColor,
+      hairColor: selectedHair,
+      skinTone: selectedSkin,
+      glasses: hasGlasses,
+    });
     setSaved(true);
     setTimeout(() => {
       setSaved(false);
       onClose();
-    }, 600);
+    }, 450);
   };
 
   return (
@@ -178,6 +193,32 @@ export function AvatarCustomizationDialog({
               </button>
             ))}
           </div>
+        </div>
+
+        {/* Eyewear */}
+        <div className="flex items-center justify-between rounded-2xl border border-black/10 bg-[#f7f5ee] px-4 py-3">
+          <div className="flex items-center gap-2.5">
+            <Glasses size={16} className="text-[#173f2b]" />
+            <div>
+              <div className="text-xs font-bold text-[#17211b]">Acetate Glasses</div>
+              <div className="text-[11px] text-[#68736b]">Wear minimalist frames in the 3D office</div>
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={hasGlasses}
+            onClick={() => setHasGlasses((v) => !v)}
+            className={`relative h-6 w-11 rounded-full transition-colors cursor-pointer ${
+              hasGlasses ? "bg-[#173f2b]" : "bg-black/15"
+            }`}
+          >
+            <span
+              className={`block h-5 w-5 translate-y-0.5 rounded-full bg-white shadow transition-transform ${
+                hasGlasses ? "translate-x-5" : "translate-x-0.5"
+              }`}
+            />
+          </button>
         </div>
 
         {/* Availability Status */}

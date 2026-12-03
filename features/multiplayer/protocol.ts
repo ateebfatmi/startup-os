@@ -37,5 +37,18 @@ export function normalizeSnapshot(snapshot: PlayerSnapshot): PlayerSnapshot {
 
 export function snapshotChanged(previous: PlayerSnapshot | null, current: PlayerSnapshot) {
   if (!previous) return true;
-  return Math.hypot(current.x - previous.x, current.z - previous.z) > 0.015 || Math.abs(current.rotation - previous.rotation) > 0.025 || current.roomId !== previous.roomId || current.status !== previous.status || current.name !== previous.name || current.color !== previous.color;
+  return (
+    Math.hypot(current.x - previous.x, current.z - previous.z) > 0.015 ||
+    Math.abs(current.rotation - previous.rotation) > 0.025 ||
+    current.roomId !== previous.roomId ||
+    current.status !== previous.status ||
+    current.name !== previous.name ||
+    current.color !== previous.color ||
+    current.hairColor !== previous.hairColor ||
+    current.skinTone !== previous.skinTone ||
+    current.glasses !== previous.glasses ||
+    current.isGhost !== previous.isGhost ||
+    current.isDancing !== previous.isDancing ||
+    current.activeAppStatus !== previous.activeAppStatus
+  );
 }

@@ -34,6 +34,9 @@ export type PlayerSnapshot = {
   rotation: number;
   updatedAt: number;
   color: string;
+  hairColor?: string;
+  skinTone?: string;
+  glasses?: boolean;
   roomId?: string;
   status?: Availability;
   isGhost?: boolean;

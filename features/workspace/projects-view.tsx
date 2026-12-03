@@ -9,6 +9,7 @@ import {
   Loader2,
   Plus,
   RefreshCw,
+  Search,
   Trash2,
   User,
   X,
@@ -47,9 +48,13 @@ export function ProjectsView({
 }: {
   onSelectProject?: (projectId: string) => void;
 }) {
-  const { workspaceId, projects, loading, error: recordsError, reload } = useWorkspaceRecords();
+  const { workspaceId, projects, tasks, loading, error: recordsError, reload } = useWorkspaceRecords();
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<ProjectStatus | "all">("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [deletingProject, setDeletingProject] = useState<Project | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<Project | null>(null);
@@ -119,19 +124,32 @@ export function ProjectsView({
     }
   };
 
-  const handleDelete = async (proj: Project) => {
-    if (!confirm(`Are you sure you want to delete "${proj.name}"?`)) return;
+  const confirmDelete = async () => {
+    if (!deletingProject) return;
+    setDeleting(true);
     setError(null);
     setSuccess(null);
     try {
-      await deleteProject(workspaceId, proj.id);
-      setSuccess("Project deleted");
+      await deleteProject(workspaceId, deletingProject.id);
+      setSuccess(`Deleted "${deletingProject.name}"`);
+      setDeletingProject(null);
       await reload();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to delete project";
       setError(msg);
+    } finally {
+      setDeleting(false);
     }
   };
+
+  const filteredProjects = projects.filter((proj) => {
+    if (statusFilter !== "all" && proj.status !== statusFilter) return false;
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      if (!proj.name.toLowerCase().includes(q) && !proj.description.toLowerCase().includes(q)) return false;
+    }
+    return true;
+  });
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-7">
@@ -195,6 +213,34 @@ export function ProjectsView({
         )}
       </AnimatePresence>
 
+      {/* Filters & Search */}
+      {projects.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-black/[.08] bg-[#fffdf7] p-2.5 text-xs shadow-sm">
+          <div className="flex flex-wrap gap-1">
+            {(["all", "active", "planned", "completed"] as const).map((tab) => (
+              <button
+                key={tab}
+                onClick={() => setStatusFilter(tab)}
+                className={`rounded-xl px-3 py-1.5 font-bold capitalize transition cursor-pointer ${
+                  statusFilter === tab ? "bg-[#173f2b] text-[#c8f560]" : "text-[#68736b] hover:bg-black/5"
+                }`}
+              >
+                {tab}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-2 rounded-xl border border-black/10 bg-white px-3 py-1.5 min-w-[200px]">
+            <Search size={14} className="text-[#68736b]" />
+            <input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search projects…"
+              className="w-full bg-transparent text-xs outline-none"
+            />
+          </div>
+        </div>
+      )}
+
       {/* Content */}
       {loading ? (
         <div className="flex items-center justify-center py-16 text-[#68736b]">
@@ -210,67 +256,109 @@ export function ProjectsView({
             <Plus size={16} /> Create Project
           </Button>
         </div>
+      ) : filteredProjects.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-black/15 bg-white/50 p-10 text-center text-[#68736b]">
+          <p className="text-sm font-semibold text-[#17211b]">No projects match your current filter.</p>
+          <Button variant="ghost" size="sm" className="mt-3" onClick={() => { setStatusFilter("all"); setSearchQuery(""); }}>
+            Clear filters
+          </Button>
+        </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {projects.map((proj) => (
-            <div
-              key={proj.id}
-              className="flex flex-col justify-between rounded-2xl border border-black/[.08] bg-[#fffdf7] p-5 shadow-sm transition hover:shadow-md"
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <Badge className={STATUS_BADGES[proj.status].style}>
-                    {STATUS_BADGES[proj.status].label}
-                  </Badge>
-                  <Badge className={PRIORITY_BADGES[proj.priority].style}>
-                    {PRIORITY_BADGES[proj.priority].label}
-                  </Badge>
-                </div>
-
-                <h3
-                  onClick={() => onSelectProject?.(proj.id)}
-                  className="mt-3 cursor-pointer text-lg font-bold text-[#17211b] hover:text-[#173f2b] transition"
-                >
-                  {proj.name}
-                </h3>
-                <p className="mt-1 line-clamp-2 text-xs leading-5 text-[#68736b]">
-                  {proj.description || "No description provided."}
-                </p>
-              </div>
-
-              <div className="mt-5 pt-4 border-t border-black/5 flex items-center justify-between text-xs text-[#68736b]">
-                <div className="flex items-center gap-1.5">
-                  <User size={14} />
-                  <span>{proj.ownerName || "Teammate"}</span>
-                </div>
-                {proj.dueAt && (
-                  <div className="flex items-center gap-1">
-                    <CalendarDays size={14} />
-                    <span>
-                      {new Date(proj.dueAt).toLocaleDateString(undefined, {
-                        month: "short",
-                        day: "numeric",
-                      })}
-                    </span>
+          {filteredProjects.map((proj) => {
+            const projTasks = tasks.filter((t) => t.projectId === proj.id);
+            const doneTasks = projTasks.filter((t) => t.status === "done").length;
+            const pct = projTasks.length ? Math.round((doneTasks / projTasks.length) * 100) : 0;
+            return (
+              <div
+                key={proj.id}
+                className="flex flex-col justify-between rounded-2xl border border-black/[.08] bg-[#fffdf7] p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <Badge className={STATUS_BADGES[proj.status].style}>
+                      {STATUS_BADGES[proj.status].label}
+                    </Badge>
+                    <Badge className={PRIORITY_BADGES[proj.priority].style}>
+                      {PRIORITY_BADGES[proj.priority].label}
+                    </Badge>
                   </div>
-                )}
-                <div className="flex items-center gap-1">
-                  <Button variant="ghost" size="sm" onClick={() => openEditModal(proj)}>
-                    Edit
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => void handleDelete(proj)}
-                    className="h-8 w-8 text-red-600 hover:bg-red-50"
+
+                  <h3
+                    onClick={() => onSelectProject?.(proj.id)}
+                    className="mt-3 cursor-pointer text-lg font-bold text-[#17211b] hover:text-[#173f2b] transition"
                   >
-                    <Trash2 size={14} />
-                  </Button>
+                    {proj.name}
+                  </h3>
+                  <p className="mt-1 line-clamp-2 text-xs leading-5 text-[#68736b]">
+                    {proj.description || "No description provided."}
+                  </p>
+
+                  {projTasks.length > 0 && (
+                    <div className="mt-4">
+                      <div className="mb-1 flex items-center justify-between text-[11px] font-semibold text-[#68736b]">
+                        <span>{doneTasks} / {projTasks.length} tasks done</span>
+                        <span>{pct}%</span>
+                      </div>
+                      <div className="h-1.5 overflow-hidden rounded-full bg-black/[.06]">
+                        <div className="h-full rounded-full bg-[#173f2b] transition-all" style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="mt-5 pt-4 border-t border-black/5 flex items-center justify-between text-xs text-[#68736b]">
+                  <div className="flex items-center gap-1.5">
+                    <User size={14} />
+                    <span>{proj.ownerName || "Teammate"}</span>
+                  </div>
+                  {proj.dueAt && (
+                    <div className="flex items-center gap-1">
+                      <CalendarDays size={14} />
+                      <span>
+                        {new Date(proj.dueAt).toLocaleDateString(undefined, {
+                          month: "short",
+                          day: "numeric",
+                        })}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex items-center gap-1">
+                    <Button variant="ghost" size="sm" onClick={() => openEditModal(proj)}>
+                      Edit
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Delete ${proj.name}`}
+                      onClick={() => setDeletingProject(proj)}
+                      className="h-8 w-8 text-red-600 hover:bg-red-50"
+                    >
+                      <Trash2 size={14} />
+                    </Button>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {deletingProject && (
+        <Dialog open title="Delete project?" onClose={() => setDeletingProject(null)}>
+          <p className="text-sm text-[#68736b]">
+            Are you sure you want to permanently remove <strong className="text-[#17211b]">{deletingProject.name}</strong>? This action cannot be undone.
+          </p>
+          <div className="mt-6 flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setDeletingProject(null)} disabled={deleting}>
+              Cancel
+            </Button>
+            <Button className="bg-[#b64b3e] text-white hover:bg-[#9f3f34]" onClick={() => void confirmDelete()} disabled={deleting}>
+              {deleting ? <Loader2 className="animate-spin" size={16} /> : <Trash2 size={16} />} Delete Project
+            </Button>
+          </div>
+        </Dialog>
       )}
 
       {/* Modal */}

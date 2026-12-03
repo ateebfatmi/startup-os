@@ -1,9 +1,18 @@
 "use client";
 
 import { X } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 
 export function Dialog({ open, title, children, onClose, size = "md" }: { open: boolean; title: string; children: ReactNode; onClose: () => void; size?: "md" | "xl" }) {
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#102018]/55 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="dialog-title" onMouseDown={onClose}>

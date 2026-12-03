@@ -68,6 +68,7 @@ export function SpatialOverlays({ displayName }: { displayName: string }) {
     } else if (nearbyAction.special === "espresso") {
       playCoffeeSound();
       setIsCaffeinated(true);
+      triggerEmote("☕");
     } else if (nearbyAction.special === "vinyl") {
       playChime();
       toggleLofi();

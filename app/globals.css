@@ -131,14 +131,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .office-map-context {
   position: absolute;
   z-index: 4;
-  top: 1rem;
-  left: 50%;
+  bottom: 5rem;
+  left: 1rem;
   display: flex;
   align-items: center;
   gap: .5rem;
   min-height: 2rem;
-  max-width: calc(100% - 28rem);
-  transform: translateX(-50%);
+  max-width: calc(100% - 2rem);
   border: 1px solid rgba(255,255,255,.7);
   border-radius: 999px;
   background: rgba(255, 253, 247, .92);

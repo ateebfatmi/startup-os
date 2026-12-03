@@ -39,6 +39,8 @@ export function WhiteboardPanel({ workspaceId }: { workspaceId: string }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [status, setStatus] = useState("Loading…");
   const [error, setError] = useState<string | null>(null);
+  const elementsRef = useRef<WhiteboardElement[]>([]);
+  elementsRef.current = elements;
   const visibleElements = useMemo(() => elements.filter((element) => !element.deleted), [elements]);
 
   useEffect(() => {
@@ -87,8 +89,10 @@ export function WhiteboardPanel({ workspaceId }: { workspaceId: string }) {
 
   const nextRevision = () => ({ clock: clock.current++, clientId: clientId.current });
   const emit = (element: WhiteboardElement, remember = true) => {
-    const before = elements.find((item) => item.id === element.id) || null;
-    setElements((current) => mergeWhiteboardElement(current, element));
+    const before = elementsRef.current.find((item) => item.id === element.id) || null;
+    const merged = mergeWhiteboardElement(elementsRef.current, element);
+    elementsRef.current = merged;
+    setElements(merged);
     if (remember) { undoStack.current.push({ before, after: element }); redoStack.current = []; }
     if (board) channel.current?.publish({ id: crypto.randomUUID(), boardId: board.id, element });
     setStatus("Saving…");

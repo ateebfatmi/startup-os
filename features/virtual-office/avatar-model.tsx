@@ -15,6 +15,7 @@ export type AvatarModelProps = {
   onAssetReady?: () => void;
   hairColor?: string;
   skinTone?: string;
+  glasses?: boolean;
   showProximityRing?: boolean;
 };
 
@@ -27,6 +28,7 @@ export function AvatarModel({
   dancing = false,
   hairColor = "#2c221e",
   skinTone = "#cda077",
+  glasses = true,
   showProximityRing = false,
   onAssetReady,
 }: AvatarModelProps) {
@@ -218,20 +220,22 @@ export function AvatarModel({
           </mesh>
 
           {/* Glasses Frame (Clean Minimalist Acetate) */}
-          <group position={[0, -0.005, 0.17]}>
-            <mesh position={[-0.055, 0, 0]}>
-              <ringGeometry args={[0.028, 0.038, 16]} />
-              <meshBasicMaterial color="#2d2218" />
-            </mesh>
-            <mesh position={[0.055, 0, 0]}>
-              <ringGeometry args={[0.028, 0.038, 16]} />
-              <meshBasicMaterial color="#2d2218" />
-            </mesh>
-            <mesh position={[0, 0.01, 0]}>
-              <boxGeometry args={[0.04, 0.01, 0.01]} />
-              <meshBasicMaterial color="#2d2218" />
-            </mesh>
-          </group>
+          {glasses && (
+            <group position={[0, -0.005, 0.17]}>
+              <mesh position={[-0.055, 0, 0]}>
+                <ringGeometry args={[0.028, 0.038, 16]} />
+                <meshBasicMaterial color="#2d2218" />
+              </mesh>
+              <mesh position={[0.055, 0, 0]}>
+                <ringGeometry args={[0.028, 0.038, 16]} />
+                <meshBasicMaterial color="#2d2218" />
+              </mesh>
+              <mesh position={[0, 0.01, 0]}>
+                <boxGeometry args={[0.04, 0.01, 0.01]} />
+                <meshBasicMaterial color="#2d2218" />
+              </mesh>
+            </group>
+          )}
         </group>
 
         {/* Left Arm & Hand */}

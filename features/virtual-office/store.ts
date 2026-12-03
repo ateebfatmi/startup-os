@@ -39,7 +39,7 @@ type OfficeState = {
   proximityPlayers: string[];
   activeAITeammate: "dev" | "design" | "finance" | null;
   recentEmotes: Array<{ id: string; playerId: string; emoji: string; x: number; y: number; z: number; createdAt: number }>;
-  avatarOutfit: { hat?: string; glasses?: boolean; jacketColor?: string };
+  avatarOutfit: { hat?: string; glasses?: boolean; jacketColor?: string; hairColor?: string; skinTone?: string };
   startupMetrics: { mrr: number; burnRate: number; runwayMonths: number; activePRs: number };
   officeDesign: OfficeDesignSettings;
   officeObjects: OfficeObject[];
@@ -108,6 +108,29 @@ type OfficeState = {
   setRendererClass: (value: "hardware" | "software") => void;
 };
 
+const getSavedAvatarOutfit = () => {
+  const defaults = { jacketColor: "#ff8a4c", hairColor: "#36271e", skinTone: "#cda077", glasses: true };
+  if (typeof window === "undefined") return defaults;
+  try {
+    const raw = window.localStorage.getItem("crewvilla-avatar-outfit");
+    const savedColor = window.localStorage.getItem("crewvilla-avatar-color");
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<typeof defaults>;
+      return {
+        ...defaults,
+        ...parsed,
+        jacketColor: parsed.jacketColor || savedColor || defaults.jacketColor,
+      };
+    }
+    if (savedColor && /^#[0-9a-f]{6}$/i.test(savedColor)) {
+      return { ...defaults, jacketColor: savedColor };
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  return defaults;
+};
+
 const getSavedViewMode = (): "3d" | "2d" => {
   if (typeof window === "undefined") return "3d";
   try {
@@ -148,8 +171,23 @@ const getSavedOfficeObjects = (): OfficeObject[] => {
   ];
 };
 
-export const useOfficeStore = create<OfficeState>((set) => ({
-  player: { id: "local", name: "You", x: 0, z: 4.8, rotation: Math.PI, updatedAt: Date.now(), color: "#ff8a4c", status: "available", roomId: "reception" },
+export const useOfficeStore = create<OfficeState>((set) => {
+  const initialOutfit = getSavedAvatarOutfit();
+  return {
+  player: {
+    id: "local",
+    name: "You",
+    x: 0,
+    z: 4.8,
+    rotation: Math.PI,
+    updatedAt: Date.now(),
+    color: initialOutfit.jacketColor || "#ff8a4c",
+    hairColor: initialOutfit.hairColor,
+    skinTone: initialOutfit.skinTone,
+    glasses: initialOutfit.glasses,
+    status: "available",
+    roomId: "reception",
+  },
   remotePlayers: {},
   connectionState: "connecting",
   transportLabel: "Local network",
@@ -185,7 +223,7 @@ export const useOfficeStore = create<OfficeState>((set) => ({
   proximityPlayers: [],
   activeAITeammate: null,
   recentEmotes: [],
-  avatarOutfit: { jacketColor: "#ff8a4c", glasses: false },
+  avatarOutfit: initialOutfit,
   startupMetrics: { mrr: 48200, burnRate: 14500, runwayMonths: 18.4, activePRs: 4 },
   officeDesign: DEFAULT_OFFICE_DESIGN,
   officeObjects: getSavedOfficeObjects(),
@@ -327,7 +365,28 @@ export const useOfficeStore = create<OfficeState>((set) => ({
     const newEmote = { id, playerId, emoji, x: player.x, y: 1.8, z: player.z, createdAt: Date.now() };
     return { recentEmotes: [...state.recentEmotes.slice(-20), newEmote] };
   }),
-  setAvatarOutfit: (outfit) => set((state) => ({ avatarOutfit: { ...state.avatarOutfit, ...outfit } })),
+  setAvatarOutfit: (outfit) => set((state) => {
+    const nextOutfit = { ...state.avatarOutfit, ...outfit };
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem("crewvilla-avatar-outfit", JSON.stringify(nextOutfit));
+        if (nextOutfit.jacketColor) window.localStorage.setItem("crewvilla-avatar-color", nextOutfit.jacketColor);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    return {
+      avatarOutfit: nextOutfit,
+      player: {
+        ...state.player,
+        color: nextOutfit.jacketColor ?? state.player.color,
+        hairColor: nextOutfit.hairColor ?? state.player.hairColor,
+        skinTone: nextOutfit.skinTone ?? state.player.skinTone,
+        glasses: nextOutfit.glasses ?? state.player.glasses,
+        updatedAt: Date.now(),
+      },
+    };
+  }),
   setAvatarStatus: (avatarStatus) => set((state) => ({ avatarStatus, player: { ...state.player, status: avatarStatus, updatedAt: Date.now() } })),
   setZoomLevel: (zoomLevel) => set({ zoomLevel: Math.max(0.5, Math.min(2.4, zoomLevel)) }),
   zoomIn: () => set((state) => ({ zoomLevel: Math.min(2.4, state.zoomLevel + 0.15) })),
@@ -345,4 +404,5 @@ export const useOfficeStore = create<OfficeState>((set) => ({
   setQualityMode: (qualityMode) => set({ qualityMode }),
   setMeasuredFps: (measuredFps) => set({ measuredFps }),
   setRendererClass: (rendererClass) => set({ rendererClass }),
-}));
+  };
+});

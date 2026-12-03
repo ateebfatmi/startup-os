@@ -46,15 +46,14 @@ function useOfficeMovement() {
         useOfficeStore.getState().setClickTarget(null);
         if (useOfficeStore.getState().isSitting) useOfficeStore.getState().setIsSitting(false);
       }
-      if (key === "e") {
-        const action = useOfficeStore.getState().nearbyAction;
-        if (action) {
-          playChime();
-          useOfficeStore.getState().openPanel(action.kind);
-        }
-      }
+      if (key === "shift") keys.current.add("shift");
+      if (key === "g") useOfficeStore.getState().setIsGhost(true);
     };
-    const up = (event: KeyboardEvent) => keys.current.delete(event.key.toLowerCase());
+    const up = (event: KeyboardEvent) => {
+      const key = event.key.toLowerCase();
+      keys.current.delete(key);
+      if (key === "g") useOfficeStore.getState().setIsGhost(false);
+    };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
 
@@ -85,11 +84,14 @@ function useOfficeMovement() {
 
       if (dx || dz) {
         const length = Math.hypot(dx, dz) || 1;
-        const speed = state.isCaffeinated ? 5.2 : 4.0;
+        const sprintBoost = keys.current.has("shift") ? 1.4 : 1.0;
+        const coffeeBoost = state.isCaffeinated ? 1.3 : 1.0;
+        const ghostBoost = state.isGhost ? 1.15 : 1.0;
+        const speed = 4.0 * sprintBoost * coffeeBoost * ghostBoost;
         const next = resolveMovement(state.player, {
           x: state.player.x + (dx / length) * speed * delta,
           z: state.player.z + (dz / length) * speed * delta,
-        });
+        }, undefined, state.isGhost);
         if (next.x === state.player.x && next.z === state.player.z && target) state.setClickTarget(null);
         state.setPlayerTransform(next.x, next.z, Math.atan2(dx, -dz));
       }
