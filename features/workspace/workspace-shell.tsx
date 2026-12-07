@@ -1872,14 +1872,43 @@ function EmbedPanel({ workspaceId }: { workspaceId: string }) {
 }
 
 function MeetingPanel({ huddle }: { huddle: HuddleController }) {
+  const [pinnedId, setPinnedId] = useState<string | null>(null);
   const participants = Object.values(huddle.participants);
   const local = participants.find((participant) => participant.isLocal);
   const waiting = huddle.status === "requesting_permission" || huddle.status === "joining";
+  const featured =
+    participants.find((participant) => participant.id === pinnedId) ??
+    participants.find((participant) => participant.screenSharing) ??
+    null;
+  const secondary = featured ? participants.filter((participant) => participant.id !== featured.id) : participants;
   return <div>
     <div className="rounded-2xl bg-[#173f2b] p-5 text-white"><div className="flex flex-wrap items-start justify-between gap-4"><div><Badge className="bg-[#c8f560] text-[#173f2b]">TODAY · 3:30 PM</Badge><p className="mt-4 max-w-md text-sm leading-6 text-white/70">Align on launch blockers, review beta readiness, and leave with one owner per open decision.</p></div><div className="flex items-center gap-2 text-xs text-white/60"><Wifi size={15} /> Peer-to-peer huddle</div></div></div>
     {huddle.status === "idle" || huddle.status === "error" ? <div className="mt-5 rounded-2xl border border-black/[.08] bg-white p-5"><h3 className="font-bold">Choose how to join</h3><p className="mt-2 text-sm leading-6 text-[#68736b]">Your browser will ask before CrewVilla accesses a microphone or camera. Nothing starts automatically.</p>{huddle.error && <p className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-800">{huddle.error}</p>}<div className="mt-5 flex flex-wrap gap-2"><Button onClick={() => void huddle.join(true)}><Video size={17} /> Join with camera</Button><Button variant="outline" onClick={() => void huddle.join(false)}><Mic size={17} /> Audio only</Button></div></div> : null}
     {waiting && <div className="mt-5 flex items-center gap-3 rounded-2xl bg-[#eef4ea] p-5 text-sm text-[#315e45]"><Loader2 className="animate-spin" size={18} /> Waiting for media permission…</div>}
-    {huddle.status === "connected" && <><div className="mt-5 grid gap-3 sm:grid-cols-2">{participants.map((participant) => <VideoTile key={participant.id} participant={participant} />)}</div><div className="mt-4 flex flex-wrap items-center gap-2"><Button variant={local?.microphoneEnabled ? "solid" : "outline"} size="icon" onClick={huddle.toggleMicrophone} aria-label={local?.microphoneEnabled ? "Mute microphone" : "Unmute microphone"}>{local?.microphoneEnabled ? <Mic size={18} /> : <MicOff size={18} />}</Button><Button variant={local?.cameraEnabled ? "solid" : "outline"} size="icon" onClick={huddle.toggleCamera} aria-label={local?.cameraEnabled ? "Turn camera off" : "Turn camera on"}>{local?.cameraEnabled ? <Video size={18} /> : <VideoOff size={18} />}</Button><Button variant={local?.screenSharing ? "solid" : "outline"} onClick={() => void huddle.toggleScreenShare()} aria-label={local?.screenSharing ? "Stop sharing screen" : "Share screen"}><MonitorUp size={17} /> {local?.screenSharing ? "Stop sharing" : "Share screen"}</Button><Button className="ml-auto bg-[#b64b3e] hover:bg-[#9f3f34]" onClick={() => void huddle.leave()}><PhoneOff size={17} /> Leave huddle</Button></div></>}
+    {huddle.screenShareError && <div role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-800">{huddle.screenShareError}</div>}
+    {huddle.status === "connected" && <>
+      {featured && (
+        <div className="mt-5">
+          <VideoTile
+            participant={featured}
+            pinned
+            onTogglePin={() => setPinnedId((current) => (current === featured.id ? null : featured.id))}
+          />
+        </div>
+      )}
+      {secondary.length > 0 && (
+        <div className={`mt-4 grid gap-3 ${featured ? "grid-cols-2 sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+          {secondary.map((participant) => (
+            <VideoTile
+              key={participant.id}
+              participant={participant}
+              pinned={false}
+              onTogglePin={() => setPinnedId(participant.id)}
+            />
+          ))}
+        </div>
+      )}
+      <div className="mt-4 flex flex-wrap items-center gap-2"><Button variant={local?.microphoneEnabled ? "solid" : "outline"} size="icon" onClick={huddle.toggleMicrophone} aria-label={local?.microphoneEnabled ? "Mute microphone" : "Unmute microphone"}>{local?.microphoneEnabled ? <Mic size={18} /> : <MicOff size={18} />}</Button><Button variant={local?.cameraEnabled ? "solid" : "outline"} size="icon" onClick={huddle.toggleCamera} aria-label={local?.cameraEnabled ? "Turn camera off" : "Turn camera on"}>{local?.cameraEnabled ? <Video size={18} /> : <VideoOff size={18} />}</Button><Button variant={local?.screenSharing ? "solid" : "outline"} onClick={() => void huddle.toggleScreenShare()} aria-label={local?.screenSharing ? "Stop sharing screen" : "Share screen"}><MonitorUp size={17} /> {local?.screenSharing ? "Stop sharing" : "Share screen"}</Button><Button className="ml-auto bg-[#b64b3e] hover:bg-[#9f3f34]" onClick={() => void huddle.leave()}><PhoneOff size={17} /> Leave huddle</Button></div></>}
   </div>;
 }
 
@@ -1923,7 +1952,15 @@ function RemoteSpatialAudio({ participant }: { participant: CallParticipant }) {
   return <audio ref={audioRef} autoPlay playsInline />;
 }
 
-function VideoTile({ participant }: { participant: CallParticipant }) {
+function VideoTile({
+  participant,
+  pinned = false,
+  onTogglePin,
+}: {
+  participant: CallParticipant;
+  pinned?: boolean;
+  onTogglePin?: () => void;
+}) {
   const video = useRef<HTMLVideoElement>(null);
   const speaking = useSpeakingIndicator(participant.stream, participant.microphoneEnabled);
   const localPlayer = useOfficeStore((state) => state.player);
@@ -1953,7 +1990,7 @@ function VideoTile({ participant }: { participant: CallParticipant }) {
     el.volume = remotePlayer ? computeSpatialGain(distance, maxRadius, spotlight) : 1;
   }, [inSpotlight, isQuietMode, localPlayer.x, localPlayer.z, participant.isLocal, remotePlayer]);
 
-  return <article className={`relative aspect-video overflow-hidden rounded-2xl bg-[#1d3027] text-white ring-2 transition ${speaking ? "ring-[#c8f560]" : "ring-transparent"}`}><video ref={video} autoPlay playsInline muted={participant.isLocal} className={`h-full w-full object-cover ${participant.isLocal && !participant.screenSharing ? "-scale-x-100" : ""}`} />{!participant.cameraEnabled && !participant.screenSharing && <div className="absolute inset-0 grid place-items-center"><div className="grid h-16 w-16 place-items-center rounded-full bg-[#c8f560] text-xl font-bold text-[#173f2b]">{participant.name.slice(0, 2).toUpperCase()}</div></div>}{participant.screenSharing && <span className="absolute left-3 top-3 rounded-full bg-[#c8f560] px-2.5 py-1 text-[10px] font-bold text-[#173f2b]">PRESENTING</span>}<div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/70 to-transparent p-3 pt-8"><span className="text-sm font-semibold">{participant.name}</span><div className="flex items-center gap-1.5">{speaking && <span className="text-[10px] font-bold text-[#c8f560]">Speaking</span>}{participant.connectionState === "connecting" && <Loader2 className="animate-spin" size={14} />}{participant.microphoneEnabled ? <Mic size={14} /> : <MicOff size={14} />}</div></div></article>;
+  return <article className={`relative aspect-video overflow-hidden rounded-2xl bg-[#1d3027] text-white ring-2 transition ${speaking ? "ring-[#c8f560]" : "ring-transparent"}`}><video ref={video} autoPlay playsInline muted={participant.isLocal} className={`h-full w-full object-cover ${participant.isLocal && !participant.screenSharing ? "-scale-x-100" : ""}`} />{!participant.cameraEnabled && !participant.screenSharing && <div className="absolute inset-0 grid place-items-center"><div className="grid h-16 w-16 place-items-center rounded-full bg-[#c8f560] text-xl font-bold text-[#173f2b]">{participant.name.slice(0, 2).toUpperCase()}</div></div>}{participant.screenSharing && <span className="absolute left-3 top-3 rounded-full bg-[#c8f560] px-2.5 py-1 text-[10px] font-bold text-[#173f2b]">PRESENTING</span>}{onTogglePin && (<button type="button" onClick={onTogglePin} aria-label={pinned ? `Unpin ${participant.name}` : `Pin ${participant.name}`} title={pinned ? "Unpin stage" : "Pin to stage"} className="absolute right-3 top-3 grid h-7 w-7 place-items-center rounded-lg bg-black/50 text-white/85 hover:bg-black/75 cursor-pointer">{pinned ? <Minimize2 size={13} /> : <Maximize2 size={13} />}</button>)}<div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/70 to-transparent p-3 pt-8"><span className="text-sm font-semibold">{participant.name}</span><div className="flex items-center gap-1.5">{speaking && <span className="text-[10px] font-bold text-[#c8f560]">Speaking</span>}{participant.connectionState === "connecting" && <Loader2 className="animate-spin" size={14} />}{participant.microphoneEnabled ? <Mic size={14} /> : <MicOff size={14} />}</div></div></article>;
 }
 
 function useSpeakingIndicator(stream: MediaStream | null, enabled: boolean) {

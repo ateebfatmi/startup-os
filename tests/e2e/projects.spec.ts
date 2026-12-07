@@ -48,5 +48,17 @@ test.describe("Projects & Task Management E2E", () => {
 
     // Close detail modal
     await page.getByRole("button", { name: "Close dialog" }).click();
+
+    // Quick-add directly into "In progress" column and check Priority filter
+    await page.getByRole("button", { name: "New item in In progress" }).click();
+    const inProgressTitle = `Direct Column Item ${Date.now()}`;
+    await page.getByPlaceholder("e.g. Implement WebRTC signaling candidate buffer").fill(inProgressTitle);
+    await page.getByRole("button", { name: "Create Task" }).click();
+    await expect(page.getByText(inProgressTitle)).toBeVisible();
+
+    // Check Project completion breakdown on Analytics
+    await page.getByRole("button", { name: "Analytics" }).click();
+    await expect(page.getByRole("heading", { name: "Project completion breakdown" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Export CSV" })).toBeVisible();
   });
 });

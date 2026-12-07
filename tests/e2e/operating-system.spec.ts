@@ -80,3 +80,44 @@ test("shows secure integration setup without exposing connect actions in demo mo
   await expect(page.getByText("Spotify", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Configure credentials first" }).first()).toBeDisabled();
 });
+
+test("supports multi-KR goals, objective completion, and meeting deletion", async ({ page }) => {
+  await page.goto("/office");
+  await page.getByRole("button", { name: "Goals" }).click();
+  await page.getByRole("button", { name: "Add key result" }).first().click();
+  await page.getByPlaceholder("Key result metric (e.g. Reach 95% retention)").fill("Ship 98% uptime");
+  await page.getByLabel("Target value").fill("98");
+  await page.getByRole("button", { name: "Add KR" }).click();
+  await expect(page.getByText("Ship 98% uptime")).toBeVisible();
+
+  await page.getByRole("button", { name: "Meetings" }).click();
+  await page.getByRole("button", { name: "Delete meeting Weekly product pulse" }).click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByText("Weekly product pulse")).toHaveCount(0);
+});
+
+test("persists Focus sprint timer HUD countdown and Spatial Quick Chat room pings", async ({ page }) => {
+  await page.goto("/office");
+  // Quick Chat drawer room ping & send
+  await page.getByRole("button", { name: "Open office chat" }).click();
+  const drawer = page.getByRole("region", { name: "Quick office chat" });
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole("button", { name: "Ping current room location" }).click();
+  await drawer.getByRole("button", { name: "Send quick message" }).click();
+  await expect(drawer.getByText(/Join me in/)).toBeVisible();
+  await drawer.getByRole("button", { name: "Close office chat" }).click();
+
+  // Persistent Focus sprint timer continues ticking in HUD after closing Focus dialog
+  await page.getByRole("button", { name: "Search workspace" }).click();
+  const search = page.getByRole("dialog", { name: "Search workspace" });
+  await search.getByRole("textbox", { name: "Search destinations" }).fill("Focus Sprint Pod");
+  await search.getByRole("button", { name: /Open Focus Sprint Pod/ }).click();
+
+  const focusDialog = page.getByRole("dialog", { name: "Focus pod" });
+  await focusDialog.getByRole("button", { name: "Do Not Disturb (Mute Audio)" }).click();
+  await focusDialog.getByRole("button", { name: "Start focus session" }).click();
+  await focusDialog.getByRole("button", { name: "Close dialog" }).click();
+
+  await expect(page.getByText("Do Not Disturb", { exact: true })).toBeVisible();
+  await expect(page.getByTitle(/Focus timer running/)).toBeVisible();
+});

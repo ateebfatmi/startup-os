@@ -5,12 +5,14 @@ import { Mic, Volume2, Video, Settings2, Check, RefreshCw, Activity, Square } fr
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import {
+  applySpeakerDevice,
   getSavedMediaPreferences,
   MEDIA_CAMERA_KEY,
   MEDIA_DEVICES_CHANGED_EVENT,
   MEDIA_MIC_KEY,
   MEDIA_SPEAKER_KEY,
 } from "./audio-devices";
+import { playChime } from "@/features/virtual-office/audio";
 
 export interface MediaDeviceOption {
   deviceId: string;
@@ -35,9 +37,12 @@ export function MediaDeviceSettingsDialog({
   const [saved, setSaved] = useState(false);
 
   const [testing, setTesting] = useState(false);
+  const [hasVideoTrack, setHasVideoTrack] = useState(false);
   const [testError, setTestError] = useState<string | null>(null);
+  const [testNotice, setTestNotice] = useState<string | null>(null);
   const [micLevel, setMicLevel] = useState(0);
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
+  const testSpeakerAudioRef = useRef<HTMLAudioElement | null>(null);
   const testStreamRef = useRef<MediaStream | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const rafRef = useRef<number>(0);
@@ -59,6 +64,7 @@ export function MediaDeviceSettingsDialog({
       audioCtxRef.current = null;
     }
     setTesting(false);
+    setHasVideoTrack(false);
     setMicLevel(0);
   }, []);
 
@@ -99,6 +105,12 @@ export function MediaDeviceSettingsDialog({
   useEffect(() => {
     if (open) {
       void loadDevices();
+      const onDeviceChange = () => void loadDevices();
+      navigator.mediaDevices?.addEventListener?.("devicechange", onDeviceChange);
+      return () => {
+        navigator.mediaDevices?.removeEventListener?.("devicechange", onDeviceChange);
+        stopPreview();
+      };
     } else {
       stopPreview();
     }
@@ -106,6 +118,12 @@ export function MediaDeviceSettingsDialog({
       stopPreview();
     };
   }, [open, loadDevices, stopPreview]);
+
+  useEffect(() => {
+    if (testing && previewVideoRef.current && testStreamRef.current) {
+      previewVideoRef.current.srcObject = testStreamRef.current;
+    }
+  }, [testing, hasVideoTrack]);
 
   const toggleHardwareTest = async () => {
     if (testing) {
@@ -117,16 +135,25 @@ export function MediaDeviceSettingsDialog({
       return;
     }
     setTestError(null);
+    setTestNotice(null);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: selectedMic ? { deviceId: { ideal: selectedMic } } : true,
-        video: selectedCamera ? { deviceId: { ideal: selectedCamera } } : true,
-      });
-      testStreamRef.current = stream;
-      setTesting(true);
-      if (previewVideoRef.current) {
-        previewVideoRef.current.srcObject = stream;
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: selectedMic ? { deviceId: { ideal: selectedMic } } : true,
+          video: selectedCamera ? { deviceId: { ideal: selectedCamera } } : true,
+        });
+      } catch {
+        // Fall back to audio-only when camera hardware is missing or busy
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: selectedMic ? { deviceId: { ideal: selectedMic } } : true,
+          video: false,
+        });
+        setTestNotice("Camera unavailable — testing microphone input only.");
       }
+      testStreamRef.current = stream;
+      setHasVideoTrack(stream.getVideoTracks().length > 0);
+      setTesting(true);
       // Refresh device labels now that permission has been granted.
       void loadDevices();
 
@@ -210,15 +237,23 @@ export function MediaDeviceSettingsDialog({
           </p>
         )}
 
+        {testNotice && (
+          <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-800">
+            {testNotice}
+          </p>
+        )}
+
         {testing && (
           <div className="space-y-2.5 rounded-2xl border border-black/10 bg-[#121c17] p-3 text-white">
-            <video
-              ref={previewVideoRef}
-              autoPlay
-              playsInline
-              muted
-              className="aspect-video w-full rounded-xl bg-black/40 object-cover -scale-x-100"
-            />
+            {hasVideoTrack && (
+              <video
+                ref={previewVideoRef}
+                autoPlay
+                playsInline
+                muted
+                className="aspect-video w-full rounded-xl bg-black/40 object-cover -scale-x-100"
+              />
+            )}
             <div className="flex items-center gap-2.5">
               <Mic size={14} className="shrink-0 text-[#c8f560]" />
               <div className="h-2 flex-1 overflow-hidden rounded-full bg-white/15">
@@ -253,9 +288,22 @@ export function MediaDeviceSettingsDialog({
 
         {/* Speakers */}
         <div className="space-y-2">
-          <label className="text-xs font-bold text-[#17211b] uppercase tracking-wider flex items-center gap-1.5">
-            <Volume2 size={14} className="text-[#173f2b]" /> Speaker & Audio Output
-          </label>
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-bold text-[#17211b] uppercase tracking-wider flex items-center gap-1.5">
+              <Volume2 size={14} className="text-[#173f2b]" /> Speaker & Audio Output
+            </label>
+            <button
+              type="button"
+              onClick={() => {
+                if (testSpeakerAudioRef.current) void applySpeakerDevice(testSpeakerAudioRef.current);
+                playChime();
+              }}
+              className="rounded-lg border border-black/10 bg-[#f7f5ee] px-2.5 py-1 text-[11px] font-semibold text-[#173f2b] hover:bg-black/5 cursor-pointer"
+            >
+              Play test chime
+            </button>
+          </div>
+          <audio ref={testSpeakerAudioRef} className="hidden" />
           <select
             value={selectedSpeaker}
             onChange={(e) => setSelectedSpeaker(e.target.value)}

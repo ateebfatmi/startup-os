@@ -11,6 +11,7 @@ export function useHuddle(workspaceId: string, roomId: string) {
   const engine = useRef<CallEngine | null>(null);
   const currentRoom = useRef<string | null>(null);
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
+  const [screenShareError, setScreenShareError] = useState<string | null>(null);
   const status = useCallStore((state) => state.status);
   const participants = useCallStore((state) => state.participants);
   const error = useCallStore((state) => state.error);
@@ -22,6 +23,7 @@ export function useHuddle(workspaceId: string, roomId: string) {
       return;
     }
     if (engine.current) { await engine.current.leave(); engine.current = null; currentRoom.current = null; setActiveRoomId(null); useCallStore.getState().reset(); }
+    setScreenShareError(null);
     const identity = useOfficeStore.getState().player;
     useCallStore.getState().setStatus("requesting_permission");
     const iceServers = await loadIceServers();
@@ -51,6 +53,7 @@ export function useHuddle(workspaceId: string, roomId: string) {
     engine.current = null;
     currentRoom.current = null;
     setActiveRoomId(null);
+    setScreenShareError(null);
     useCallStore.getState().reset();
   }, []);
 
@@ -65,12 +68,13 @@ export function useHuddle(workspaceId: string, roomId: string) {
   const toggleScreenShare = useCallback(async () => {
     const local = Object.values(useCallStore.getState().participants).find((participant) => participant.isLocal);
     if (!local || !engine.current) return;
+    setScreenShareError(null);
     try {
       if (local.screenSharing) await engine.current.stopScreenShare();
       else await engine.current.startScreenShare();
     } catch (reason) {
       if (!(reason instanceof DOMException && reason.name === "NotAllowedError")) {
-        console.error("Screen sharing could not start", reason);
+        setScreenShareError(reason instanceof Error ? reason.message : "Screen sharing could not start in this browser.");
       }
     }
   }, []);
@@ -80,7 +84,7 @@ export function useHuddle(workspaceId: string, roomId: string) {
     window.addEventListener("pagehide", cleanup);
     return () => { window.removeEventListener("pagehide", cleanup); cleanup(); };
   }, []);
-  return { status, participants, error, activeRoomId, join, leave, toggleMicrophone, toggleCamera, toggleScreenShare };
+  return { status, participants, error, screenShareError, activeRoomId, join, leave, toggleMicrophone, toggleCamera, toggleScreenShare };
 }
 
 export type HuddleController = ReturnType<typeof useHuddle>;
