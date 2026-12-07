@@ -1,10 +1,26 @@
 "use client";
 
-import { Download, FileText, Loader2, RefreshCw, Search, Trash2, UploadCloud } from "lucide-react";
+import { Download, FileImage, FileSpreadsheet, FileText, Loader2, RefreshCw, Search, Trash2, UploadCloud } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { deleteWorkspaceDocument, fetchWorkspaceDocuments, getWorkspaceDocumentUrl, uploadWorkspaceDocument, type WorkspaceDocument } from "./document-service";
+
+type FileCategory = "all" | "images" | "docs" | "data";
+
+function classifyDocument(doc: WorkspaceDocument): Exclude<FileCategory, "all"> {
+  const mime = (doc.mimeType || "").toLowerCase();
+  const ext = doc.fileName.split(".").pop()?.toLowerCase() || "";
+  if (mime.startsWith("image/") || ["png", "jpg", "jpeg", "gif", "webp", "svg"].includes(ext)) return "images";
+  if (["csv", "xlsx", "xls", "json", "ts", "tsx", "js", "py", "sql", "yaml", "yml"].includes(ext) || mime.includes("json") || mime.includes("csv")) return "data";
+  return "docs";
+}
+
+function DocumentIcon({ category }: { category: Exclude<FileCategory, "all"> }) {
+  if (category === "images") return <FileImage size={20} />;
+  if (category === "data") return <FileSpreadsheet size={20} />;
+  return <FileText size={20} />;
+}
 
 function readableBytes(size: number) {
   if (size < 1024) return `${size} B`;
@@ -19,6 +35,7 @@ export function DocumentsView({ workspaceId }: { workspaceId: string }) {
   const [uploading, setUploading] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [query, setQuery] = useState("");
+  const [category, setCategory] = useState<FileCategory>("all");
   const [deletingDoc, setDeletingDoc] = useState<WorkspaceDocument | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -62,9 +79,11 @@ export function DocumentsView({ workspaceId }: { workspaceId: string }) {
     }
   };
 
-  const filteredDocs = documents.filter((d) =>
-    !query.trim() || d.fileName.toLowerCase().includes(query.toLowerCase()) || d.createdByName.toLowerCase().includes(query.toLowerCase())
-  );
+  const totalBytes = documents.reduce((sum, d) => sum + (d.size || 0), 0);
+  const filteredDocs = documents.filter((d) => {
+    if (category !== "all" && classifyDocument(d) !== category) return false;
+    return !query.trim() || d.fileName.toLowerCase().includes(query.toLowerCase()) || d.createdByName.toLowerCase().includes(query.toLowerCase());
+  });
 
   return (
     <div
@@ -97,9 +116,38 @@ export function DocumentsView({ workspaceId }: { workspaceId: string }) {
         </div>
       </div>
 
-      <div className={`rounded-2xl border p-4 text-xs leading-5 transition ${dragging ? "border-[#173f2b] bg-[#d8f3dc] text-[#173f2b] font-semibold" : "border-[#c9ddbc] bg-[#eef6e6] text-[#315e45]"}`}>
-        {dragging ? "Drop file anywhere here to upload securely to this workspace…" : "Files are private, limited to 25 MB, and delivered through one-minute signed URLs. Drag & drop or click Upload file."}
+      <div className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border p-4 text-xs leading-5 transition ${dragging ? "border-[#173f2b] bg-[#d8f3dc] text-[#173f2b] font-semibold" : "border-[#c9ddbc] bg-[#eef6e6] text-[#315e45]"}`}>
+        <span>{dragging ? "Drop file anywhere here to upload securely to this workspace…" : "Files are private, limited to 25 MB, and delivered through one-minute signed URLs. Drag & drop or click Upload file."}</span>
+        {documents.length > 0 && (
+          <span className="font-bold text-[#173f2b]">
+            {documents.length} file{documents.length === 1 ? "" : "s"} · {readableBytes(totalBytes)} total
+          </span>
+        )}
       </div>
+
+      {documents.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {(
+            [
+              { id: "all", label: "All files" },
+              { id: "images", label: "Images" },
+              { id: "docs", label: "Docs & PDF" },
+              { id: "data", label: "Code & Data" },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setCategory(tab.id)}
+              className={`rounded-xl px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                category === tab.id ? "bg-[#173f2b] text-[#c8f560]" : "bg-white border border-black/10 text-[#68736b] hover:bg-black/5"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {error && <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</div>}
 
@@ -113,17 +161,22 @@ export function DocumentsView({ workspaceId }: { workspaceId: string }) {
         </button>
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
-          {filteredDocs.map((document) => (
-            <article key={document.id} className="flex items-center gap-3 rounded-2xl border border-black/[.07] bg-[#fffdf7] p-4 shadow-xs transition hover:shadow-sm">
-              <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#173f2b] text-[#c8f560]"><FileText size={20} /></div>
-              <div className="min-w-0 flex-1">
-                <h3 className="truncate text-sm font-bold">{document.fileName}</h3>
-                <p className="mt-1 text-xs text-[#68736b]">{readableBytes(document.size)} · {document.createdByName} · {new Date(document.createdAt).toLocaleDateString()}</p>
-              </div>
-              <Button variant="ghost" size="icon" onClick={() => void open(document)} aria-label={`Download ${document.fileName}`}><Download size={16} /></Button>
-              <Button variant="ghost" size="icon" onClick={() => setDeletingDoc(document)} aria-label={`Delete ${document.fileName}`} className="text-red-600"><Trash2 size={16} /></Button>
-            </article>
-          ))}
+          {filteredDocs.map((document) => {
+            const docCategory = classifyDocument(document);
+            return (
+              <article key={document.id} className="flex items-center gap-3 rounded-2xl border border-black/[.07] bg-[#fffdf7] p-4 shadow-xs transition hover:shadow-sm">
+                <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#173f2b] text-[#c8f560]">
+                  <DocumentIcon category={docCategory} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <h3 className="truncate text-sm font-bold">{document.fileName}</h3>
+                  <p className="mt-1 text-xs text-[#68736b]">{readableBytes(document.size)} · {document.createdByName} · {new Date(document.createdAt).toLocaleDateString()}</p>
+                </div>
+                <Button variant="ghost" size="icon" onClick={() => void open(document)} aria-label={`Download ${document.fileName}`}><Download size={16} /></Button>
+                <Button variant="ghost" size="icon" onClick={() => setDeletingDoc(document)} aria-label={`Delete ${document.fileName}`} className="text-red-600"><Trash2 size={16} /></Button>
+              </article>
+            );
+          })}
           {filteredDocs.length === 0 && (
             <div className="col-span-full rounded-2xl border border-dashed border-black/15 p-8 text-center text-sm text-[#68736b]">
               No files match &ldquo;{query}&rdquo;.

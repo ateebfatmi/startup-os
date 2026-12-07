@@ -666,6 +666,14 @@ function NotificationMenu() {
   const unread = items.filter((item) => !item.readAt).length;
 
   useEffect(() => {
+    let active = true;
+    void fetchNotifications()
+      .then((loaded) => { if (active) setItems(loaded); })
+      .catch(() => { /* ignore initial badge load errors */ });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
     if (!open) return;
     const onPointerDown = (event: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
@@ -716,7 +724,7 @@ function NotificationMenu() {
           </button>
         )}
       </div>
-      {loading ? <div className="grid place-items-center p-8"><Loader2 className="animate-spin" size={18} /></div> : <div className="max-h-80 overflow-auto">{items.map((item) => <button key={item.id} onClick={() => void read(item)} className={`block w-full border-b border-black/[.05] p-4 text-left transition last:border-0 hover:bg-black/[.02] ${item.readAt ? "opacity-60" : "bg-[#f4f8ed]"}`}><div className="text-sm font-semibold">{item.title}</div><div className="mt-1 text-xs text-[#68736b]">{item.body}</div></button>)}{items.length === 0 && <div className="p-8 text-center text-sm text-[#68736b]">You’re all caught up.</div>}</div>}
+      {loading ? <div className="grid place-items-center p-8"><Loader2 className="animate-spin" size={18} /></div> : <div className="max-h-80 overflow-auto">{items.map((item) => <button key={item.id} onClick={() => void read(item)} className={`block w-full border-b border-black/[.05] p-4 text-left transition last:border-0 hover:bg-black/[.02] ${item.readAt ? "opacity-60" : "bg-[#f4f8ed]"}`}><div className="flex items-center justify-between gap-2"><span className="text-sm font-semibold">{item.title}</span><span className="text-[10px] text-[#879087] shrink-0">{new Date(item.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span></div><div className="mt-1 text-xs text-[#68736b]">{item.body}</div></button>)}{items.length === 0 && <div className="p-8 text-center text-sm text-[#68736b]">You’re all caught up.</div>}</div>}
     </div>}
   </div>;
 }

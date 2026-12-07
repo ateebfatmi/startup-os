@@ -64,6 +64,7 @@ export function KanbanView({
   const [selectedProject, setSelectedProject] = useState<string>(initialProjectId || "all");
   const [selectedAssignee, setSelectedAssignee] = useState<string>("all");
   const [selectedPriority, setSelectedPriority] = useState<string>("all");
+  const [onlyOverdue, setOnlyOverdue] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>("");
 
   // Drag and drop states
@@ -74,6 +75,7 @@ export function KanbanView({
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newDescription, setNewDescription] = useState("");
+  const [newStatus, setNewStatus] = useState<TaskDbStatus>("todo");
   const [newProjectId, setNewProjectId] = useState<string>("");
   const [newPriority, setNewPriority] = useState<TaskPriority>("medium");
   const [newAssigneeId, setNewAssigneeId] = useState<string>("");
@@ -123,7 +125,7 @@ export function KanbanView({
         projectId: newProjectId || null,
         title: newTitle.trim(),
         description: newDescription.trim(),
-        status: "todo",
+        status: newStatus,
         priority: newPriority,
         assigneeId: newAssigneeId || null,
         dueAt: newDueAt ? new Date(newDueAt).toISOString() : null,
@@ -225,10 +227,16 @@ export function KanbanView({
   };
 
   // Filter tasks
+  const nowMs = Date.now();
+  const overdueCount = tasks.filter(
+    (t) => t.dueAt && t.status !== "done" && new Date(t.dueAt).getTime() < nowMs
+  ).length;
+
   const filteredTasks = tasks.filter((t) => {
     if (selectedProject !== "all" && t.projectId !== selectedProject) return false;
     if (selectedAssignee !== "all" && t.assigneeId !== selectedAssignee) return false;
     if (selectedPriority !== "all" && t.priority !== selectedPriority) return false;
+    if (onlyOverdue && (!t.dueAt || t.status === "done" || new Date(t.dueAt).getTime() >= nowMs)) return false;
     if (searchQuery.trim() && !t.title.toLowerCase().includes(searchQuery.toLowerCase())) return false;
     return true;
   });
@@ -253,7 +261,7 @@ export function KanbanView({
           <Button variant="outline" size="sm" onClick={() => void reload()} disabled={loading}>
             <RefreshCw size={15} className={loading ? "animate-spin" : ""} /> Refresh
           </Button>
-          <Button onClick={() => setCreateModalOpen(true)}>
+          <Button onClick={() => { setNewStatus("todo"); setCreateModalOpen(true); }}>
             <Plus size={17} /> Add Task
           </Button>
         </div>
@@ -309,15 +317,29 @@ export function KanbanView({
           <option value="low">Low</option>
         </select>
 
+        {/* Overdue Toggle */}
+        <button
+          type="button"
+          onClick={() => setOnlyOverdue((v) => !v)}
+          className={`h-9 rounded-xl border px-3 text-xs font-semibold transition cursor-pointer ${
+            onlyOverdue
+              ? "border-red-300 bg-red-50 text-red-800"
+              : "border-black/15 bg-white text-[#526057] hover:bg-black/5"
+          }`}
+        >
+          Overdue{overdueCount > 0 ? ` (${overdueCount})` : ""}
+        </button>
+
         {/* Search & Reset */}
         <div className="ml-auto flex items-center gap-2">
-          {(selectedProject !== "all" || selectedAssignee !== "all" || selectedPriority !== "all" || searchQuery.trim() !== "") && (
+          {(selectedProject !== "all" || selectedAssignee !== "all" || selectedPriority !== "all" || onlyOverdue || searchQuery.trim() !== "") && (
             <button
               type="button"
               onClick={() => {
                 setSelectedProject("all");
                 setSelectedAssignee("all");
                 setSelectedPriority("all");
+                setOnlyOverdue(false);
                 setSearchQuery("");
               }}
               className="rounded-xl bg-black/5 px-2.5 py-1.5 text-[11px] font-bold text-[#17211b] hover:bg-black/10 transition cursor-pointer"
@@ -400,10 +422,24 @@ export function KanbanView({
                 }`}
               >
                 <div className="mb-3 flex items-center justify-between px-2">
-                  <h3 className="text-sm font-bold text-[#17211b]">{col.title}</h3>
-                  <span className="rounded-full bg-black/10 px-2 py-0.5 text-xs font-semibold text-[#68736b]">
-                    {colTasks.length}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-sm font-bold text-[#17211b]">{col.title}</h3>
+                    <span className="rounded-full bg-black/10 px-2 py-0.5 text-xs font-semibold text-[#68736b]">
+                      {colTasks.length}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={`New item in ${col.title}`}
+                    title={`New item in ${col.title}`}
+                    onClick={() => {
+                      setNewStatus(col.id);
+                      setCreateModalOpen(true);
+                    }}
+                    className="grid h-6 w-6 place-items-center rounded-lg text-[#526057] hover:bg-black/10 hover:text-[#17211b] cursor-pointer"
+                  >
+                    <Plus size={14} />
+                  </button>
                 </div>
 
                 <div className="space-y-3 flex-1">
@@ -606,6 +642,21 @@ export function KanbanView({
                   className="mt-1.5 h-11 w-full rounded-xl border border-black/15 bg-white px-3 text-sm outline-none focus:border-[#173f2b]"
                 />
               </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-[#68736b]">
+                Column
+              </label>
+              <select
+                value={newStatus}
+                onChange={(e) => setNewStatus(e.target.value as TaskDbStatus)}
+                className="mt-1.5 h-11 w-full rounded-xl border border-black/15 bg-white px-3 text-sm outline-none focus:border-[#173f2b]"
+              >
+                {COLUMN_CONFIG.map((c) => (
+                  <option key={c.id} value={c.id}>{c.title}</option>
+                ))}
+              </select>
             </div>
 
             <div className="flex justify-end gap-2 pt-3">

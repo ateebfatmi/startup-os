@@ -41,6 +41,8 @@ export function ChatView({
   const [messages, setMessages] = useState<ChatMessage[]>(() => createDefaultMessages(workspaceId));
   const [inputContent, setInputContent] = useState("");
   const [channelQuery, setChannelQuery] = useState("");
+  const [messageQuery, setMessageQuery] = useState("");
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [newChannelOpen, setNewChannelOpen] = useState(false);
   const [newChannelName, setNewChannelName] = useState("");
   const [newChannelDesc, setNewChannelDesc] = useState("");
@@ -176,9 +178,9 @@ export function ChatView({
   };
 
   return (
-    <div className="flex h-[calc(100vh-8.5rem)] rounded-3xl border border-black/10 bg-[#fffdf7] overflow-hidden shadow-sm m-4">
+    <div className="flex h-[calc(100vh-8.5rem)] rounded-3xl border border-black/10 bg-[#fffdf7] overflow-hidden shadow-sm m-4 relative">
       {/* Channels Sidebar */}
-      <div className="w-64 border-r border-black/10 bg-[#f7f5ee] flex flex-col">
+      <div className={`${mobileSidebarOpen ? "flex absolute inset-y-0 left-0 z-20 shadow-2xl" : "hidden md:flex"} w-64 border-r border-black/10 bg-[#f7f5ee] flex-col`}>
         <div className="p-4 border-b border-black/10 flex items-center justify-between">
           <div className="flex items-center gap-2 font-bold text-sm text-[#17211b]">
             <MessageSquare size={16} className="text-[#173f2b]" />
@@ -216,7 +218,7 @@ export function ChatView({
             return (
               <button
                 key={channel.id}
-                onClick={() => setActiveTarget({ kind: "channel", id: channel.id })}
+                onClick={() => { setActiveTarget({ kind: "channel", id: channel.id }); setMobileSidebarOpen(false); }}
                 className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold transition cursor-pointer text-left ${
                   isActive
                     ? "bg-[#173f2b] text-[#c8f560]"
@@ -239,7 +241,7 @@ export function ChatView({
                 return (
                   <button
                     key={contact.id}
-                    onClick={() => setActiveTarget({ kind: "dm", id: contact.id })}
+                    onClick={() => { setActiveTarget({ kind: "dm", id: contact.id }); setMobileSidebarOpen(false); }}
                     className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-semibold transition cursor-pointer text-left ${
                       isActive
                         ? "bg-[#173f2b] text-[#c8f560]"
@@ -266,10 +268,18 @@ export function ChatView({
       </div>
 
       {/* Messages Feed */}
-      <div className="flex-1 flex flex-col bg-white">
+      <div className="flex-1 flex flex-col bg-white min-w-0">
         {/* Header */}
-        <div className="p-4 border-b border-black/10 flex items-center justify-between">
+        <div className="p-4 border-b border-black/10 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setMobileSidebarOpen((v) => !v)}
+              aria-label="Toggle channels list"
+              className="md:hidden rounded-lg border border-black/10 px-2 py-1 text-xs font-semibold text-[#17211b] cursor-pointer"
+            >
+              Channels
+            </button>
             {activeContact ? (
               <>
                 <span className="grid h-6 w-6 place-items-center rounded-lg bg-[#173f2b] text-[10px] font-bold text-[#c8f560]">
@@ -292,12 +302,24 @@ export function ChatView({
               </>
             ) : null}
           </div>
-          <span className="text-[11px] font-medium text-[#68736b]">{activeMessages.length} messages</span>
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 rounded-xl border border-black/10 bg-[#f7f5ee] px-2.5 py-1">
+              <Search size={12} className="text-[#68736b]" />
+              <input
+                aria-label="Search messages"
+                value={messageQuery}
+                onChange={(e) => setMessageQuery(e.target.value)}
+                placeholder="Search chat…"
+                className="w-28 sm:w-36 bg-transparent text-xs outline-none"
+              />
+            </div>
+            <span className="text-[11px] font-medium text-[#68736b]">{activeMessages.length} messages</span>
+          </div>
         </div>
 
         {/* Message List */}
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
-          {activeMessages.length === 0 ? (
+          {activeMessages.filter((msg) => !messageQuery.trim() || `${msg.senderName} ${msg.content}`.toLowerCase().includes(messageQuery.trim().toLowerCase())).length === 0 ? (
             <div className="grid h-full place-items-center text-center">
               <div className="max-w-xs space-y-2">
                 <div className="mx-auto grid h-11 w-11 place-items-center rounded-2xl bg-[#f7f5ee] text-[#173f2b]">
@@ -314,7 +336,9 @@ export function ChatView({
               </div>
             </div>
           ) : (
-            activeMessages.map((msg) => (
+            activeMessages
+              .filter((msg) => !messageQuery.trim() || `${msg.senderName} ${msg.content}`.toLowerCase().includes(messageQuery.trim().toLowerCase()))
+              .map((msg) => (
               <div key={msg.id} className="flex items-start gap-3 group rounded-2xl p-2 -mx-2 hover:bg-black/[.02] transition">
                 <div className="h-9 w-9 shrink-0 rounded-xl bg-[#173f2b] text-[#c8f560] font-bold grid place-items-center text-xs">
                   {msg.senderName.slice(0, 2).toUpperCase()}
