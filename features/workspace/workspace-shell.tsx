@@ -750,7 +750,7 @@ function OfficeHud({
 }: {
   rightRail: boolean;
   onToggleRail: () => void;
-  tasks: { status: string }[];
+  tasks: { id?: string; title?: string; priority?: string; status: string }[];
   displayName: string;
   isFullOffice?: boolean;
   onToggleFullOffice?: () => void;
@@ -775,6 +775,7 @@ function OfficeHud({
   const setQualityMode = useOfficeStore((state) => state.setQualityMode);
   const activeAppStatus = useOfficeStore((state) => state.activeAppStatus);
   const [nextMeeting, setNextMeeting] = useState<Meeting | null>(null);
+  const [peopleQuery, setPeopleQuery] = useState("");
   const onlineCount = Object.keys(remotePlayers).length + 1;
 
   useEffect(() => {
@@ -949,10 +950,27 @@ function OfficeHud({
             })}
           </div>
 
-          <div className="mt-3 flex flex-col gap-2 max-h-[38vh] overflow-y-auto pr-0.5">
+          <div className="mt-3 relative">
+            <Search size={12} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[#68736b]" />
+            <input
+              type="search"
+              value={peopleQuery}
+              onChange={(e) => setPeopleQuery(e.target.value)}
+              placeholder="Filter teammates…"
+              aria-label="Filter teammates in office"
+              className="w-full rounded-xl border border-black/10 bg-white/80 py-1.5 pl-7 pr-2 text-[11px] outline-none focus:border-[#173f2b]"
+            />
+          </div>
+
+          <div className="mt-2.5 flex flex-col gap-2 max-h-[34vh] overflow-y-auto pr-0.5">
             {Object.values(remotePlayers).length === 0 ? (
               // If no remote human peers, show active AI Teammates
-              Object.values(AI_TEAMMATES).map((teammate) => (
+              Object.values(AI_TEAMMATES)
+                .filter((t) => {
+                  const q = peopleQuery.trim().toLowerCase();
+                  return !q || `${t.name} ${t.role} ${t.department}`.toLowerCase().includes(q);
+                })
+                .map((teammate) => (
                 <div
                   key={teammate.id}
                   className="rounded-2xl border border-black/[.06] bg-white/70 p-2.5 transition hover:bg-white hover:shadow-xs"
@@ -1013,7 +1031,12 @@ function OfficeHud({
                 </div>
               ))
             ) : (
-              Object.values(remotePlayers).map((remote) => (
+              Object.values(remotePlayers)
+                .filter((r) => {
+                  const q = peopleQuery.trim().toLowerCase();
+                  return !q || `${r.name} ${r.status ?? ""} ${r.activeAppStatus ?? ""}`.toLowerCase().includes(q);
+                })
+                .map((remote) => (
                 <div
                   key={remote.id}
                   className="rounded-2xl border border-black/[.06] bg-white/70 p-2.5 transition hover:bg-white hover:shadow-xs"
@@ -1094,6 +1117,28 @@ function OfficeHud({
             <span className="text-xs font-semibold uppercase tracking-wider text-[#68736b]">Today</span>
             <button aria-label="Open office task board" onClick={() => useOfficeStore.getState().openPanel("projects")} className="text-xs text-[#397455] underline underline-offset-2">{tasks.filter((task) => task.status !== "Done").length} open tasks</button>
           </div>
+          {tasks.some((task) => task.status !== "Done" && task.title) && (
+            <div className="mt-2 space-y-1">
+              {tasks
+                .filter((task) => task.status !== "Done" && task.title)
+                .slice(0, 2)
+                .map((task, idx) => (
+                  <button
+                    key={task.id ?? idx}
+                    type="button"
+                    onClick={() => useOfficeStore.getState().openPanel("projects")}
+                    className="flex w-full items-center justify-between gap-2 rounded-xl border border-black/[.06] bg-white/75 px-2.5 py-1.5 text-left text-[11px] font-medium text-[#17211b] hover:bg-white cursor-pointer"
+                  >
+                    <span className="truncate">{task.title}</span>
+                    {task.priority && (
+                      <span className="shrink-0 rounded bg-black/[.05] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#68736b]">
+                        {task.priority}
+                      </span>
+                    )}
+                  </button>
+                ))}
+            </div>
+          )}
           <div className="mt-3 rounded-2xl bg-[#173f2b] p-3 text-[#f5f0e4]">
             <div className="text-xs text-white/55">
               {nextMeeting

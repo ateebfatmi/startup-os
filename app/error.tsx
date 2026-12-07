@@ -23,10 +23,15 @@ export default function ErrorPage({
         <p className="mt-3 text-sm leading-6 text-[#68736b]">
           Your data is safe. Retry the current view, or return to the office if the problem continues.
         </p>
-        <div className="mt-6 flex justify-center gap-3">
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
           <Button onClick={reset}>Try again</Button>
           <Button variant="outline" onClick={() => window.location.assign("/office")}>Return to office</Button>
         </div>
+        {error.digest && (
+          <p className="mt-4 inline-block rounded-lg bg-[#f4f1e8] px-2.5 py-1 font-mono text-[11px] text-[#68736b]">
+            Error ref: {error.digest}
+          </p>
+        )}
       </section>
     </main>
   );

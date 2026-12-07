@@ -154,6 +154,12 @@ function InviteAcceptContent() {
               >
                 Go to Login
               </Link>
+              <Link
+                href="/office?demo=true"
+                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-black/15 bg-white px-4 text-xs font-semibold text-[#17211b] transition hover:bg-black/5"
+              >
+                Explore Demo Office
+              </Link>
             </div>
           </div>
         ) : preview ? (
@@ -196,7 +202,33 @@ function InviteAcceptContent() {
               </div>
             )}
 
-            {hasSupabaseConfig && !user ? (
+            {preview.status === "accepted" ? (
+              <div className="mt-6 space-y-3">
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs leading-5 text-emerald-900">
+                  This invitation has already been accepted. Head straight to your workspace!
+                </div>
+                <Link
+                  href="/office"
+                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#173f2b] px-4 text-sm font-semibold text-white transition hover:bg-[#20543a]"
+                >
+                  Open Workspace <ArrowRight size={16} />
+                </Link>
+              </div>
+            ) : preview.status === "expired" ? (
+              <div className="mt-6 space-y-3">
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">
+                  This invitation expired on{" "}
+                  <strong>{new Date(preview.expiresAt).toLocaleDateString()}</strong>. Ask{" "}
+                  <strong>{preview.inviterName}</strong> to send a fresh invite link.
+                </div>
+                <Link
+                  href="/login"
+                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#173f2b] px-4 text-sm font-semibold text-white transition hover:bg-[#20543a]"
+                >
+                  Go to Login
+                </Link>
+              </div>
+            ) : hasSupabaseConfig && !user ? (
               <div className="mt-6 space-y-3">
                 <div className="rounded-xl bg-[#f4f1e8] p-3 text-xs leading-5 text-[#68736b]">
                   You need to sign in or create an account to accept this invitation for{" "}
@@ -209,7 +241,7 @@ function InviteAcceptContent() {
                   <LogIn size={16} /> Sign in to accept
                 </Link>
                 <Link
-                  href={`/login?mode=signup&next=${encodeURIComponent(nextPath)}`}
+                  href={`/sign-up?next=${encodeURIComponent(nextPath)}`}
                   className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-black/15 bg-white px-4 text-sm font-semibold text-[#17211b] transition hover:bg-black/5"
                 >
                   <UserPlus size={16} /> Create account to accept
@@ -217,6 +249,12 @@ function InviteAcceptContent() {
               </div>
             ) : (
               <div className="mt-6 space-y-3">
+                {hasSupabaseConfig && user?.email && user.email.toLowerCase() !== preview.email.toLowerCase() && (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">
+                    Signed in as <strong>{user.email}</strong>, whereas this invitation targets{" "}
+                    <strong>{preview.email}</strong>.
+                  </div>
+                )}
                 <Button
                   onClick={() => void handleAccept()}
                   disabled={submitting}

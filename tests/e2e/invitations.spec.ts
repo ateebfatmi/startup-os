@@ -59,5 +59,6 @@ test.describe("Workspace Invitations & Member Administration E2E", () => {
     await page.goto("/invite/accept?token=invalid-short-token");
     await expect(page.getByText("Invitation unavailable")).toBeVisible();
     await expect(page.getByRole("link", { name: "Go to Login" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Explore Demo Office" })).toBeVisible();
   });
 });
