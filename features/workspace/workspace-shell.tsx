@@ -1963,46 +1963,28 @@ function useSpeakingIndicator(stream: MediaStream | null, enabled: boolean) {
 }
 
 function FocusPanel() {
-  const [durationMinutes, setDurationMinutes] = useState(25);
-  const [secondsLeft, setSecondsLeft] = useState(25 * 60);
-  const [running, setRunning] = useState(false);
-  const setAvatarStatus = useOfficeStore((state) => state.setAvatarStatus);
-
-  useEffect(() => {
-    if (!running) return;
-    const interval = window.setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          setRunning(false);
-          setAvatarStatus("available");
-          playChime();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(interval);
-  }, [running, setAvatarStatus]);
+  const durationMinutes = useOfficeStore((state) => state.focusDurationMinutes);
+  const secondsLeft = useOfficeStore((state) => state.focusSecondsLeft);
+  const running = useOfficeStore((state) => state.focusRunning);
+  const statusMode = useOfficeStore((state) => state.focusStatusMode);
+  const setFocusDuration = useOfficeStore((state) => state.setFocusDuration);
+  const setFocusStatusMode = useOfficeStore((state) => state.setFocusStatusMode);
+  const startFocusTimer = useOfficeStore((state) => state.startFocusTimer);
+  const pauseFocusTimer = useOfficeStore((state) => state.pauseFocusTimer);
+  const resetFocusTimer = useOfficeStore((state) => state.resetFocusTimer);
 
   const selectPreset = (mins: number) => {
-    setRunning(false);
-    setDurationMinutes(mins);
-    setSecondsLeft(mins * 60);
-    setAvatarStatus("available");
+    setFocusDuration(mins);
   };
 
   const toggleRun = () => {
-    const next = !running;
-    setRunning(next);
-    setAvatarStatus(next ? "focus" : "available");
-    if (next && secondsLeft === 0) setSecondsLeft(durationMinutes * 60);
+    if (running) pauseFocusTimer();
+    else startFocusTimer();
     playSlideClick();
   };
 
   const reset = () => {
-    setRunning(false);
-    setSecondsLeft(durationMinutes * 60);
-    setAvatarStatus("available");
+    resetFocusTimer();
   };
 
   const mins = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
@@ -2012,7 +1994,7 @@ function FocusPanel() {
 
   return (
     <div className="text-center">
-      <div className="mb-4 flex justify-center gap-1.5">
+      <div className="mb-3 flex justify-center gap-1.5">
         {[25, 15, 5].map((m) => (
           <button
             key={m}
@@ -2024,6 +2006,26 @@ function FocusPanel() {
             {m}m
           </button>
         ))}
+      </div>
+      <div className="mb-4 flex justify-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => setFocusStatusMode("focus")}
+          className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+            statusMode === "focus" ? "bg-amber-100 text-amber-900 border border-amber-300" : "bg-black/5 text-[#68736b] hover:bg-black/10"
+          }`}
+        >
+          Status: Focusing
+        </button>
+        <button
+          type="button"
+          onClick={() => setFocusStatusMode("do_not_disturb")}
+          className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+            statusMode === "do_not_disturb" ? "bg-red-100 text-red-900 border border-red-300" : "bg-black/5 text-[#68736b] hover:bg-black/10"
+          }`}
+        >
+          Do Not Disturb (Mute Audio)
+        </button>
       </div>
       <div
         className="mx-auto grid h-40 w-40 place-items-center rounded-full p-2.5 transition-all"
@@ -2037,7 +2039,11 @@ function FocusPanel() {
       </div>
       <h3 className="mt-5 text-lg font-bold">{running ? "Deep focus in progress" : secondsLeft === 0 ? "Focus block complete!" : "Protect one block of attention"}</h3>
       <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#68736b]">
-        {running ? "Your office presence is set to Focusing while the timer runs." : "Start a timed focus sprint and automatically broadcast your Focusing status."}
+        {running
+          ? statusMode === "do_not_disturb"
+            ? "Your status is Do Not Disturb (proximity audio & rings muted) — timer keeps running if you close this panel."
+            : "Your office presence is set to Focusing — timer keeps running in the top HUD if you close this panel."
+          : "Start a timed focus sprint and keep working anywhere in the office while the countdown runs."}
       </p>
       <div className="mt-5 flex justify-center gap-2">
         <Button onClick={toggleRun}>

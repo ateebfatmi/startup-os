@@ -4,6 +4,30 @@ let audioCtx: AudioContext | null = null;
 let lofiInterval: number | null = null;
 let lofiGainNode: GainNode | null = null;
 let isLofiPlaying = false;
+let sfxMutedCache: boolean | null = null;
+
+export function isSfxMuted(): boolean {
+  if (sfxMutedCache !== null) return sfxMutedCache;
+  if (typeof window === "undefined") return false;
+  try {
+    sfxMutedCache = window.localStorage.getItem("crewvilla-sfx-muted") === "true";
+    return sfxMutedCache;
+  } catch {
+    return false;
+  }
+}
+
+export function setSfxMuted(muted: boolean): boolean {
+  sfxMutedCache = muted;
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem("crewvilla-sfx-muted", muted ? "true" : "false");
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  return muted;
+}
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === "undefined") return null;
@@ -100,6 +124,7 @@ export function stopLofiMusic() {
 }
 
 export function playCoffeeSound() {
+  if (isSfxMuted()) return;
   const ctx = getAudioContext();
   if (!ctx) return;
   const now = ctx.currentTime;
@@ -149,6 +174,7 @@ export function playCoffeeSound() {
 }
 
 export function playChime() {
+  if (isSfxMuted()) return;
   const ctx = getAudioContext();
   if (!ctx) return;
   const now = ctx.currentTime;
@@ -169,6 +195,7 @@ export function playChime() {
 }
 
 export function playSlideClick() {
+  if (isSfxMuted()) return;
   const ctx = getAudioContext();
   if (!ctx) return;
   const now = ctx.currentTime;

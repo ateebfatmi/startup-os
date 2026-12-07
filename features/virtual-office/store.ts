@@ -31,6 +31,11 @@ type OfficeState = {
   selectedCatalogAsset: OfficeAssetKey | null;
   activeAppStatus: string | null;
   lofiPlaying: boolean;
+  focusDurationMinutes: number;
+  focusSecondsLeft: number;
+  focusRunning: boolean;
+  focusEndsAt: number | null;
+  focusStatusMode: "focus" | "do_not_disturb";
   boardroomSlide: number;
   isScreenSharing: boolean;
   screenStream: MediaStream | null;
@@ -91,6 +96,12 @@ type OfficeState = {
   setActiveAppStatus: (status: string | null) => void;
   setLofiPlaying: (playing: boolean) => void;
   toggleLofi: () => void;
+  setFocusDuration: (minutes: number) => void;
+  setFocusStatusMode: (mode: "focus" | "do_not_disturb") => void;
+  startFocusTimer: (now?: number) => void;
+  pauseFocusTimer: (now?: number) => void;
+  resetFocusTimer: () => void;
+  tickFocusTimer: (now?: number) => boolean;
   nextBoardroomSlide: () => void;
   prevBoardroomSlide: () => void;
   setBoardroomSlide: (slide: number) => void;
@@ -118,6 +129,15 @@ type OfficeState = {
   setMeasuredFps: (fps: number) => void;
   setRendererClass: (value: "hardware" | "software") => void;
 };
+
+export function computeRemainingFocusSeconds(
+  endsAt: number | null,
+  fallbackSeconds: number,
+  now = Date.now(),
+): number {
+  if (!endsAt) return Math.max(0, fallbackSeconds);
+  return Math.max(0, Math.ceil((endsAt - now) / 1000));
+}
 
 const getSavedAvatarOutfit = () => {
   const defaults = { jacketColor: "#ff8a4c", hairColor: "#36271e", skinTone: "#cda077", glasses: true };
@@ -253,6 +273,11 @@ export const useOfficeStore = create<OfficeState>((set) => {
   selectedCatalogAsset: null,
   activeAppStatus: null,
   lofiPlaying: false,
+  focusDurationMinutes: 25,
+  focusSecondsLeft: 25 * 60,
+  focusRunning: false,
+  focusEndsAt: null,
+  focusStatusMode: "focus",
   boardroomSlide: 0,
   isScreenSharing: false,
   screenStream: null,
@@ -502,6 +527,67 @@ export const useOfficeStore = create<OfficeState>((set) => {
     };
   }),
   setAvatarStatus: (avatarStatus) => set((state) => ({ avatarStatus, player: { ...state.player, status: avatarStatus, updatedAt: Date.now() } })),
+  setFocusDuration: (minutes) => set({
+    focusDurationMinutes: minutes,
+    focusSecondsLeft: minutes * 60,
+    focusRunning: false,
+    focusEndsAt: null,
+    avatarStatus: "available",
+  }),
+  setFocusStatusMode: (focusStatusMode) => set((state) => ({
+    focusStatusMode,
+    avatarStatus: state.focusRunning ? focusStatusMode : state.avatarStatus,
+    player: state.focusRunning
+      ? { ...state.player, status: focusStatusMode, updatedAt: Date.now() }
+      : state.player,
+  })),
+  startFocusTimer: (now = Date.now()) => set((state) => {
+    const baseSeconds = state.focusSecondsLeft > 0 ? state.focusSecondsLeft : state.focusDurationMinutes * 60;
+    const status = state.focusStatusMode;
+    return {
+      focusRunning: true,
+      focusSecondsLeft: baseSeconds,
+      focusEndsAt: now + baseSeconds * 1000,
+      avatarStatus: status,
+      player: { ...state.player, status, updatedAt: now },
+    };
+  }),
+  pauseFocusTimer: (now = Date.now()) => set((state) => {
+    const remaining = computeRemainingFocusSeconds(state.focusEndsAt, state.focusSecondsLeft, now);
+    return {
+      focusRunning: false,
+      focusEndsAt: null,
+      focusSecondsLeft: remaining,
+      avatarStatus: "available",
+      player: { ...state.player, status: "available", updatedAt: now },
+    };
+  }),
+  resetFocusTimer: () => set((state) => ({
+    focusRunning: false,
+    focusEndsAt: null,
+    focusSecondsLeft: state.focusDurationMinutes * 60,
+    avatarStatus: "available",
+    player: { ...state.player, status: "available", updatedAt: Date.now() },
+  })),
+  tickFocusTimer: (now = Date.now()) => {
+    const state = useOfficeStore.getState();
+    if (!state.focusRunning) return false;
+    const remaining = computeRemainingFocusSeconds(state.focusEndsAt, state.focusSecondsLeft, now);
+    if (remaining <= 0) {
+      set((current) => ({
+        focusRunning: false,
+        focusEndsAt: null,
+        focusSecondsLeft: 0,
+        avatarStatus: "available",
+        player: { ...current.player, status: "available", updatedAt: now },
+      }));
+      return true;
+    }
+    if (remaining !== state.focusSecondsLeft) {
+      set({ focusSecondsLeft: remaining });
+    }
+    return false;
+  },
   setZoomLevel: (zoomLevel) => set({ zoomLevel: Math.max(0.5, Math.min(2.4, zoomLevel)) }),
   zoomIn: () => set((state) => ({ zoomLevel: Math.min(2.4, state.zoomLevel + 0.15) })),
   zoomOut: () => set((state) => ({ zoomLevel: Math.max(0.5, state.zoomLevel - 0.15) })),

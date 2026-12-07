@@ -4,11 +4,11 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Monitor, MonitorPlay, Square, ChevronLeft, ChevronRight, Maximize2, Radio,
   Sparkles, Smile, GitPullRequest, GitMerge, Check, DollarSign, Flame, Clock,
-  Lock, Globe, Bell, VolumeX, Eye, Ghost, Music, Gamepad2, X, Navigation
+  Lock, Globe, Bell, Volume2, VolumeX, Eye, Ghost, Music, Gamepad2, X, Navigation
 } from "lucide-react";
 import { useOfficeStore } from "./store";
 import { startScreenShare, stopScreenShare } from "./screen-share";
-import { playChime, playCoffeeSound, playSlideClick } from "./audio";
+import { isSfxMuted, playChime, playCoffeeSound, playSlideClick, setSfxMuted } from "./audio";
 import { OFFICE_ROOMS } from "./office-data";
 import { useWorkspaceData } from "@/features/workspace/use-workspace-data";
 import { hasSupabaseConfig } from "@/lib/supabase/client";
@@ -37,7 +37,28 @@ export function SpatialOverlays({ displayName }: { displayName: string }) {
   const isDancing = useOfficeStore((state) => state.isDancing);
   const isQuietMode = useOfficeStore((state) => state.isQuietMode);
   const avatarStatus = useOfficeStore((state) => state.avatarStatus);
+  const focusRunning = useOfficeStore((state) => state.focusRunning);
+  const focusSecondsLeft = useOfficeStore((state) => state.focusSecondsLeft);
+  const focusDurationMinutes = useOfficeStore((state) => state.focusDurationMinutes);
+  const pauseFocusTimer = useOfficeStore((state) => state.pauseFocusTimer);
+  const startFocusTimer = useOfficeStore((state) => state.startFocusTimer);
+  const tickFocusTimer = useOfficeStore((state) => state.tickFocusTimer);
   const toggleQuietMode = useOfficeStore((state) => state.toggleQuietMode);
+  const [sfxMuted, setSfxMutedState] = useState(false);
+
+  useEffect(() => {
+    setSfxMutedState(isSfxMuted());
+  }, []);
+
+  useEffect(() => {
+    if (!focusRunning) return;
+    const interval = window.setInterval(() => {
+      if (tickFocusTimer(Date.now())) {
+        playChime();
+      }
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [focusRunning, tickFocusTimer]);
   const incomingRings = useOfficeStore((state) => state.incomingRings);
   const dismissRing = useOfficeStore((state) => state.dismissRing);
   const setClickTarget = useOfficeStore((state) => state.setClickTarget);
@@ -285,6 +306,50 @@ export function SpatialOverlays({ displayName }: { displayName: string }) {
           {isQuietMode ? <VolumeX size={10} /> : <Radio size={10} />}
           <span>{isQuietMode ? "Quiet ON" : "Quiet"}</span>
         </button>
+        {/* Sound FX Mute Toggle */}
+        <button
+          type="button"
+          onClick={() => {
+            const next = setSfxMuted(!sfxMuted);
+            setSfxMutedState(next);
+            if (!next) playSlideClick();
+          }}
+          className={`flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold transition cursor-pointer ${
+            sfxMuted ? "bg-red-500/20 text-red-200 border border-red-400/30" : "bg-white/10 text-white/70 hover:bg-white/20"
+          }`}
+          title={sfxMuted ? "Unmute sound effects" : "Mute sound effects"}
+          aria-label={sfxMuted ? "Unmute sound effects" : "Mute sound effects"}
+        >
+          {sfxMuted ? <VolumeX size={10} /> : <Volume2 size={10} />}
+          <span className="hidden sm:inline">{sfxMuted ? "SFX Off" : "SFX"}</span>
+        </button>
+        {/* Live Background Focus Sprint Indicator */}
+        {(focusRunning || (focusSecondsLeft > 0 && focusSecondsLeft < focusDurationMinutes * 60)) && (
+          <button
+            type="button"
+            onClick={() => {
+              if (focusRunning) openPanel("focus");
+              else startFocusTimer();
+            }}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              if (focusRunning) pauseFocusTimer();
+              else startFocusTimer();
+            }}
+            className={`flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold tabular-nums transition cursor-pointer ${
+              focusRunning
+                ? "bg-[#c8f560]/20 text-[#c8f560] border border-[#c8f560]/40"
+                : "bg-white/10 text-white/80 hover:bg-white/20"
+            }`}
+            title={focusRunning ? "Focus timer running — click to open Focus panel" : "Focus timer paused — click to resume"}
+          >
+            <Clock size={10} />
+            <span>
+              {String(Math.floor(focusSecondsLeft / 60)).padStart(2, "0")}:
+              {String(focusSecondsLeft % 60).padStart(2, "0")}
+            </span>
+          </button>
+        )}
       </div>
 
       {/* Gather.town Incoming Ring / Wave Notification Banner */}
