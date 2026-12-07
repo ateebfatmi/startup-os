@@ -175,6 +175,17 @@ const getSavedViewMode = (): "3d" | "2d" => {
   return "3d";
 };
 
+const getSavedQualityMode = (): "high" | "reduced" => {
+  if (typeof window === "undefined") return "high";
+  try {
+    const saved = window.localStorage.getItem("crewvilla-3d-quality");
+    if (saved === "high" || saved === "reduced") return saved;
+  } catch {
+    // Ignore storage errors
+  }
+  return "high";
+};
+
 const getSavedOfficeObjects = (): OfficeObject[] => {
   if (typeof window === "undefined") {
     return [
@@ -297,7 +308,7 @@ export const useOfficeStore = create<OfficeState>((set) => {
   officeObjects: getSavedOfficeObjects(),
   avatarAssetReady: false,
   touchInput: { x: 0, z: 0 },
-  qualityMode: "high",
+  qualityMode: getSavedQualityMode(),
   measuredFps: 0,
   rendererClass: "unknown",
   setPlayerTransform: (x, z, rotation) => set((state) => {
@@ -601,7 +612,12 @@ export const useOfficeStore = create<OfficeState>((set) => {
   },
   setAvatarAssetReady: (avatarAssetReady) => set({ avatarAssetReady }),
   setTouchInput: (touchInput) => set({ touchInput }),
-  setQualityMode: (qualityMode) => set({ qualityMode }),
+  setQualityMode: (qualityMode) => {
+    if (typeof window !== "undefined") {
+      try { window.localStorage.setItem("crewvilla-3d-quality", qualityMode); } catch { /* ignore */ }
+    }
+    set({ qualityMode });
+  },
   setMeasuredFps: (measuredFps) => set({ measuredFps }),
   setRendererClass: (rendererClass) => set({ rendererClass }),
   };

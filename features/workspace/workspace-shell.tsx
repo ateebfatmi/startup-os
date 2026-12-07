@@ -272,6 +272,8 @@ function WorkspaceContent({ identity, workspaces, selectWorkspace }: { identity:
   const closePanel = useOfficeStore((state) => state.closePanel);
   const viewMode = useOfficeStore((state) => state.viewMode);
   const toggleViewMode = useOfficeStore((state) => state.toggleViewMode);
+  const qualityMode = useOfficeStore((state) => state.qualityMode);
+  const setQualityMode = useOfficeStore((state) => state.setQualityMode);
   const data = useWorkspaceData();
   const localParticipant = Object.values(huddle.participants).find((participant) => participant.isLocal);
   const inCall = huddle.status === "connected";
@@ -504,6 +506,7 @@ function Topbar({ view, onMenu, onHelp, displayName, onNavigate, onOpenAvatarCus
     { id: "cmd-respawn", label: "Respawn at Reception", hint: "Office", run: () => { onNavigate("office"); useOfficeStore.getState().setClickTarget(null); useOfficeStore.getState().setIsSitting(false); useOfficeStore.getState().setPlayerTransform(0, 4.8, Math.PI); playChime(); } },
     { id: "cmd-mapmaker", label: "Toggle Office Build Mode", hint: "Action", run: () => { onNavigate("office"); useOfficeStore.getState().toggleMapmaker(); playSlideClick(); } },
     { id: "cmd-viewmode", label: "Toggle 3D / 2D Office", hint: "Action", run: () => { onNavigate("office"); useOfficeStore.getState().toggleViewMode(); } },
+    { id: "cmd-quality", label: "Toggle 3D High / Eco Graphics", hint: "Action", run: () => { const state = useOfficeStore.getState(); state.setQualityMode(state.qualityMode === "high" ? "reduced" : "high"); playSlideClick(); } },
     { id: "cmd-quiet", label: "Toggle Quiet Mode (⌘U)", hint: "Action", run: () => { useOfficeStore.getState().toggleQuietMode(); playChime(); } },
     { id: "cmd-lofi", label: "Toggle Lo-Fi Ambient Radio", hint: "Action", run: () => { useOfficeStore.getState().toggleLofi(); playChime(); } },
     ...(onOpenAvatarCustomizer ? [{ id: "cmd-avatar", label: "Customize 3D Avatar", hint: "Action", run: onOpenAvatarCustomizer }] : []),
@@ -767,6 +770,8 @@ function OfficeHud({
   const setIsSitting = useOfficeStore((state) => state.setIsSitting);
   const viewMode = useOfficeStore((state) => state.viewMode);
   const toggleViewMode = useOfficeStore((state) => state.toggleViewMode);
+  const qualityMode = useOfficeStore((state) => state.qualityMode);
+  const setQualityMode = useOfficeStore((state) => state.setQualityMode);
   const activeAppStatus = useOfficeStore((state) => state.activeAppStatus);
   const [nextMeeting, setNextMeeting] = useState<Meeting | null>(null);
   const onlineCount = Object.keys(remotePlayers).length + 1;
@@ -867,6 +872,23 @@ function OfficeHud({
               {viewMode === "3d" ? <LayoutGrid size={12} className="text-[#c8f560]" /> : <Map size={12} className="text-[#397455]" />}
               <span>{viewMode === "3d" ? "3D Office" : "2D Blueprint"}</span>
             </button>
+            {viewMode === "3d" && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQualityMode(qualityMode === "high" ? "reduced" : "high");
+                  playSlideClick();
+                }}
+                className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-bold transition cursor-pointer ${
+                  qualityMode === "high" ? "bg-[#eef6e6] text-[#173f2b]" : "bg-amber-100 text-amber-900"
+                }`}
+                title={qualityMode === "high" ? "3D Graphics: High (click for Eco battery mode)" : "3D Graphics: Eco mode (click for High fidelity)"}
+                aria-label="Toggle 3D graphics quality"
+              >
+                <Sparkles size={12} />
+                <span className="hidden md:inline">{qualityMode === "high" ? "HQ" : "Eco"}</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -1123,6 +1145,8 @@ function GatherBottomDock({
   const zoomOut = useOfficeStore((state) => state.zoomOut);
   const viewMode = useOfficeStore((state) => state.viewMode);
   const toggleViewMode = useOfficeStore((state) => state.toggleViewMode);
+  const qualityMode = useOfficeStore((state) => state.qualityMode);
+  const setQualityMode = useOfficeStore((state) => state.setQualityMode);
   const cameraMode = useOfficeStore((state) => state.cameraMode);
   const toggleCameraMode = useOfficeStore((state) => state.toggleCameraMode);
   const triggerEmote = useOfficeStore((state) => state.triggerEmote);

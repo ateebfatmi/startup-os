@@ -2899,6 +2899,9 @@ function Desk({ position, deskIndex }: { position: readonly [number, number, num
     return tex;
   }, []);
 
+  useEffect(() => () => codeTexture?.dispose(), [codeTexture]);
+  useEffect(() => () => telemetryTexture?.dispose(), [telemetryTexture]);
+
   return (
     <group position={position as [number, number, number]}>
       {/* Matte Chamfered Tech Desktop */}
@@ -3554,6 +3557,8 @@ function Whiteboard() {
     const tex = new THREE.CanvasTexture(canvas);
     return tex;
   }, []);
+
+  useEffect(() => () => whiteboardTexture?.dispose(), [whiteboardTexture]);
 
   return (
     <group position={[0, 1.45, -7.6]}>

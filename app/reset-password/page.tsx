@@ -7,7 +7,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { createSupabaseBrowserClient, hasSupabaseConfig } from "@/lib/supabase/client";
 
 const schema = z.object({
   password: z.string().min(8, "Use at least 8 characters"),
@@ -23,6 +23,10 @@ export default function ResetPasswordPage() {
 
   const submit = async ({ password }: Values) => {
     setMessage(null);
+    if (!hasSupabaseConfig) {
+      setMessage("Password reset requires hosted authentication. Continue in the local demo office.");
+      return;
+    }
     const { error } = await createSupabaseBrowserClient().auth.updateUser({ password });
     if (error) { setMessage(error.message); return; }
     router.replace("/office");
