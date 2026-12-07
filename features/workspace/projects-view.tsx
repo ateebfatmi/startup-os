@@ -27,6 +27,7 @@ import {
   updateProject,
 } from "./project-service";
 import { hasSupabaseConfig } from "@/lib/supabase/client";
+import { DEMO_WORKSPACE } from "./workspace-service";
 
 const STATUS_BADGES: Record<ProjectStatus, { label: string; style: string }> = {
   active: { label: "Active", style: "bg-[#c8f560] text-[#173f2b] font-bold" },
@@ -158,7 +159,7 @@ export function ProjectsView({
         <div>
           <div className="mb-2 flex items-center gap-2">
             <Badge className="bg-[#e0edbe] text-[#39571c]">PROJECT PORTFOLIO</Badge>
-            {!hasSupabaseConfig && (
+            {(!hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id) && (
               <Badge className="bg-[#ffeedd] text-[#a84b17]">Local Demo Data</Badge>
             )}
           </div>
@@ -217,7 +218,7 @@ export function ProjectsView({
       {projects.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-black/[.08] bg-[#fffdf7] p-2.5 text-xs shadow-sm">
           <div className="flex flex-wrap gap-1">
-            {(["all", "active", "planned", "completed"] as const).map((tab) => (
+            {(["all", "active", "planned", "paused", "completed"] as const).map((tab) => (
               <button
                 key={tab}
                 onClick={() => setStatusFilter(tab)}
@@ -268,6 +269,7 @@ export function ProjectsView({
           {filteredProjects.map((proj) => {
             const projTasks = tasks.filter((t) => t.projectId === proj.id);
             const doneTasks = projTasks.filter((t) => t.status === "done").length;
+            const overdueProjTasks = projTasks.filter((t) => t.dueAt && t.status !== "done" && new Date(t.dueAt).getTime() < Date.now()).length;
             const pct = projTasks.length ? Math.round((doneTasks / projTasks.length) * 100) : 0;
             return (
               <div
@@ -276,9 +278,16 @@ export function ProjectsView({
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <Badge className={STATUS_BADGES[proj.status].style}>
-                      {STATUS_BADGES[proj.status].label}
-                    </Badge>
+                    <div className="flex items-center gap-1.5">
+                      <Badge className={STATUS_BADGES[proj.status].style}>
+                        {STATUS_BADGES[proj.status].label}
+                      </Badge>
+                      {overdueProjTasks > 0 && (
+                        <Badge className="bg-red-50 text-red-700 font-semibold">
+                          {overdueProjTasks} overdue
+                        </Badge>
+                      )}
+                    </div>
                     <Badge className={PRIORITY_BADGES[proj.priority].style}>
                       {PRIORITY_BADGES[proj.priority].label}
                     </Badge>

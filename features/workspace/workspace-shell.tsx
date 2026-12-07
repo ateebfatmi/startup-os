@@ -792,13 +792,23 @@ function OfficeHud({
           <div className="flex items-center gap-2 rounded-xl border border-white/50 bg-[#fffdf7]/95 px-3 py-1.5 shadow-sm backdrop-blur-md text-xs font-bold text-[#173f2b]">
             <span className={`h-2.5 w-2.5 rounded-full ${connectionState === "connected" ? "bg-[#52aa72]" : connectionState === "offline" ? "bg-[#d46b52]" : "animate-pulse bg-[#e5a13e]"}`} />
             <span>{connectionState === "connected" ? `${onlineCount} online` : "Connecting…"}</span>
-            {Object.values(remotePlayers).map((remote) => (
-              <span key={remote.id} className="flex items-center gap-1 font-normal text-[#68736b] text-[11px]">
+            {Object.values(remotePlayers).slice(0, 2).map((remote) => (
+              <span key={remote.id} className="hidden sm:flex items-center gap-1 font-normal text-[#68736b] text-[11px]">
                 <span className="text-black/30">·</span>
                 <span className="font-semibold text-[#173f2b]">{remote.name}:</span>
                 <span className="text-blue-600 font-medium">{remote.status || "available"}</span>
               </span>
             ))}
+            {Object.keys(remotePlayers).length > 2 && (
+              <button
+                type="button"
+                onClick={onToggleRail}
+                className="hidden sm:inline rounded-md bg-black/5 px-1.5 py-0.5 text-[10px] font-bold text-[#173f2b] hover:bg-black/10 cursor-pointer"
+                title="View everyone in the People panel"
+              >
+                +{Object.keys(remotePlayers).length - 2} more
+              </button>
+            )}
             {isCaffeinated && (
               <span className="flex items-center gap-1 rounded-md bg-amber-100 border border-amber-300 text-amber-800 px-1.5 py-0.5 text-[10px] font-bold">
                 <Coffee size={10} /> +30%

@@ -35,6 +35,7 @@ import {
 import { fetchWorkspaceMembers } from "./member-service";
 import type { WorkspaceMember } from "./invitations";
 import { hasSupabaseConfig } from "@/lib/supabase/client";
+import { DEMO_WORKSPACE } from "./workspace-service";
 
 const COLUMN_CONFIG: { id: TaskDbStatus; title: string; style: string }[] = [
   { id: "todo", title: "Todo", style: "border-gray-200" },
@@ -248,7 +249,7 @@ export function KanbanView({
         <div>
           <div className="mb-2 flex items-center gap-2">
             <Badge className="bg-[#e0edbe] text-[#39571c]">TASK KANBAN</Badge>
-            {!hasSupabaseConfig && (
+            {(!hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id) && (
               <Badge className="bg-[#ffeedd] text-[#a84b17]">Local Demo Data</Badge>
             )}
           </div>

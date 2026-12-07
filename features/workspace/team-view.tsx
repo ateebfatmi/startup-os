@@ -12,6 +12,7 @@ import {
   Mail,
   Plus,
   RefreshCw,
+  Search,
   Shield,
   ShieldAlert,
   Trash2,
@@ -60,6 +61,8 @@ export function TeamView({ workspaceId }: { workspaceId: string }) {
   const [copied, setCopied] = useState(false);
   const [activeTab, setActiveTab] = useState<"members" | "invitations">("members");
   const [invitationFilter, setInvitationFilter] = useState<InvitationStatus | "all">("all");
+  const [memberQuery, setMemberQuery] = useState("");
+  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
 
   const handleCreateInvite = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -88,6 +91,11 @@ export function TeamView({ workspaceId }: { workspaceId: string }) {
   const filteredInvitations = invitations.filter((inv) =>
     invitationFilter === "all" ? true : inv.status === invitationFilter,
   );
+  const filteredMembers = members.filter((m) => {
+    const q = memberQuery.trim().toLowerCase();
+    if (!q) return true;
+    return m.displayName.toLowerCase().includes(q) || (m.email || "").toLowerCase().includes(q) || m.role.toLowerCase().includes(q);
+  });
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-7">
@@ -195,12 +203,24 @@ export function TeamView({ workspaceId }: { workspaceId: string }) {
       ) : activeTab === "members" ? (
         /* Members List */
         <div className="space-y-3">
-          {members.length === 0 ? (
+          {members.length > 0 && (
+            <div className="flex items-center gap-2 rounded-xl border border-black/10 bg-white px-3 py-1.5 w-full sm:w-72">
+              <Search size={14} className="text-[#68736b]" />
+              <input
+                aria-label="Search teammates"
+                value={memberQuery}
+                onChange={(e) => setMemberQuery(e.target.value)}
+                placeholder="Search teammates or role…"
+                className="w-full bg-transparent text-xs outline-none"
+              />
+            </div>
+          )}
+          {filteredMembers.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-black/15 bg-white/50 p-8 text-center text-sm text-[#68736b]">
-              No workspace members found.
+              {members.length ? "No teammates match your search." : "No workspace members found."}
             </div>
           ) : (
-            members.map((member) => {
+            filteredMembers.map((member) => {
               const RoleBadgeIcon = ROLE_BADGES[member.role].icon;
               return (
                 <div
@@ -244,15 +264,33 @@ export function TeamView({ workspaceId }: { workspaceId: string }) {
                       <option value="guest">Guest</option>
                     </select>
 
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => void removeMember(member.userId)}
-                      className="text-red-600 hover:bg-red-50 hover:text-red-700"
-                      aria-label={`Remove ${member.displayName} from workspace`}
-                    >
-                      <Trash2 size={16} />
-                    </Button>
+                    {confirmRemoveId === member.userId ? (
+                      <div className="flex items-center gap-1">
+                        <Button variant="ghost" size="sm" onClick={() => setConfirmRemoveId(null)}>
+                          Cancel
+                        </Button>
+                        <Button
+                          size="sm"
+                          onClick={() => {
+                            setConfirmRemoveId(null);
+                            void removeMember(member.userId);
+                          }}
+                          className="bg-[#b64b3e] text-white hover:bg-[#9f3f34]"
+                        >
+                          Remove
+                        </Button>
+                      </div>
+                    ) : (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => setConfirmRemoveId(member.userId)}
+                        className="text-red-600 hover:bg-red-50 hover:text-red-700"
+                        aria-label={`Remove ${member.displayName} from workspace`}
+                      >
+                        <Trash2 size={16} />
+                      </Button>
+                    )}
                   </div>
                 </div>
               );
