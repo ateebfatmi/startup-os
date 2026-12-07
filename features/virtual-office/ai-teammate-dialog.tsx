@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Bot, Send, Sparkles, X, Terminal, Palette, TrendingUp, Check, Copy } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Bot, Send, Sparkles, X, Terminal, Palette, TrendingUp, Check, Copy, RotateCcw } from "lucide-react";
 import { useOfficeStore } from "./store";
 import { AI_TEAMMATES } from "./ai-teammates";
 import { playChime } from "./audio";
@@ -61,6 +61,7 @@ export function AITeammateDialog() {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
+  const endRef = useRef<HTMLDivElement | null>(null);
   const [messages, setMessages] = useState<Record<string, Message[]>>(() => {
     if (typeof window === "undefined") return DEFAULT_MESSAGES;
     try {
@@ -79,6 +80,20 @@ export function AITeammateDialog() {
       // Ignore storage errors
     }
   }, [messages]);
+
+  useEffect(() => {
+    if (!config) return;
+    endRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [config, messages, loading]);
+
+  useEffect(() => {
+    if (!config) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeAITeammate();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [closeAITeammate, config]);
 
   if (!config) return null;
 
@@ -171,13 +186,29 @@ export function AITeammateDialog() {
             <p className="text-xs text-[#68736b]">{config.role} · Fictional sample dialogue</p>
           </div>
         </div>
-        <button
-          aria-label="Close scripted teammate"
-          onClick={closeAITeammate}
-          className="rounded-lg p-1.5 text-[#68736b] hover:bg-black/5 hover:text-[#17211b]"
-        >
-          <X size={18} />
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            aria-label="Reset teammate conversation"
+            title="Reset conversation"
+            onClick={() =>
+              setMessages((prev) => ({
+                ...prev,
+                [config.id]: DEFAULT_MESSAGES[config.id] || [],
+              }))
+            }
+            className="rounded-lg p-1.5 text-[#68736b] hover:bg-black/5 hover:text-[#17211b] cursor-pointer"
+          >
+            <RotateCcw size={15} />
+          </button>
+          <button
+            aria-label="Close scripted teammate"
+            onClick={closeAITeammate}
+            className="rounded-lg p-1.5 text-[#68736b] hover:bg-black/5 hover:text-[#17211b]"
+          >
+            <X size={18} />
+          </button>
+        </div>
       </div>
 
       {/* Suggested Quick Questions */}
@@ -239,6 +270,7 @@ export function AITeammateDialog() {
             <span>{config.name} is thinking…</span>
           </div>
         )}
+        <div ref={endRef} />
       </div>
 
       {/* Input Box */}
