@@ -1,6 +1,7 @@
 "use client";
 
 import { createLocalWorkspace } from "@/features/workspace/workspace-service";
+import { useOfficeStore } from "@/features/virtual-office/store";
 
 import { Building2, Check, Command, Loader2, UserRound, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -54,6 +55,7 @@ export default function OnboardingPage() {
       window.localStorage.setItem("crewvilla-workspace-type", workspaceType);
       window.localStorage.setItem("crewvilla-office-template", template);
       window.localStorage.setItem("crewvilla-avatar-color", avatarColor);
+      useOfficeStore.getState().setAvatarOutfit({ jacketColor: avatarColor });
       router.push("/office");
       return;
     }
@@ -73,6 +75,7 @@ export default function OnboardingPage() {
     window.localStorage.setItem("crewvilla-workspace-type", workspaceType);
     window.localStorage.setItem("crewvilla-office-template", template);
     window.localStorage.setItem("crewvilla-avatar-color", avatarColor);
+    useOfficeStore.getState().setAvatarOutfit({ jacketColor: avatarColor });
     window.localStorage.setItem("crewvilla-workspace-id", String(workspaceId));
     router.push("/office");
     router.refresh();

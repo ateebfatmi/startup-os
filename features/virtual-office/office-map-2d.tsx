@@ -833,7 +833,16 @@ export function OfficeMap2D() {
         {nearbyAction && (
           <>
             <span aria-hidden="true">·</span>
-            <span className="text-[#c8f560] font-black animate-pulse">[E] {nearbyAction.label}</span>
+            <button
+              type="button"
+              onClick={() => {
+                openPanel(nearbyAction.kind);
+                playSlideClick();
+              }}
+              className="text-[#c8f560] font-black animate-pulse hover:underline cursor-pointer"
+            >
+              [E] {nearbyAction.label}
+            </button>
           </>
         )}
       </div>
