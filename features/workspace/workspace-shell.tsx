@@ -425,6 +425,7 @@ function WorkspaceContent({ identity, workspaces, selectWorkspace }: { identity:
 
 function Sidebar({ view, setView, mobileNav, onClose, taskCount, workspaceName, workspaceId, workspaces, onSelectWorkspace, onExit, isCollapsed, onToggleCollapse }: { view: View; setView: (view: View) => void; mobileNav: boolean; onClose: () => void; taskCount: number; workspaceName: string; workspaceId: string; workspaces: WorkspaceSummary[]; onSelectWorkspace: (workspace: WorkspaceSummary) => void; onExit: () => Promise<void>; isCollapsed: boolean; onToggleCollapse: () => void }) {
   const [workspaceMenu, setWorkspaceMenu] = useState(false);
+  const isLocalDemo = !hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id;
   return <>
     {mobileNav && <button className="fixed inset-0 z-30 bg-black/35 lg:hidden" aria-label="Close navigation" onClick={onClose} />}
     <aside className={`fixed inset-y-0 left-0 z-40 flex flex-col border-r border-white/[.06] bg-[linear-gradient(180deg,#173f2b_0%,#102f21_100%)] p-2.5 text-[#f5f0e4] shadow-2xl transition-all lg:static lg:translate-x-0 lg:shadow-none ${mobileNav ? "translate-x-0 w-[17rem]" : "-translate-x-full lg:translate-x-0"} ${isCollapsed ? "lg:w-[4.5rem]" : "lg:w-[17rem]"}`}>
@@ -445,7 +446,7 @@ function Sidebar({ view, setView, mobileNav, onClose, taskCount, workspaceName, 
 
       <button onClick={() => setWorkspaceMenu((value) => !value)} aria-expanded={workspaceMenu} title={workspaceName} className={`mt-3 flex items-center rounded-2xl border border-white/10 bg-white/[.07] text-left shadow-sm transition hover:border-white/15 hover:bg-white/[.1] ${isCollapsed ? "justify-center p-2" : "gap-3 p-3"}`}>
         <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#ff8a4c] text-sm font-bold text-[#311b13]">{initialsFor(workspaceName)}</div>
-        {!isCollapsed && <div className="min-w-0 flex-1"><div className="truncate text-sm font-semibold">{workspaceName}</div><div className="text-xs text-white/55">{hasSupabaseConfig ? "Private workspace" : "Local demo"}</div></div>}
+        {!isCollapsed && <div className="min-w-0 flex-1"><div className="truncate text-sm font-semibold">{workspaceName}</div><div className="text-xs text-white/55">{isLocalDemo ? "Local demo" : "Private workspace"}</div></div>}
         {!isCollapsed && <ChevronDown size={16} className="text-white/50" />}
       </button>
       {workspaceMenu && <div className="mb-3 mt-1 rounded-2xl border border-white/10 bg-[#214d38] p-1.5 shadow-xl">{workspaces.map((workspace) => <button key={workspace.id} onClick={() => { onSelectWorkspace(workspace); setWorkspaceMenu(false); }} className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm ${workspace.id === workspaceId ? "bg-[#c8f560] text-[#173f2b]" : "text-white/75 hover:bg-white/10"}`}><span className="min-w-0 flex-1 truncate font-semibold">{workspace.name}</span><span className="text-[10px] uppercase opacity-60">{workspace.role}</span></button>)}</div>}
@@ -459,11 +460,11 @@ function Sidebar({ view, setView, mobileNav, onClose, taskCount, workspaceName, 
 
       {!isCollapsed && (
         <div className="mt-auto rounded-2xl border border-white/[.07] bg-white/[.055] p-3">
-          <div className="mb-2 flex items-center gap-2 text-sm font-semibold"><Sparkles size={16} className="text-[#c8f560]" /> {hasSupabaseConfig ? "Private workspace" : "Demo workspace"}</div>
-          <p className="text-xs leading-5 text-white/60">{hasSupabaseConfig ? "Your session and membership are protected by Supabase Auth and RLS." : "Connect Supabase to replace local sample data with your team workspace."}</p>
+          <div className="mb-2 flex items-center gap-2 text-sm font-semibold"><Sparkles size={16} className="text-[#c8f560]" /> {isLocalDemo ? "Demo workspace" : "Private workspace"}</div>
+          <p className="text-xs leading-5 text-white/60">{isLocalDemo ? "Explore the virtual office locally. Sign in or create a workspace to collaborate with your team." : "Your session and membership are protected by Supabase Auth and RLS."}</p>
         </div>
       )}
-      <button onClick={() => void onExit()} title={hasSupabaseConfig ? "Sign out" : "Exit demo"} className={`mt-2 flex h-11 items-center rounded-xl text-sm text-white/65 hover:bg-white/[.07] ${isCollapsed ? "justify-center px-0" : "gap-3 px-3"}`}><LogOut size={18} />{!isCollapsed && <span>{hasSupabaseConfig ? "Sign out" : "Exit demo"}</span>}</button>
+      <button onClick={() => void onExit()} title={hasSupabaseConfig && !isLocalDemo ? "Sign out" : "Exit demo"} className={`mt-2 flex h-11 items-center rounded-xl text-sm text-white/65 hover:bg-white/[.07] ${isCollapsed ? "justify-center px-0" : "gap-3 px-3"}`}><LogOut size={18} />{!isCollapsed && <span>{hasSupabaseConfig && !isLocalDemo ? "Sign out" : "Exit demo"}</span>}</button>
     </aside>
   </>;
 }
@@ -1869,6 +1870,23 @@ function EmbedPanel({ workspaceId }: { workspaceId: string }) {
             Open Tab ↗
           </a>
         )}
+        <div className="flex w-full flex-wrap items-center gap-1.5 pt-1 text-[11px]">
+          <span className="font-semibold text-[#68736b]">Quick presets:</span>
+          {[
+            { label: "Excalidraw", url: "https://excalidraw.com" },
+            { label: "YouTube Lo-Fi", url: "https://www.youtube.com/watch?v=jfKfPfyJRdk" },
+            { label: "MDN Web Docs", url: "https://developer.mozilla.org" },
+          ].map((preset) => (
+            <button
+              key={preset.label}
+              type="button"
+              onClick={() => setUrlInput(preset.url)}
+              className="rounded-lg border border-black/10 bg-white px-2.5 py-1 font-medium text-[#173f2b] hover:bg-black/5 cursor-pointer"
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
       </form>
       {error && <p className="rounded-xl bg-red-50 px-3.5 py-2 text-xs text-red-700">{error}</p>}
       {currentUrl ? (
