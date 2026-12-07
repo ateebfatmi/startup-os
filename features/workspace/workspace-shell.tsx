@@ -498,7 +498,10 @@ function Topbar({ view, onMenu, onHelp, displayName, onNavigate, onOpenAvatarCus
     : [];
   const quickCommands = [
     { id: "cmd-copilot", label: "Ask AI Startup Copilot", hint: "Action", run: () => useOfficeStore.getState().openPanel("ai_assistant") },
+    { id: "cmd-focus", label: "Open Focus Sprint Pod", hint: "Action", run: () => { useOfficeStore.getState().openPanel("focus"); playChime(); } },
+    { id: "cmd-whiteboard", label: "Open Spatial Whiteboard", hint: "Action", run: () => { useOfficeStore.getState().openPanel("whiteboard"); playChime(); } },
     { id: "cmd-spotlight", label: "Walk to Town Hall Spotlight", hint: "Office", run: () => { onNavigate("office"); useOfficeStore.getState().setClickTarget({ x: -7.5, z: -2.8 }); playChime(); } },
+    { id: "cmd-respawn", label: "Respawn at Reception", hint: "Office", run: () => { onNavigate("office"); useOfficeStore.getState().setClickTarget(null); useOfficeStore.getState().setIsSitting(false); useOfficeStore.getState().setPlayerTransform(0, 4.8, Math.PI); playChime(); } },
     { id: "cmd-mapmaker", label: "Toggle Office Build Mode", hint: "Action", run: () => { onNavigate("office"); useOfficeStore.getState().toggleMapmaker(); playSlideClick(); } },
     { id: "cmd-viewmode", label: "Toggle 3D / 2D Office", hint: "Action", run: () => { onNavigate("office"); useOfficeStore.getState().toggleViewMode(); } },
     { id: "cmd-quiet", label: "Toggle Quiet Mode (⌘U)", hint: "Action", run: () => { useOfficeStore.getState().toggleQuietMode(); playChime(); } },
@@ -533,7 +536,7 @@ function Topbar({ view, onMenu, onHelp, displayName, onNavigate, onOpenAvatarCus
     <Button size="sm" onClick={() => useOfficeStore.getState().openPanel("ai_assistant")} className="hidden sm:flex items-center gap-1.5 bg-[#173f2b] text-[#c8f560] hover:bg-[#20573c] border-none shadow-sm"><Bot size={16} /> AI Copilot</Button>
     <Button variant="ghost" size="icon" aria-label="Help and keyboard shortcuts" onClick={onHelp}><CircleHelp size={19} /></Button>
     <NotificationMenu />
-    <label className="hidden items-center gap-2 rounded-xl border border-black/10 bg-white px-2 py-1.5 text-xs font-semibold text-[#4d5a52] xl:flex"><span className={`h-2 w-2 rounded-full ${availability === "available" ? "bg-[#55ac74]" : availability === "focus" ? "bg-blue-500" : availability === "away" ? "bg-amber-500" : "bg-red-500"}`} /><select aria-label="Availability" value={availability} onChange={(event) => setAvailability(event.target.value as Availability)} className="bg-transparent outline-none"><option value="available">Available</option><option value="focus">Focusing</option><option value="do_not_disturb">Do not disturb</option><option value="away">Away</option></select></label>
+    <label className="hidden items-center gap-2 rounded-xl border border-black/10 bg-white px-2 py-1.5 text-xs font-semibold text-[#4d5a52] lg:flex"><span className={`h-2 w-2 rounded-full ${availability === "available" ? "bg-[#55ac74]" : availability === "focus" ? "bg-blue-500" : availability === "away" ? "bg-amber-500" : "bg-red-500"}`} /><select aria-label="Availability" value={availability} onChange={(event) => setAvailability(event.target.value as Availability)} className="bg-transparent outline-none"><option value="available">Available</option><option value="focus">Focusing</option><option value="do_not_disturb">Do not disturb</option><option value="away">Away</option></select></label>
     <button
       onClick={() => (onOpenAvatarCustomizer && view === "office" ? onOpenAvatarCustomizer() : onNavigate("team"))}
       title={view === "office" ? "Customize 3D Avatar" : "View Team & Profile"}
@@ -1752,7 +1755,9 @@ function QuickStartDialog({ open, onClose, onNavigate }: { open: boolean; onClos
         <Shortcut keys="V" label="Camera view" />
         <Shortcut keys="G" label="Ghost pass" />
         <Shortcut keys="Z" label="Emotes / dance" />
+        <Shortcut keys="C" label="Quick chat" />
         <Shortcut keys="⌘ U" label="Quiet mode" />
+        <Shortcut keys="⌘ K" label="Command bar" />
       </div>
     </div>
     <div className="mt-5 flex flex-wrap justify-end gap-2"><Button variant="outline" onClick={() => onNavigate("team")}><Users size={17} /> View team</Button><Button onClick={() => onNavigate("tasks")}><CheckSquare2 size={17} /> Open my tasks</Button></div>
