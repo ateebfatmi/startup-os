@@ -37,6 +37,8 @@ export function WhiteboardPanel({ workspaceId }: { workspaceId: string }) {
   const [penSize, setPenSize] = useState(4);
   const [drawing, setDrawing] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [historyCounts, setHistoryCounts] = useState({ undo: 0, redo: 0 });
   const [status, setStatus] = useState("Loading…");
   const [error, setError] = useState<string | null>(null);
   const elementsRef = useRef<WhiteboardElement[]>([]);
@@ -87,13 +89,15 @@ export function WhiteboardPanel({ workspaceId }: { workspaceId: string }) {
 
   useEffect(() => { renderCanvas(); }, [renderCanvas, drawing]);
 
+  const syncHistoryCounts = () => setHistoryCounts({ undo: undoStack.current.length, redo: redoStack.current.length });
+
   const nextRevision = () => ({ clock: clock.current++, clientId: clientId.current });
   const emit = (element: WhiteboardElement, remember = true) => {
     const before = elementsRef.current.find((item) => item.id === element.id) || null;
     const merged = mergeWhiteboardElement(elementsRef.current, element);
     elementsRef.current = merged;
     setElements(merged);
-    if (remember) { undoStack.current.push({ before, after: element }); redoStack.current = []; }
+    if (remember) { undoStack.current.push({ before, after: element }); redoStack.current = []; syncHistoryCounts(); }
     if (board) channel.current?.publish({ id: crypto.randomUUID(), boardId: board.id, element });
     setStatus("Saving…");
   };
@@ -133,16 +137,45 @@ export function WhiteboardPanel({ workspaceId }: { workspaceId: string }) {
   };
   const updateText = (element: WhiteboardElement, text: string) => { if (element.type === "note" || element.type === "text") emit(revise(element, { text })); };
 
-  const undo = () => {
+  const undo = useCallback(() => {
     const item = undoStack.current.pop(); if (!item) return;
     redoStack.current.push(item);
+    syncHistoryCounts();
     emit(item.before ? revise(item.before, { deleted: item.before.deleted }) : revise(item.after, { deleted: true }), false);
-  };
-  const redo = () => {
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [board]);
+  const redo = useCallback(() => {
     const item = redoStack.current.pop(); if (!item) return;
-    undoStack.current.push(item); emit(revise(item.after, { deleted: false }), false);
+    undoStack.current.push(item);
+    syncHistoryCounts();
+    emit(revise(item.after, { deleted: false }), false);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [board]);
+  const clear = () => {
+    visibleElements.forEach((element) => emit(revise(element, { deleted: true })));
+    setConfirmClear(false);
   };
-  const clear = () => visibleElements.forEach((element) => emit(revise(element, { deleted: true })));
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && ["input", "textarea", "select"].includes(target.tagName.toLowerCase())) return;
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z") {
+        event.preventDefault();
+        if (event.shiftKey) redo();
+        else undo();
+      } else if ((event.key === "Delete" || event.key === "Backspace") && selectedId) {
+        const active = visibleElements.find((element) => element.id === selectedId);
+        if (active) {
+          event.preventDefault();
+          remove(active);
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [redo, selectedId, undo, visibleElements]);
 
   const exportImage = () => {
     const canvas = document.createElement("canvas"); canvas.width = WIDTH; canvas.height = HEIGHT;
@@ -164,7 +197,7 @@ export function WhiteboardPanel({ workspaceId }: { workspaceId: string }) {
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-black/10 bg-white p-3 shadow-sm">
       <div className="flex flex-wrap gap-1"><ToolButton active={tool === "select"} onClick={() => setTool("select")} icon={MousePointer2}>Select</ToolButton><ToolButton active={tool === "draw"} onClick={() => setTool("draw")} icon={PenTool}>Draw</ToolButton><ToolButton active={tool === "erase"} onClick={() => setTool("erase")} icon={Eraser}>Erase</ToolButton><Button size="sm" variant="ghost" onClick={addNote}><StickyNote size={15} /> Note</Button><Button size="sm" variant="ghost" onClick={addText}><Type size={15} /> Text</Button><Button size="icon" variant="ghost" onClick={() => addShape("rectangle")} aria-label="Add rectangle"><Square size={16} /></Button><Button size="icon" variant="ghost" onClick={() => addShape("ellipse")} aria-label="Add ellipse"><Circle size={16} /></Button></div>
       <div className="flex items-center gap-1">{COLORS.map((value) => <button key={value} aria-label={`Use ${value}`} onClick={() => setColor(value)} className={`h-5 w-5 rounded-full ${color === value ? "ring-2 ring-offset-1" : ""}`} style={{ background: value }} />)}<select aria-label="Pen size" value={penSize} onChange={(event) => setPenSize(Number(event.target.value))} className="ml-1 rounded-lg border border-black/10 p-1 text-xs"><option value={2}>2px</option><option value={4}>4px</option><option value={8}>8px</option><option value={14}>14px</option></select></div>
-      <div className="flex gap-1"><Button size="icon" variant="ghost" onClick={undo} aria-label="Undo"><Undo2 size={16} /></Button><Button size="icon" variant="ghost" onClick={redo} aria-label="Redo"><Redo2 size={16} /></Button><Button size="icon" variant="ghost" onClick={clear} aria-label="Clear board"><RotateCcw size={16} /></Button><Button size="icon" variant="ghost" onClick={exportImage} aria-label="Export board"><Download size={16} /></Button></div>
+      <div className="flex items-center gap-1"><Button size="icon" variant="ghost" onClick={undo} disabled={historyCounts.undo === 0} aria-label="Undo" title="Undo (Cmd/Ctrl+Z)"><Undo2 size={16} /></Button><Button size="icon" variant="ghost" onClick={redo} disabled={historyCounts.redo === 0} aria-label="Redo" title="Redo (Cmd/Ctrl+Shift+Z)"><Redo2 size={16} /></Button>{confirmClear ? (<div className="flex items-center gap-1 rounded-xl bg-red-50 px-2 py-1 text-xs"><button type="button" onClick={() => setConfirmClear(false)} className="px-1.5 font-semibold text-[#68736b] hover:text-[#17211b] cursor-pointer">Cancel</button><button type="button" onClick={clear} className="rounded-lg bg-[#b64b3e] px-2 py-0.5 font-bold text-white hover:bg-[#9f3f34] cursor-pointer">Clear</button></div>) : (<Button size="icon" variant="ghost" onClick={() => visibleElements.length > 0 && setConfirmClear(true)} disabled={visibleElements.length === 0} aria-label="Clear board" title="Clear board"><RotateCcw size={16} /></Button>)}<Button size="icon" variant="ghost" onClick={exportImage} aria-label="Export board" title="Export PNG"><Download size={16} /></Button></div>
     </div>
     <div ref={boardAreaRef} className="relative aspect-[9/5] w-full overflow-hidden rounded-2xl border border-black/10 bg-[#f7f0dd] grid-noise shadow-inner">
       <canvas ref={canvasRef} width={WIDTH} height={HEIGHT} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={pointerUp} className={`absolute inset-0 h-full w-full touch-none ${tool === "draw" ? "cursor-crosshair" : tool === "erase" ? "cursor-cell" : "cursor-default"}`} />

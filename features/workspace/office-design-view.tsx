@@ -1,9 +1,9 @@
 "use client";
 
-import { Box, Check, Leaf, Loader2, Moon, Plus, Save, Sparkles, SunMedium, Trash2 } from "lucide-react";
+import { Box, Check, Leaf, Loader2, Moon, Plus, RotateCcw, Save, Sparkles, SunMedium, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { OFFICE_THEME_PALETTES, type OfficeTheme } from "@/features/virtual-office/office-design";
+import { DEFAULT_OFFICE_DESIGN, OFFICE_THEME_PALETTES, type OfficeTheme } from "@/features/virtual-office/office-design";
 import { useOfficeStore } from "@/features/virtual-office/store";
 import { saveOfficeDesign } from "./office-design-service";
 import { OFFICE_ASSET_KEYS, OFFICE_OBJECT_CATALOG, type OfficeAssetKey } from "@/features/virtual-office/office-object-catalog";
@@ -31,6 +31,11 @@ export function OfficeDesignView({ workspaceId, canEdit }: { workspaceId: string
     catch (cause) { setMessage(cause instanceof Error ? cause.message : "Could not save office design"); }
     finally { setSaving(false); }
   };
+  const resetDefaults = () => {
+    if (!canEdit) return;
+    setDesign(DEFAULT_OFFICE_DESIGN);
+    setMessage("Restored default design preview. Click Save design to publish.");
+  };
   const addObject = async () => {
     setObjectSaving(true); setMessage(null);
     try { setObjects(await createOfficeObject(workspaceId, assetKey, { x: objectX, y: 0, z: objectZ, rotationY: objectRotation * Math.PI / 180, scale: 1 })); setMessage("Object placed and saved to the shared office."); }
@@ -45,7 +50,7 @@ export function OfficeDesignView({ workspaceId, canEdit }: { workspaceId: string
   };
 
   return <div className="mx-auto max-w-6xl space-y-7 p-4 md:p-7">
-    <div className="flex flex-wrap items-end justify-between gap-4"><div><div className="flex items-center gap-2 text-xs font-bold tracking-[.18em] text-[#4b7a5e]"><Sparkles size={15} /> OFFICE DESIGN STUDIO</div><h2 className="mt-2 text-3xl font-bold tracking-tight">Shape the atmosphere</h2><p className="mt-1 text-sm text-[#68736b]">Changes preview live in the 3D office and persist for every workspace member after saving.</p></div><Button onClick={() => void save()} disabled={saving || !canEdit}>{saving ? <Loader2 className="animate-spin" size={17} /> : <Save size={17} />} Save design</Button></div>
+    <div className="flex flex-wrap items-end justify-between gap-4"><div><div className="flex items-center gap-2 text-xs font-bold tracking-[.18em] text-[#4b7a5e]"><Sparkles size={15} /> OFFICE DESIGN STUDIO</div><h2 className="mt-2 text-3xl font-bold tracking-tight">Shape the atmosphere</h2><p className="mt-1 text-sm text-[#68736b]">Changes preview live in the 3D office and persist for every workspace member after saving.</p></div><div className="flex items-center gap-2"><Button variant="outline" onClick={resetDefaults} disabled={saving || !canEdit}><RotateCcw size={15} /> Reset defaults</Button><Button onClick={() => void save()} disabled={saving || !canEdit}>{saving ? <Loader2 className="animate-spin" size={17} /> : <Save size={17} />} Save design</Button></div></div>
     {!canEdit && <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">Only workspace owners and admins can change the shared office design.</div>}
     {message && <div className="rounded-2xl border border-[#c9ddbc] bg-[#eef6e6] p-4 text-sm text-[#315e45]">{message}</div>}
     <section><h3 className="font-bold">Design direction</h3><div className="mt-3 grid gap-4 md:grid-cols-3">{(Object.entries(OFFICE_THEME_PALETTES) as [OfficeTheme, (typeof OFFICE_THEME_PALETTES)[OfficeTheme]][]).map(([key, theme]) => { const Icon = THEME_ICONS[key]; const selected = design.theme === key; return <button key={key} disabled={!canEdit} aria-pressed={selected} onClick={() => update({ theme: key })} className={`relative overflow-hidden rounded-[24px] border p-5 text-left transition disabled:cursor-not-allowed disabled:opacity-70 ${selected ? "border-[#315e45] ring-2 ring-[#c8f560]" : "border-black/[.08] hover:border-black/20"}`} style={{ background: theme.floor, color: key === "midnight" ? "white" : "#17211b" }}><div className="flex items-start justify-between"><span className="grid h-11 w-11 place-items-center rounded-xl" style={{ background: theme.foundation, color: design.accentColor }}><Icon size={20} /></span>{selected && <span className="grid h-7 w-7 place-items-center rounded-full bg-[#c8f560] text-[#173f2b]"><Check size={15} /></span>}</div><h4 className="mt-6 font-bold">{theme.label}</h4><p className={`mt-2 text-xs leading-5 ${key === "midnight" ? "text-white/65" : "text-black/55"}`}>{theme.description}</p><div className="mt-5 flex gap-1.5">{[theme.foundation, theme.floor, theme.promenade, theme.rug].map((color) => <span key={color} className="h-3 flex-1 rounded-full border border-black/10" style={{ background: color }} />)}</div></button>; })}</div></section>

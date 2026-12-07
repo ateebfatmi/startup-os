@@ -2,23 +2,30 @@
 
 import { useEffect, useState, useRef, useCallback } from "react";
 import { Gamepad2, Trophy, RotateCcw, Volume2, VolumeX, Sparkles, Flame } from "lucide-react";
-import { playChime, playSlideClick } from "./audio";
+import { isSfxMuted, playChime, playSlideClick } from "./audio";
 
-// Sound effect generator for retro 8-bit sounds using Web Audio API
+let retroAudioCtx: AudioContext | null = null;
+
+// Sound effect generator for retro 8-bit sounds using a shared Web Audio context
 function playRetroTone(freq: number, type: OscillatorType = "square", duration = 0.08) {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || isSfxMuted()) return;
   try {
-    const ctx = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
+    if (!retroAudioCtx) {
+      const AudioContextClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (AudioContextClass) retroAudioCtx = new AudioContextClass();
+    }
+    if (!retroAudioCtx) return;
+    if (retroAudioCtx.state === "suspended") void retroAudioCtx.resume();
+    const osc = retroAudioCtx.createOscillator();
+    const gain = retroAudioCtx.createGain();
     osc.type = type;
-    osc.frequency.setValueAtTime(freq, ctx.currentTime);
-    gain.gain.setValueAtTime(0.08, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+    osc.frequency.setValueAtTime(freq, retroAudioCtx.currentTime);
+    gain.gain.setValueAtTime(0.08, retroAudioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, retroAudioCtx.currentTime + duration);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(retroAudioCtx.destination);
     osc.start();
-    osc.stop(ctx.currentTime + duration);
+    osc.stop(retroAudioCtx.currentTime + duration);
   } catch {
     // AudioContext might be blocked or unavailable
   }
