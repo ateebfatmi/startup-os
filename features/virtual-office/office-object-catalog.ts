@@ -31,8 +31,32 @@ export const OFFICE_OBJECT_CATALOG: Record<OfficeAssetKey, { label: string; widt
   coffee_machine: { label: "Espresso coffee station", width: 1.1, depth: 0.8 },
   bookshelf: { label: "Walnut design library", width: 2.0, depth: 0.6 },
   arcade_machine: { label: "Retro arcade station", width: 1.2, depth: 1.1, interaction: { kind: "arcade", label: "Play Breakroom Mini-Games (Tetris / 2048)" } },
-  custom_embed: { label: "Interactive Web Screen", width: 2.0, depth: 0.2, interaction: { kind: "focus", label: "Open Interactive Web Screen" } },
+  custom_embed: { label: "Interactive Web Screen", width: 2.0, depth: 0.2, interaction: { kind: "embed", label: "Open Interactive Web Screen" } },
 };
+
+export function sanitizeEmbedUrl(rawUrl: string): string | null {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:") return null;
+    if (parsed.hostname === "www.youtube.com" || parsed.hostname === "youtube.com") {
+      const videoId = parsed.searchParams.get("v");
+      if (videoId && /^[a-zA-Z0-9_-]{6,20}$/.test(videoId)) {
+        return `https://www.youtube-nocookie.com/embed/${videoId}`;
+      }
+    }
+    if (parsed.hostname === "youtu.be") {
+      const videoId = parsed.pathname.slice(1);
+      if (videoId && /^[a-zA-Z0-9_-]{6,20}$/.test(videoId)) {
+        return `https://www.youtube-nocookie.com/embed/${videoId}`;
+      }
+    }
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
 
 export const OFFICE_ASSET_KEYS = Object.keys(OFFICE_OBJECT_CATALOG) as OfficeAssetKey[];
 

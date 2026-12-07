@@ -1,0 +1,21 @@
+import { describe, expect, it } from "vitest";
+import { OFFICE_OBJECT_CATALOG, sanitizeEmbedUrl } from "./office-object-catalog";
+
+describe("office object catalog & web embed sanitization", () => {
+  it("routes custom_embed interactive screens to the dedicated embed panel", () => {
+    expect(OFFICE_OBJECT_CATALOG.custom_embed.interaction?.kind).toBe("embed");
+  });
+
+  it("allows safe HTTPS URLs and converts YouTube links into privacy-enhanced embeds", () => {
+    expect(sanitizeEmbedUrl("https://www.figma.com/file/abc123")).toBe("https://www.figma.com/file/abc123");
+    expect(sanitizeEmbedUrl("https://www.youtube.com/watch?v=dQw4w9WgXcQ")).toBe("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ");
+    expect(sanitizeEmbedUrl("https://youtu.be/dQw4w9WgXcQ")).toBe("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ");
+  });
+
+  it("rejects insecure or malformed embed URLs", () => {
+    expect(sanitizeEmbedUrl("javascript:alert(1)")).toBeNull();
+    expect(sanitizeEmbedUrl("http://example.com/unencrypted")).toBeNull();
+    expect(sanitizeEmbedUrl("not a url")).toBeNull();
+    expect(sanitizeEmbedUrl("")).toBeNull();
+  });
+});

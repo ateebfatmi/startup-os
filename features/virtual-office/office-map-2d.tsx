@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { INTERACTION_ZONES, OFFICE_ROOMS, getOfficeRoomAt } from "./office-data";
 import { BLUEPRINT_BOUNDS, resolveMovement } from "./collision";
 import { useOfficeStore } from "./store";
+import { OFFICE_OBJECT_CATALOG } from "./office-object-catalog";
 import { playChime, playCoffeeSound, playSlideClick } from "./audio";
 import type { PlayerSnapshot } from "./types";
 
@@ -261,10 +262,15 @@ function GatherAvatar({ player, local = false, isCaffeinated = false }: { player
   const x = mapX(player.x);
   const y = mapY(player.z);
   const rotDeg = ((player.rotation || 0) * 180) / Math.PI;
-  const initials = player.name.split(/\s+/).map((p) => p[0]).join("").slice(0, 2).toUpperCase() || "YOU";
+  const hairColor = player.hairColor || "#2d1c13";
+  const skinTone = player.skinTone || "#f5cfb5";
+  const labelText = local
+    ? `${isCaffeinated ? "You ☕" : "You"}${player.activeAppStatus ? ` · ${player.activeAppStatus}` : ""}`
+    : `${player.name.slice(0, 12)}${player.activeAppStatus ? ` · ${player.activeAppStatus}` : ""}`;
+  const badgeWidth = Math.max(88, Math.min(180, labelText.length * 6.4 + 24));
 
   return (
-    <g transform={`translate(${x} ${y})`} className="pointer-events-none" filter="url(#avatarShadow)">
+    <g transform={`translate(${x} ${y})`} className="pointer-events-none" opacity={player.isGhost ? 0.5 : 1} filter="url(#avatarShadow)">
       {/* Voice Huddle Audio Proximity Zone (Gather.town 3m boundary) */}
       {local && (
         <g>
@@ -289,26 +295,34 @@ function GatherAvatar({ player, local = false, isCaffeinated = false }: { player
 
         {/* Top-down Humanoid Silhouette (Shoulders & Torso) */}
         <ellipse cy="2" rx="13" ry="7.5" fill="#1b2420" opacity=".65" />
-        
+
         {/* Head Base */}
-        <circle cy="-1" r="8.5" fill="#f5cfb5" />
+        <circle cy="-1" r="8.5" fill={skinTone} />
 
         {/* Hair styling facing forward */}
-        <path d="M -8.5 2 C -8.5 -9 8.5 -9 8.5 2 C 6 -3 -6 -3 -8.5 2 Z" fill="#2d1c13" />
+        <path d="M -8.5 2 C -8.5 -9 8.5 -9 8.5 2 C 6 -3 -6 -3 -8.5 2 Z" fill={hairColor} />
+
+        {/* Top-down eyeglasses rim */}
+        {player.glasses !== false && (
+          <g stroke="#1b2420" strokeWidth="1.2" fill="rgba(255,255,255,0.25)">
+            <rect x="-5.5" y="-6.5" width="4.2" height="2.4" rx="1" />
+            <rect x="1.3" y="-6.5" width="4.2" height="2.4" rx="1" />
+          </g>
+        )}
 
         {/* Facial Profile Details (Nose / eyes directed towards facing angle) */}
         <ellipse cx="0" cy="-6" rx="2.2" ry="1.4" fill="#dfaa87" opacity=".7" />
       </g>
 
       {/* Online Status Dot (Stationary relative to badge) */}
-      <circle cx="15.5" cy="14.5" r="5.5" fill="#22c55e" stroke="#ffffff" strokeWidth="2" />
+      <circle cx="15.5" cy="14.5" r="5.5" fill={player.status === "focus" ? "#3b82f6" : player.status === "do_not_disturb" ? "#ef4444" : player.status === "away" ? "#f59e0b" : "#22c55e"} stroke="#ffffff" strokeWidth="2" />
 
       {/* Floating Name Badge */}
       <g transform="translate(0 -40)">
         <rect
-          x="-44"
+          x={-badgeWidth / 2}
           y="-13"
-          width="88"
+          width={badgeWidth}
           height="25"
           rx="10"
           fill={local ? "#122a1d" : "#ffffff"}
@@ -316,7 +330,7 @@ function GatherAvatar({ player, local = false, isCaffeinated = false }: { player
           strokeWidth="1.6"
         />
         <text y="4" textAnchor="middle" className={`${local ? "fill-[#c8f560]" : "fill-[#122a1d]"} text-[10px] font-black`}>
-          {local ? (isCaffeinated ? "You ☕" : "You") : player.name.slice(0, 14)}
+          {labelText}
         </text>
       </g>
     </g>
@@ -775,6 +789,9 @@ export function OfficeMap2D() {
   const lighting = useOfficeStore((state) => state.lightingMode);
   const isCaffeinated = useOfficeStore((state) => state.isCaffeinated);
   const nearbyAction = useOfficeStore((state) => state.nearbyAction);
+  const officeObjects = useOfficeStore((state) => state.officeObjects);
+  const openPanel = useOfficeStore((state) => state.openPanel);
+  const setActiveEmbedObjectId = useOfficeStore((state) => state.setActiveEmbedObjectId);
   const mapRef = useRef<SVGSVGElement>(null);
   const room = getOfficeRoomAt(player.x, player.z);
 
@@ -1078,6 +1095,45 @@ export function OfficeMap2D() {
                     fillOpacity=".08"
                   />
                 )}
+              </g>
+            );
+          })}
+
+          {/* Mapmaker Placed Custom Objects */}
+          {officeObjects.map((obj) => {
+            const spec = OFFICE_OBJECT_CATALOG[obj.assetKey];
+            const ox = mapX(obj.transform.x);
+            const oy = mapY(obj.transform.z);
+            const ow = Math.max(18, spec.width * 34);
+            const oh = Math.max(16, spec.depth * 34);
+            const rotDeg = ((obj.transform.rotationY || 0) * 180) / Math.PI;
+            return (
+              <g
+                key={obj.id}
+                transform={`translate(${ox} ${oy}) rotate(${rotDeg})`}
+                onPointerDown={(event) => {
+                  event.stopPropagation();
+                  if (obj.interaction) {
+                    if (obj.interaction.kind === "embed") setActiveEmbedObjectId(obj.id);
+                    openPanel(obj.interaction.kind);
+                    playSlideClick();
+                  }
+                }}
+                className={obj.interaction ? "cursor-pointer" : undefined}
+              >
+                <rect
+                  x={-ow / 2}
+                  y={-oh / 2}
+                  width={ow}
+                  height={oh}
+                  rx="6"
+                  fill={obj.assetKey === "planter" ? "#47705a" : obj.assetKey === "arcade_machine" ? "#11161d" : "#224d38"}
+                  stroke="#c8f560"
+                  strokeWidth="1.5"
+                />
+                <text y="3" textAnchor="middle" className="fill-[#c8f560] text-[7.5px] font-bold pointer-events-none">
+                  {spec.label.split(" ")[0].slice(0, 7)}
+                </text>
               </g>
             );
           })}

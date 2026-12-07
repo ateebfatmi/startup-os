@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { COLLIDERS, OFFICE_BOUNDS, resolveMovement } from "./collision";
 import { INTERACTION_ZONES, OFFICE_ROOMS } from "./office-data";
 import { useOfficeStore } from "./store";
+import { useCallStore } from "@/features/communication/store";
 import { playChime, playCoffeeSound, playLofiMusic, playSlideClick, stopLofiMusic } from "./audio";
 import { AITeammateAvatars, AI_TEAMMATES } from "./ai-teammates";
 import { OFFICE_THEME_PALETTES } from "./office-design";
@@ -874,6 +875,7 @@ function CustomOfficeObjects() {
 
 function CustomOfficeObject({ object }: { object: OfficeObject }) {
   const openPanel = useOfficeStore((state) => state.openPanel);
+  const setActiveEmbedObjectId = useOfficeStore((state) => state.setActiveEmbedObjectId);
   const isMapmakerOpen = useOfficeStore((state) => state.isMapmakerOpen);
   const removeOfficeObject = useOfficeStore((state) => state.removeOfficeObject);
   const rotateOfficeObject = useOfficeStore((state) => state.rotateOfficeObject);
@@ -909,6 +911,9 @@ function CustomOfficeObject({ object }: { object: OfficeObject }) {
       return;
     }
     if (interactive) {
+      if (object.interaction!.kind === "embed") {
+        setActiveEmbedObjectId(object.id);
+      }
       openPanel(object.interaction!.kind);
     }
   };
@@ -1880,13 +1885,26 @@ function BoardroomScreen() {
   const isScreenSharing = useOfficeStore((state) => state.isScreenSharing);
   const screenStream = useOfficeStore((state) => state.screenStream);
   const presenterName = useOfficeStore((state) => state.presenterName);
+  const connectionState = useOfficeStore((state) => state.connectionState);
+  const transportLabel = useOfficeStore((state) => state.transportLabel);
+  const remoteCount = useOfficeStore((state) => Object.keys(state.remotePlayers).length);
+  const claimedCount = useOfficeStore((state) => Object.keys(state.claimedDesks).length);
+  const customObjectCount = useOfficeStore((state) => state.officeObjects.length);
+  const callParticipants = useCallStore((state) => state.participants);
+  const remotePresenter = useMemo(
+    () => Object.values(callParticipants).find((p) => !p.isLocal && p.screenSharing && p.stream),
+    [callParticipants]
+  );
+  const effectiveSharing = isScreenSharing || Boolean(remotePresenter);
+  const effectiveStream = screenStream ?? remotePresenter?.stream ?? null;
+  const effectivePresenterName = presenterName ?? remotePresenter?.name ?? null;
   const [hovered, setHovered] = useState(false);
   const [videoTexture, setVideoTexture] = useState<THREE.VideoTexture | null>(null);
 
   useEffect(() => {
-    if (isScreenSharing && screenStream) {
+    if (effectiveSharing && effectiveStream) {
       const video = document.createElement("video");
-      video.srcObject = screenStream;
+      video.srcObject = effectiveStream;
       video.muted = true;
       video.playsInline = true;
       video.play().catch(console.warn);
@@ -1905,7 +1923,7 @@ function BoardroomScreen() {
     } else {
       setVideoTexture(null);
     }
-  }, [isScreenSharing, screenStream]);
+  }, [effectiveSharing, effectiveStream]);
 
   const screenTexture = useMemo(() => {
     if (typeof document === "undefined") return null;
@@ -1974,12 +1992,13 @@ function BoardroomScreen() {
     if (slide === 0) {
       ctx.font = "bold 22px -apple-system, BlinkMacSystemFont, sans-serif";
       ctx.fillStyle = "#c8f560";
-      ctx.fillText("🚀 Q4 LAUNCH ROADMAP", 48, 115);
+      ctx.fillText("🚀 LIVE WORKSPACE TELEMETRY", 48, 115);
 
-      ctx.font = "900 60px -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.font = "900 56px -apple-system, BlinkMacSystemFont, sans-serif";
       ctx.fillStyle = "#ffffff";
-      ctx.fillText("94.2% Velocity", 48, 185);
+      ctx.fillText(`${remoteCount + 1} Teammate${remoteCount === 0 ? "" : "s"} Online`, 48, 185);
 
+      const occupancyPct = Math.min(1, Math.max(0.18, claimedCount / 8));
       // Progress bar background
       ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
       ctx.beginPath();
@@ -1987,19 +2006,18 @@ function BoardroomScreen() {
       ctx.fill();
 
       // Progress bar fill
-      const grad = ctx.createLinearGradient(48, 0, 48 + 928 * 0.942, 0);
+      const grad = ctx.createLinearGradient(48, 0, 48 + 928 * occupancyPct, 0);
       grad.addColorStop(0, "#489e67");
       grad.addColorStop(1, "#c8f560");
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.roundRect(48, 220, 928 * 0.942, 24, 12);
+      ctx.roundRect(48, 220, 928 * occupancyPct, 24, 12);
       ctx.fill();
 
-      // 3 KPI metric cards
       const kpis = [
-        { label: "BETA LAUNCH", val: "12 Days", sub: "Oct 29 Target" },
-        { label: "BLOCKER ITEMS", val: "0 Critical", sub: "All systems green" },
-        { label: "SPRINT GOAL", val: "Sprint #14", sub: "38 of 40 issues done" },
+        { label: "DESK SEATS", val: `${claimedCount} / 8`, sub: "Workstations claimed" },
+        { label: "CUSTOM PROPS", val: `${customObjectCount}`, sub: "Mapmaker items active" },
+        { label: "HUDDLE ENGINE", val: "WebRTC", sub: "Spatial audio ready" },
       ];
       kpis.forEach((kpi, i) => {
         const x = 48 + i * 320;
@@ -2028,14 +2046,14 @@ function BoardroomScreen() {
       ctx.fillStyle = "#5cd0ff";
       ctx.fillText("📡 SPATIAL MESH NETWORK HEALTH", 48, 115);
 
-      ctx.font = "900 60px -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.font = "900 56px -apple-system, BlinkMacSystemFont, sans-serif";
       ctx.fillStyle = "#ffffff";
-      ctx.fillText("18ms Peer Latency", 48, 185);
+      ctx.fillText(connectionState === "connected" ? "Mesh Connected" : "Syncing Mesh…", 48, 185);
 
       const kpis = [
-        { label: "PEER MESH", val: "WebRTC Live", sub: "DataChannel mesh active" },
-        { label: "REALTIME ENGINE", val: "Supabase", sub: "Broadcast state sync" },
-        { label: "NETWORK UPTIME", val: "99.98%", sub: "Zero packet loss" },
+        { label: "TRANSPORT", val: transportLabel.slice(0, 14), sub: `Status: ${connectionState}` },
+        { label: "AUDIO ZONES", val: "3.2m Spatial", sub: "Spotlight megaphone ready" },
+        { label: "SCREEN SHARE", val: "Live Video", sub: "Synced across huddles" },
       ];
       kpis.forEach((kpi, i) => {
         const x = 48 + i * 320;
@@ -2062,16 +2080,16 @@ function BoardroomScreen() {
     } else {
       ctx.font = "bold 22px -apple-system, BlinkMacSystemFont, sans-serif";
       ctx.fillStyle = "#ffaa55";
-      ctx.fillText("📈 SEED ROUND TRACTION", 48, 115);
+      ctx.fillText("🧭 INTERACTIVE OFFICE CONTROLS", 48, 115);
 
-      ctx.font = "900 60px -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.font = "900 56px -apple-system, BlinkMacSystemFont, sans-serif";
       ctx.fillStyle = "#ffffff";
-      ctx.fillText("$1.5M Seed Target", 48, 185);
+      ctx.fillText("Boardroom Mode Active", 48, 185);
 
       const kpis = [
-        { label: "COMMITTED", val: "$1.18M", sub: "78.6% allocation closed" },
-        { label: "ACTIVE WORKSPACES", val: "1,420+", sub: "+44% MoM growth" },
-        { label: "DAILY TIME / USER", val: "42 min", sub: "Top quartile retention" },
+        { label: "PRESENT", val: "Share Screen", sub: "Use top bar presenter pill" },
+        { label: "QUIET MODE", val: "Cmd/Ctrl + U", sub: "1.15m tight audio bubble" },
+        { label: "REACTIONS", val: "Press Z", sub: "Emotes, waves & dance" },
       ];
       kpis.forEach((kpi, i) => {
         const x = 48 + i * 320;
@@ -2103,7 +2121,7 @@ function BoardroomScreen() {
     ctx.fillText("🖱️ Click display to cycle slide · Real-time 3D View", 48, 475);
 
     tex.needsUpdate = true;
-  }, [slide, screenTexture]);
+  }, [slide, screenTexture, connectionState, transportLabel, remoteCount, claimedCount, customObjectCount]);
 
   return (
     <group
@@ -2133,9 +2151,9 @@ function BoardroomScreen() {
         )}
       </mesh>
       {/* Live Presenter Pill when Screen Sharing */}
-      {isScreenSharing && (
+      {effectiveSharing && (
         <SpriteLabel
-          text={`● LIVE SHARE · ${presenterName || "Presenter"}`}
+          text={`● LIVE SHARE · ${effectivePresenterName || "Presenter"}`}
           position={[0, 0.85, 0.06]}
           background="rgba(220, 38, 38, 0.95)"
           color="#ffffff"

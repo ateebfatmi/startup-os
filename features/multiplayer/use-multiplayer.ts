@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { useOfficeStore } from "@/features/virtual-office/store";
+import { playChime } from "@/features/virtual-office/audio";
 import type { PlayerSnapshot } from "@/features/virtual-office/types";
 import { NETWORK_RATE_HZ, snapshotChanged, STALE_PLAYER_MS, STALE_PLAYER_SWEEP_MS } from "./protocol";
 import { createTransport, setActiveMultiplayerTransport } from "./transport";
@@ -39,6 +40,7 @@ export function useMultiplayer(workspaceId: string) {
         } else if (event.type === "ring") {
           if (event.targetId === currentStore.player.id || event.targetId === "all") {
             currentStore.receiveIncomingRing(event.senderId, event.senderName);
+            playChime();
           }
         } else if (event.type === "desk_claim") {
           const deskIndex = Number(event.deskId);

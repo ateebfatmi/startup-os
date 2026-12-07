@@ -44,7 +44,8 @@ import { fetchMeetings, fetchNotifications, markNotificationRead, type Meeting, 
 import { BillingView } from "./billing-view";
 import { AnalyticsView } from "./analytics-view";
 import { IntegrationsView } from "./integrations-view";
-import { loadOfficeObjects } from "./office-object-service";
+import { loadOfficeObjects, updateOfficeObjectEmbedUrl } from "./office-object-service";
+import { sanitizeEmbedUrl } from "@/features/virtual-office/office-object-catalog";
 import { useProximityAudio, computeSpatialGain, isAtSpotlight, type ProximityAudioController } from "@/features/communication/use-proximity-audio";
 import { applySpeakerDevice, MEDIA_DEVICES_CHANGED_EVENT } from "@/features/communication/audio-devices";
 import { DEFAULT_OFFICE_DESIGN } from "@/features/virtual-office/office-design";
@@ -231,6 +232,7 @@ function WorkspaceContent({ identity, workspaces, selectWorkspace }: { identity:
   const [avatarDialogOpen, setAvatarDialogOpen] = useState(false);
   const [deviceDialogOpen, setDeviceDialogOpen] = useState(false);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
+  const [selectedDmPeer, setSelectedDmPeer] = useState<{ id: string; name: string } | null>(null);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -323,6 +325,10 @@ function WorkspaceContent({ identity, workspaces, selectWorkspace }: { identity:
                 showMinimap={showMinimap}
                 onToggleMinimap={() => setShowMinimap((v) => !v)}
                 workspaceId={identity.workspaceId}
+                onOpenDM={(peer) => {
+                  setSelectedDmPeer(peer);
+                  setView("chat");
+                }}
               />
               <SpatialOverlays displayName={identity.displayName} />
               {huddle.status === "connected" && activePanel !== "meeting" && (
@@ -365,6 +371,7 @@ function WorkspaceContent({ identity, workspaces, selectWorkspace }: { identity:
                 setSelectedProjectId(projectId);
                 setView("tasks");
               }}
+              selectedDmPeer={selectedDmPeer}
             />
           )}
         </div>
@@ -682,6 +689,7 @@ function OfficeHud({
   showMinimap,
   onToggleMinimap,
   workspaceId,
+  onOpenDM,
 }: {
   rightRail: boolean;
   onToggleRail: () => void;
@@ -692,6 +700,7 @@ function OfficeHud({
   showMinimap: boolean;
   onToggleMinimap: () => void;
   workspaceId: string;
+  onOpenDM: (peer: { id: string; name: string }) => void;
 }) {
   const playerRoomId = useOfficeStore((state) => state.player.roomId);
   const remotePlayers = useOfficeStore((state) => state.remotePlayers);
@@ -907,6 +916,13 @@ function OfficeHud({
                       <Bell size={11} />
                       <span>Ring</span>
                     </button>
+                    <button
+                      onClick={() => onOpenDM({ id: teammate.id, name: teammate.name })}
+                      className="flex items-center justify-center gap-1 rounded-lg bg-[#173f2b]/10 hover:bg-[#173f2b]/15 px-2 py-1 text-[10px] font-bold text-[#173f2b] cursor-pointer"
+                      title="Direct Message"
+                    >
+                      <MessageSquare size={11} />
+                    </button>
                   </div>
                 </div>
               ))
@@ -974,6 +990,13 @@ function OfficeHud({
                     >
                       <Bell size={11} />
                       <span>Ring</span>
+                    </button>
+                    <button
+                      onClick={() => onOpenDM({ id: remote.id, name: remote.name })}
+                      className="flex items-center justify-center gap-1 rounded-lg bg-[#173f2b]/10 hover:bg-[#173f2b]/15 px-2 py-1 text-[10px] font-bold text-[#173f2b] cursor-pointer"
+                      title="Direct Message"
+                    >
+                      <MessageSquare size={11} />
                     </button>
                   </div>
                 </div>
@@ -1448,6 +1471,7 @@ function DashboardView({
   onNavigate,
   selectedProjectId,
   onSelectProject,
+  selectedDmPeer,
 }: {
   view: Exclude<View, "office">;
   tasks: ReturnType<typeof useWorkspaceData>["tasks"];
@@ -1460,6 +1484,7 @@ function DashboardView({
   onNavigate: (view: View) => void;
   selectedProjectId: string | null;
   onSelectProject: (projectId: string) => void;
+  selectedDmPeer?: { id: string; name: string } | null;
 }) {
   if (view === "projects") return <div className="h-full overflow-auto"><ProjectsView onSelectProject={onSelectProject} /></div>;
   if (view === "tasks") return <div className="h-full overflow-auto"><KanbanView key={selectedProjectId || "all"} initialProjectId={selectedProjectId} /></div>;
@@ -1467,7 +1492,7 @@ function DashboardView({
   if (view === "analytics") return <div className="h-full overflow-auto"><AnalyticsView workspaceId={workspaceId} /></div>;
   if (view === "meetings") return <div className="h-full overflow-auto"><MeetingsView workspaceId={workspaceId} /></div>;
   if (view === "files") return <div className="h-full overflow-auto"><DocumentsView workspaceId={workspaceId} /></div>;
-  if (view === "chat") return <div className="h-full overflow-hidden"><ChatView workspaceId={workspaceId} displayName={displayName} /></div>;
+  if (view === "chat") return <div className="h-full overflow-hidden"><ChatView workspaceId={workspaceId} displayName={displayName} initialDmPeer={selectedDmPeer} /></div>;
   if (view === "whiteboard") return <div className="h-full overflow-auto"><div className="mx-auto max-w-6xl space-y-5 p-4 md:p-7"><div><div className="text-xs font-bold tracking-[.18em] text-[#4b7a5e]">LIVE CANVAS</div><h2 className="mt-2 text-3xl font-bold">Whiteboard</h2><p className="mt-1 text-sm text-[#68736b]">Sketch, arrange ideas, and merge teammates’ changes in real time.</p></div><WhiteboardPanel workspaceId={workspaceId} /></div></div>;
   if (view === "activity") return <div className="h-full overflow-auto"><ActivityView workspaceId={workspaceId} /></div>;
   if (view === "design") return <div className="h-full overflow-auto"><OfficeDesignView workspaceId={workspaceId} canEdit={workspaceRole === "owner" || workspaceRole === "admin"} /></div>;
@@ -1639,8 +1664,99 @@ function FeatureDialog({ kind, onClose, tasks, moveTask, addTask, huddle, worksp
   if (kind === "whiteboard") return <Dialog open title="Spatial Whiteboard" onClose={onClose}><WhiteboardPanel workspaceId={workspaceId} /></Dialog>;
   if (kind === "focus") return <Dialog open title="Focus pod" onClose={onClose}><FocusPanel /></Dialog>;
   if (kind === "arcade") return <Dialog open title="Breakroom Arcade Station" size="xl" onClose={onClose}><ArcadePanel /></Dialog>;
+  if (kind === "embed") return <Dialog open title="Interactive Web Screen" size="xl" onClose={onClose}><EmbedPanel workspaceId={workspaceId} /></Dialog>;
   if (kind === "ai_assistant") return <Dialog open title="AI Startup Copilot" size="xl" onClose={onClose}><AIAssistantPanel tasks={tasks} addTask={addTask} workspaceName={workspaceName} /></Dialog>;
   return <Dialog open title="Weekly product pulse" onClose={onClose}><MeetingPanel huddle={huddle} /></Dialog>;
+}
+
+function EmbedPanel({ workspaceId }: { workspaceId: string }) {
+  const officeObjects = useOfficeStore((state) => state.officeObjects);
+  const activeEmbedObjectId = useOfficeStore((state) => state.activeEmbedObjectId);
+  const setOfficeObjects = useOfficeStore((state) => state.setOfficeObjects);
+  const updateOfficeObjectEmbedUrlLocal = useOfficeStore((state) => state.updateOfficeObjectEmbedUrl);
+  const screenObj =
+    officeObjects.find((obj) => obj.id === activeEmbedObjectId) ??
+    officeObjects.find((obj) => obj.assetKey === "custom_embed") ??
+    null;
+
+  const currentUrl = screenObj?.interaction?.embedUrl || "";
+  const [urlInput, setUrlInput] = useState(currentUrl);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setUrlInput(currentUrl);
+    setError(null);
+  }, [currentUrl, screenObj?.id]);
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!screenObj) return;
+    const sanitized = sanitizeEmbedUrl(urlInput);
+    if (!sanitized) {
+      setError("Please enter a valid https:// URL (e.g. YouTube, Figma, Loom, or Notion).");
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    updateOfficeObjectEmbedUrlLocal(screenObj.id, sanitized);
+    try {
+      const persisted = await updateOfficeObjectEmbedUrl(workspaceId, screenObj.id, sanitized);
+      setOfficeObjects(persisted);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save web screen URL.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <form onSubmit={(e) => void handleSave(e)} className="flex flex-wrap items-center gap-2 rounded-2xl border border-black/10 bg-[#f7f5ee] p-3">
+        <input
+          type="url"
+          value={urlInput}
+          onChange={(e) => setUrlInput(e.target.value)}
+          placeholder="https://www.youtube.com/watch?v=... or Figma / Notion / doc link"
+          className="flex-1 min-w-[220px] rounded-xl border border-black/10 bg-white px-3.5 py-2 text-xs text-[#17211b] outline-none focus:border-[#173f2b]"
+        />
+        <Button type="submit" disabled={saving || !screenObj} className="bg-[#173f2b] text-[#c8f560] hover:bg-[#102f21]">
+          {saving ? "Saving…" : "Pin URL to Screen"}
+        </Button>
+        {currentUrl && (
+          <a
+            href={currentUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="rounded-xl border border-black/10 bg-white px-3 py-2 text-xs font-semibold text-[#173f2b] hover:bg-black/5"
+          >
+            Open Tab ↗
+          </a>
+        )}
+      </form>
+      {error && <p className="rounded-xl bg-red-50 px-3.5 py-2 text-xs text-red-700">{error}</p>}
+      {currentUrl ? (
+        <div className="overflow-hidden rounded-2xl border border-black/10 bg-[#0d1410]">
+          <iframe
+            src={currentUrl}
+            title="Interactive Web Screen"
+            sandbox="allow-scripts allow-same-origin allow-popups allow-forms"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            className="aspect-video w-full border-0"
+          />
+        </div>
+      ) : (
+        <div className="grid aspect-video place-items-center rounded-2xl border border-dashed border-black/15 bg-[#f7f5ee] p-6 text-center">
+          <div className="max-w-sm space-y-1.5">
+            <div className="text-sm font-bold text-[#17211b]">Pin a live web page or video</div>
+            <p className="text-xs text-[#68736b]">
+              Paste any HTTPS URL above (such as YouTube, Figma, Loom, or product docs) to embed it directly inside this office screen.
+            </p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
 
 function MeetingPanel({ huddle }: { huddle: HuddleController }) {

@@ -3,7 +3,7 @@ export type Availability = "available" | "focus" | "do_not_disturb" | "away";
 
 export type Collider = Vec2 & { width: number; depth: number; id: string };
 
-export type InteractionKind = "projects" | "meeting" | "whiteboard" | "focus" | "ai_assistant" | "arcade";
+export type InteractionKind = "projects" | "meeting" | "whiteboard" | "focus" | "ai_assistant" | "arcade" | "embed";
 
 export type InteractionZone = Vec2 & {
   id: string;

@@ -26,14 +26,18 @@ const QUICK_REACTIONS = ["👍", "🚀", "❤️", "🔥"] as const;
 export function ChatView({
   workspaceId,
   displayName,
+  initialDmPeer,
 }: {
   workspaceId: string;
   displayName: string;
+  initialDmPeer?: { id: string; name: string } | null;
 }) {
   const [channels, setChannels] = useState<ChatChannel[]>(() => createDefaultChannels(workspaceId));
   const [contacts, setContacts] = useState<DirectMessageContact[]>([]);
   const [currentUserId, setCurrentUserId] = useState<string>("local-user");
-  const [activeTarget, setActiveTarget] = useState<ConversationTarget>({ kind: "channel", id: "c-general" });
+  const [activeTarget, setActiveTarget] = useState<ConversationTarget>(
+    initialDmPeer ? { kind: "dm", id: initialDmPeer.id } : { kind: "channel", id: "c-general" }
+  );
   const [messages, setMessages] = useState<ChatMessage[]>(() => createDefaultMessages(workspaceId));
   const [inputContent, setInputContent] = useState("");
   const [channelQuery, setChannelQuery] = useState("");
@@ -57,7 +61,12 @@ export function ChatView({
         );
       }
       void loadDirectMessageContacts(workspaceId, loaded.currentUserId, displayName).then((peers) => {
-        if (active) setContacts(peers);
+        if (!active) return;
+        if (initialDmPeer && !peers.some((p) => p.id === initialDmPeer.id)) {
+          setContacts([{ id: initialDmPeer.id, name: initialDmPeer.name, role: "In office" }, ...peers]);
+        } else {
+          setContacts(peers);
+        }
       });
     });
     const unsubscribe = subscribeToWorkspaceMessages(workspaceId, {
@@ -72,7 +81,17 @@ export function ChatView({
       active = false;
       unsubscribe();
     };
-  }, [displayName, workspaceId]);
+  }, [displayName, initialDmPeer, workspaceId]);
+
+  useEffect(() => {
+    if (!initialDmPeer) return;
+    setActiveTarget({ kind: "dm", id: initialDmPeer.id });
+    setContacts((prev) =>
+      prev.some((c) => c.id === initialDmPeer.id)
+        ? prev
+        : [{ id: initialDmPeer.id, name: initialDmPeer.name, role: "In office" }, ...prev]
+    );
+  }, [initialDmPeer]);
 
   const activeChannel =
     activeTarget.kind === "channel"

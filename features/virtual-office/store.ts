@@ -97,6 +97,9 @@ type OfficeState = {
   setScreenSharing: (active: boolean, stream?: MediaStream | null, presenterName?: string | null) => void;
   setActiveWorkspaceId: (workspaceId: string | null) => void;
   setScreenShareError: (error: string | null) => void;
+  activeEmbedObjectId: string | null;
+  setActiveEmbedObjectId: (id: string | null) => void;
+  updateOfficeObjectEmbedUrl: (id: string, embedUrl: string) => void;
   setProximityPlayers: (players: string[]) => void;
   openAITeammate: (teammate: "dev" | "design" | "finance") => void;
   closeAITeammate: () => void;
@@ -257,6 +260,7 @@ export const useOfficeStore = create<OfficeState>((set) => {
   activeWorkspaceId: null,
   inSpotlight: false,
   screenShareError: null,
+  activeEmbedObjectId: null,
   avatarStatus: "available",
   zoomLevel: 1.0,
   proximityPlayers: [],
@@ -451,6 +455,12 @@ export const useOfficeStore = create<OfficeState>((set) => {
     };
   }),
   setScreenShareError: (screenShareError) => set({ screenShareError }),
+  setActiveEmbedObjectId: (activeEmbedObjectId) => set({ activeEmbedObjectId }),
+  updateOfficeObjectEmbedUrl: (id, embedUrl) => set((state) => ({
+    officeObjects: state.officeObjects.map((obj) =>
+      obj.id === id && obj.interaction ? { ...obj, interaction: { ...obj.interaction, embedUrl } } : obj
+    ),
+  })),
   setProximityPlayers: (proximityPlayers) => set({ proximityPlayers }),
   openAITeammate: (activeAITeammate) => set({ activeAITeammate }),
   closeAITeammate: () => set({ activeAITeammate: null }),
