@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, Clock, ExternalLink, FileText, Link2, Loader2, Plus, Save, Trash2, Video } from "lucide-react";
+import { CalendarDays, Clock, ExternalLink, FileText, Link2, Loader2, Plus, Save, Search, Trash2, Video } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -16,6 +16,14 @@ import { useOfficeStore } from "@/features/virtual-office/store";
 
 const emptyCollaboration: MeetingCollaboration = { noteId: null, notes: "", resources: [] };
 
+function nextHalfHourLocalInput() {
+  const date = new Date(Date.now() + 30 * 60_000);
+  date.setMinutes(date.getMinutes() < 30 ? 30 : 0, 0, 0);
+  if (date.getMinutes() === 0) date.setHours(date.getHours() + 1);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 export function MeetingsView({ workspaceId }: { workspaceId: string }) {
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [loading, setLoading] = useState(true);
@@ -26,6 +34,8 @@ export function MeetingsView({ workspaceId }: { workspaceId: string }) {
   const [startsAt, setStartsAt] = useState("");
   const [duration, setDuration] = useState(30);
   const [saving, setSaving] = useState(false);
+  const [meetingFilter, setMeetingFilter] = useState<"upcoming" | "all">("all");
+  const [searchQuery, setSearchQuery] = useState("");
   const [activeMeeting, setActiveMeeting] = useState<Meeting | null>(null);
   const [collaboration, setCollaboration] = useState<MeetingCollaboration>(emptyCollaboration);
   const [notes, setNotes] = useState("");
@@ -102,10 +112,24 @@ export function MeetingsView({ workspaceId }: { workspaceId: string }) {
     finally { setCollaborationSaving(false); }
   };
 
+  const visibleMeetings = meetings.filter((m) => {
+    if (meetingFilter === "upcoming" && new Date(m.endsAt).getTime() < Date.now()) return false;
+    if (searchQuery.trim()) {
+      const q = searchQuery.trim().toLowerCase();
+      return m.title.toLowerCase().includes(q) || (m.agenda || "").toLowerCase().includes(q);
+    }
+    return true;
+  });
+
+  const openScheduleModal = () => {
+    setStartsAt((prev) => prev || nextHalfHourLocalInput());
+    setScheduleOpen(true);
+  };
+
   return <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-7">
-    <div className="flex items-end justify-between gap-4"><div><div className="text-xs font-bold tracking-[.18em] text-[#4b7a5e]">TEAM CALENDAR</div><h2 className="mt-2 text-3xl font-bold">Meetings</h2><p className="mt-1 text-sm text-[#68736b]">Schedule decisions, capture durable notes, and keep the supporting context together.</p></div><Button onClick={() => setScheduleOpen(true)}><Plus size={17} /> Schedule meeting</Button></div>
+    <div className="flex flex-wrap items-end justify-between gap-4"><div><div className="text-xs font-bold tracking-[.18em] text-[#4b7a5e]">TEAM CALENDAR</div><h2 className="mt-2 text-3xl font-bold">Meetings</h2><p className="mt-1 text-sm text-[#68736b]">Schedule decisions, capture durable notes, and keep the supporting context together.</p></div><div className="flex flex-wrap items-center gap-2"><div className="flex items-center gap-1.5 rounded-xl border border-black/10 bg-white px-3 py-1.5"><Search size={14} className="text-[#68736b]" /><input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search meetings…" className="w-36 bg-transparent text-xs outline-none" /></div><div className="flex rounded-xl border border-black/10 bg-white p-0.5 text-xs font-semibold"><button type="button" onClick={() => setMeetingFilter("all")} className={`rounded-lg px-2.5 py-1 cursor-pointer ${meetingFilter === "all" ? "bg-[#173f2b] text-[#c8f560]" : "text-[#526057]"}`}>All</button><button type="button" onClick={() => setMeetingFilter("upcoming")} className={`rounded-lg px-2.5 py-1 cursor-pointer ${meetingFilter === "upcoming" ? "bg-[#173f2b] text-[#c8f560]" : "text-[#526057]"}`}>Upcoming</button></div><Button onClick={openScheduleModal}><Plus size={17} /> Schedule meeting</Button></div></div>
     {error && <div className="rounded-2xl bg-red-50 p-4 text-sm text-red-800">{error}</div>}
-    {loading ? <div className="grid place-items-center p-16"><Loader2 className="animate-spin" /></div> : meetings.length === 0 ? <div className="rounded-[24px] border border-dashed border-black/15 bg-white/50 p-12 text-center text-[#68736b]"><CalendarDays className="mx-auto mb-3 text-black/25" size={36} /><h3 className="text-base font-bold text-[#17211b]">No meetings scheduled</h3><p className="mt-1 text-sm">Schedule a team sync to track agendas, shared notes, and links.</p><Button className="mt-4" onClick={() => setScheduleOpen(true)}><Plus size={16} /> Schedule meeting</Button></div> : <div className="grid gap-4 md:grid-cols-2">{meetings.map((meeting) => <article key={meeting.id} className="rounded-[24px] border border-black/[.07] bg-[#fffdf7] p-5 shadow-sm transition hover:shadow-md"><div className="flex items-center justify-between"><span className="rounded-full bg-[#e5f3e7] px-2.5 py-1 text-[10px] font-bold uppercase text-[#276141]">{meeting.status}</span><Video size={18} className="text-[#4b7a5e]" /></div><h3 className="mt-4 text-lg font-bold">{meeting.title}</h3><p className="mt-2 min-h-10 text-sm leading-6 text-[#68736b]">{meeting.agenda || "No agenda yet."}</p><div className="mt-4 flex flex-wrap gap-3 text-xs text-[#526057]"><span className="flex items-center gap-1.5"><CalendarDays size={14} /> {new Date(meeting.startsAt).toLocaleDateString()}</span><span className="flex items-center gap-1.5"><Clock size={14} /> {new Date(meeting.startsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span></div><div className="mt-4 flex gap-2"><Button variant="outline" className="flex-1" onClick={() => void openCollaboration(meeting)}><FileText size={16} /> Notes & resources</Button><Button className="shrink-0" onClick={() => useOfficeStore.getState().openPanel("meeting")}><Video size={16} /> Huddle</Button></div></article>)}</div>}
+    {loading ? <div className="grid place-items-center p-16"><Loader2 className="animate-spin" /></div> : visibleMeetings.length === 0 ? <div className="rounded-[24px] border border-dashed border-black/15 bg-white/50 p-12 text-center text-[#68736b]"><CalendarDays className="mx-auto mb-3 text-black/25" size={36} /><h3 className="text-base font-bold text-[#17211b]">No matching meetings</h3><p className="mt-1 text-sm">Schedule a team sync to track agendas, shared notes, and links.</p><Button className="mt-4" onClick={openScheduleModal}><Plus size={16} /> Schedule meeting</Button></div> : <div className="grid gap-4 md:grid-cols-2">{visibleMeetings.map((meeting) => <article key={meeting.id} className="rounded-[24px] border border-black/[.07] bg-[#fffdf7] p-5 shadow-sm transition hover:shadow-md"><div className="flex items-center justify-between"><span className="rounded-full bg-[#e5f3e7] px-2.5 py-1 text-[10px] font-bold uppercase text-[#276141]">{meeting.status}</span><Video size={18} className="text-[#4b7a5e]" /></div><h3 className="mt-4 text-lg font-bold">{meeting.title}</h3><p className="mt-2 min-h-10 text-sm leading-6 text-[#68736b]">{meeting.agenda || "No agenda yet."}</p><div className="mt-4 flex flex-wrap gap-3 text-xs text-[#526057]"><span className="flex items-center gap-1.5"><CalendarDays size={14} /> {new Date(meeting.startsAt).toLocaleDateString()}</span><span className="flex items-center gap-1.5"><Clock size={14} /> {new Date(meeting.startsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span></div><div className="mt-4 flex gap-2"><Button variant="outline" className="flex-1" onClick={() => void openCollaboration(meeting)}><FileText size={16} /> Notes & resources</Button><Button className="shrink-0" onClick={() => useOfficeStore.getState().openPanel("meeting")}><Video size={16} /> Huddle</Button></div></article>)}</div>}
 
     <Dialog open={scheduleOpen} title="Schedule a meeting" onClose={() => setScheduleOpen(false)}><form className="space-y-4" onSubmit={submit}><Field label="Title"><input required value={title} onChange={(event) => setTitle(event.target.value)} className="input" placeholder="Weekly product pulse" /></Field><Field label="Agenda"><textarea value={agenda} onChange={(event) => setAgenda(event.target.value)} className="min-h-24 w-full rounded-xl border border-black/10 p-3 outline-none" /></Field><div className="grid gap-3 sm:grid-cols-2"><Field label="Starts"><input required type="datetime-local" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} className="input" /></Field><Field label="Duration"><select value={duration} onChange={(event) => setDuration(Number(event.target.value))} className="input"><option value={15}>15 minutes</option><option value={30}>30 minutes</option><option value={45}>45 minutes</option><option value={60}>60 minutes</option></select></Field></div><Button type="submit" className="w-full" disabled={saving}>{saving ? <Loader2 className="animate-spin" size={17} /> : <CalendarDays size={17} />} Schedule meeting</Button></form></Dialog>
 

@@ -299,11 +299,16 @@ function WorkspaceContent({ identity, workspaces, selectWorkspace }: { identity:
             onMenu={() => setMobileNav(true)}
             onHelp={() => setHelpOpen(true)}
             displayName={identity.displayName}
-            onNavigate={(nextView) => {
-              if (nextView !== "tasks") setSelectedProjectId(null);
+            onNavigate={(nextView, projectId) => {
+              if (nextView === "tasks" && projectId !== undefined) {
+                setSelectedProjectId(projectId);
+              } else if (nextView !== "tasks") {
+                setSelectedProjectId(null);
+              }
               setView(nextView);
             }}
             onOpenAvatarCustomizer={() => setAvatarDialogOpen(true)}
+            onOpenDeviceSettings={() => setDeviceDialogOpen(true)}
             isSidebarCollapsed={sidebarCollapsed}
             onToggleSidebar={() => setSidebarCollapsed((v) => !v)}
           />
@@ -427,7 +432,7 @@ function Sidebar({ view, setView, mobileNav, onClose, taskCount, workspaceName, 
   </>;
 }
 
-function Topbar({ view, onMenu, onHelp, displayName, onNavigate, onOpenAvatarCustomizer, isSidebarCollapsed, onToggleSidebar }: { view: View; onMenu: () => void; onHelp: () => void; displayName: string; onNavigate: (view: View) => void; onOpenAvatarCustomizer?: () => void; isSidebarCollapsed: boolean; onToggleSidebar: () => void }) {
+function Topbar({ view, onMenu, onHelp, displayName, onNavigate, onOpenAvatarCustomizer, onOpenDeviceSettings, isSidebarCollapsed, onToggleSidebar }: { view: View; onMenu: () => void; onHelp: () => void; displayName: string; onNavigate: (view: View, projectId?: string | null) => void; onOpenAvatarCustomizer?: () => void; onOpenDeviceSettings?: () => void; isSidebarCollapsed: boolean; onToggleSidebar: () => void }) {
   const title = nav.find((item) => item.id === view)?.label ?? "Office";
   const teammateCount = useOfficeStore((state) => Object.keys(state.remotePlayers).length);
   const availability = useOfficeStore((state) => state.avatarStatus);
@@ -459,10 +464,13 @@ function Topbar({ view, onMenu, onHelp, displayName, onNavigate, onOpenAvatarCus
     : [];
   const quickCommands = [
     { id: "cmd-copilot", label: "Ask AI Startup Copilot", hint: "Action", run: () => useOfficeStore.getState().openPanel("ai_assistant") },
+    { id: "cmd-spotlight", label: "Walk to Town Hall Spotlight", hint: "Office", run: () => { onNavigate("office"); useOfficeStore.getState().setClickTarget({ x: -7.5, z: -2.8 }); playChime(); } },
+    { id: "cmd-mapmaker", label: "Toggle Office Build Mode", hint: "Action", run: () => { onNavigate("office"); useOfficeStore.getState().toggleMapmaker(); playSlideClick(); } },
     { id: "cmd-viewmode", label: "Toggle 3D / 2D Office", hint: "Action", run: () => { onNavigate("office"); useOfficeStore.getState().toggleViewMode(); } },
     { id: "cmd-quiet", label: "Toggle Quiet Mode (⌘U)", hint: "Action", run: () => { useOfficeStore.getState().toggleQuietMode(); playChime(); } },
     { id: "cmd-lofi", label: "Toggle Lo-Fi Ambient Radio", hint: "Action", run: () => { useOfficeStore.getState().toggleLofi(); playChime(); } },
     ...(onOpenAvatarCustomizer ? [{ id: "cmd-avatar", label: "Customize 3D Avatar", hint: "Action", run: onOpenAvatarCustomizer }] : []),
+    ...(onOpenDeviceSettings ? [{ id: "cmd-media", label: "Audio & Video Hardware Settings", hint: "Settings", run: onOpenDeviceSettings }] : []),
   ].filter((cmd) => !normalizedQuery || cmd.label.toLowerCase().includes(normalizedQuery));
 
   const flatActions: Array<() => void> = [
@@ -474,7 +482,7 @@ function Topbar({ view, onMenu, onHelp, displayName, onNavigate, onOpenAvatarCus
       setSearchOpen(false);
       setQuery("");
     }),
-    ...taskMatches.map(() => () => { onNavigate("tasks"); setSearchOpen(false); setQuery(""); }),
+    ...taskMatches.map((task) => () => { onNavigate("tasks", task.projectId ?? null); setSearchOpen(false); setQuery(""); }),
     ...quickCommands.map((cmd) => () => { cmd.run(); setSearchOpen(false); setQuery(""); }),
   ];
 

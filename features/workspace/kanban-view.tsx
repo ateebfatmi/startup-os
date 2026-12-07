@@ -170,7 +170,10 @@ export function KanbanView({
     }
   };
 
-  const handleUpdateTaskFields = async (taskId: string, patch: { priority?: TaskPriority; assigneeId?: string | null }) => {
+  const handleUpdateTaskFields = async (
+    taskId: string,
+    patch: { priority?: TaskPriority; assigneeId?: string | null; dueAt?: string | null }
+  ) => {
     try {
       await updateTask({ workspaceId, taskId, ...patch });
       await reload();
@@ -182,6 +185,7 @@ export function KanbanView({
               priority: patch.priority ?? prev.priority,
               assigneeId: patch.assigneeId !== undefined ? patch.assigneeId : prev.assigneeId,
               assigneeName: patch.assigneeId !== undefined ? memberName : prev.assigneeName,
+              dueAt: patch.dueAt !== undefined ? patch.dueAt : prev.dueAt,
             }
           : prev
       );
@@ -690,6 +694,21 @@ export function KanbanView({
                     ))}
                   </select>
                 </label>
+
+                <label className="flex items-center gap-1.5">
+                  <span className="font-semibold text-[#68736b]">Due:</span>
+                  <input
+                    type="date"
+                    aria-label="Due date"
+                    value={activeTask.dueAt ? activeTask.dueAt.slice(0, 10) : ""}
+                    onChange={(e) =>
+                      void handleUpdateTaskFields(activeTask.id, {
+                        dueAt: e.target.value ? new Date(e.target.value).toISOString() : null,
+                      })
+                    }
+                    className="rounded-lg border border-black/15 bg-white px-2 py-1 outline-none font-semibold"
+                  />
+                </label>
               </div>
 
               {confirmDelete ? (
@@ -749,12 +768,23 @@ export function KanbanView({
                           </span>
                           {c.authorName}
                         </span>
-                        <span className="text-[10px] text-[#68736b]">
-                          {new Date(c.createdAt).toLocaleTimeString([], {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] text-[#68736b]">
+                            {new Date(c.createdAt).toLocaleTimeString([], {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </span>
+                          <button
+                            type="button"
+                            aria-label="Delete comment"
+                            onClick={() => void handleDeleteComment(c.id)}
+                            className="rounded p-1 text-[#68736b] hover:bg-red-50 hover:text-red-600 transition cursor-pointer"
+                            title="Delete comment"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
                       </div>
                       <p className="text-[#333] leading-5">{c.body}</p>
                     </div>
