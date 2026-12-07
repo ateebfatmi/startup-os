@@ -339,7 +339,7 @@ function WorkspaceContent({ identity, workspaces, selectWorkspace }: { identity:
               {huddle.status === "connected" && activePanel !== "meeting" && (
                 <ProximityAudioMixer participants={Object.values(huddle.participants)} />
               )}
-              {!hasSupabaseConfig && <AITeammateDialog />}
+              {(!hasSupabaseConfig || identity.workspaceId === DEMO_WORKSPACE.id) && <AITeammateDialog />}
               <AvatarCustomizationDialog
                 open={avatarDialogOpen}
                 onClose={() => setAvatarDialogOpen(false)}

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { createSupabaseBrowserClient, hasSupabaseConfig } from "@/lib/supabase/client";
+import { DEMO_WORKSPACE } from "./workspace-service";
 
 const PointSchema = z.object({ x: z.number().finite(), y: z.number().finite() });
 const BaseElementSchema = z.object({
@@ -44,7 +45,7 @@ export function parseWhiteboardDocument(value: unknown): WhiteboardDocument {
 }
 
 export async function loadWhiteboard(workspaceId: string): Promise<WhiteboardRecord> {
-  if (!hasSupabaseConfig) {
+  if (!hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id) {
     try {
       return { id: `${workspaceId}:main`, document: parseWhiteboardDocument(JSON.parse(window.localStorage.getItem(localKey(workspaceId)) || "")) };
     } catch {
@@ -60,7 +61,7 @@ export async function loadWhiteboard(workspaceId: string): Promise<WhiteboardRec
 
 export async function saveWhiteboard(workspaceId: string, board: WhiteboardRecord): Promise<void> {
   const document = DocumentSchema.parse(board.document);
-  if (!hasSupabaseConfig) {
+  if (!hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id) {
     window.localStorage.setItem(localKey(workspaceId), JSON.stringify(document));
     return;
   }
@@ -99,7 +100,7 @@ export async function saveWhiteboard(workspaceId: string, board: WhiteboardRecor
 
 export function connectWhiteboardChannel(workspaceId: string, boardId: string, receive: (operation: WhiteboardOperation) => void) {
   const channelName = `whiteboard:${workspaceId}:${boardId}`;
-  if (!hasSupabaseConfig) {
+  if (!hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id) {
     const channel = new BroadcastChannel(channelName);
     channel.onmessage = (event) => {
       const parsed = OperationSchema.safeParse(event.data);

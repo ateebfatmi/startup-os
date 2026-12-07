@@ -14,6 +14,7 @@ import { AITeammateAvatars, AI_TEAMMATES } from "./ai-teammates";
 import { OFFICE_THEME_PALETTES } from "./office-design";
 import { OFFICE_OBJECT_CATALOG, officeObjectCollider, type OfficeObject } from "./office-object-catalog";
 import { createOfficeObject, deleteOfficeObject, updateOfficeObjectTransform } from "@/features/workspace/office-object-service";
+import { DEMO_WORKSPACE } from "@/features/workspace/workspace-service";
 import { AvatarModel } from "./avatar-model";
 import { hasSupabaseConfig } from "@/lib/supabase/client";
 import { SpriteLabel } from "./sprite-label";
@@ -1183,13 +1184,14 @@ function AudioConnectionBeam({
 function OfficeEnvironment() {
   const activeNearby = useOfficeStore((state) => state.nearbyAction);
   const design = useOfficeStore((state) => state.officeDesign);
+  const activeWorkspaceId = useOfficeStore((state) => state.activeWorkspaceId);
   const palette = OFFICE_THEME_PALETTES[design.theme];
 
   return (
     <group>
       <Floor />
       {design.terraceEnabled && <PenthouseTerrace />}
-      {!hasSupabaseConfig && <AITeammateAvatars />}
+      {(!hasSupabaseConfig || activeWorkspaceId === DEMO_WORKSPACE.id) && <AITeammateAvatars />}
       <ProximityAudioBeams />
       <EmoteParticleManager />
 

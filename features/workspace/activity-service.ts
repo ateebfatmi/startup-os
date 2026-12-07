@@ -20,7 +20,9 @@ const DEMO_ACTIVITY: ActivityEvent[] = [
 ];
 
 export async function fetchWorkspaceActivity(workspaceId: string, limit = 50): Promise<ActivityEvent[]> {
-  if (!hasSupabaseConfig) return DEMO_ACTIVITY.filter((event) => event.workspaceId === workspaceId);
+  if (!hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id) {
+    return DEMO_ACTIVITY.filter((event) => event.workspaceId === workspaceId);
+  }
 
   const supabase = createSupabaseBrowserClient();
   const { data, error } = await supabase
