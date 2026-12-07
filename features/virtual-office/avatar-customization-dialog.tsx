@@ -48,6 +48,7 @@ export function AvatarCustomizationDialog({
   const avatarStatus = useOfficeStore((state) => state.avatarStatus);
   const setAvatarStatus = useOfficeStore((state) => state.setAvatarStatus);
 
+  const [customName, setCustomName] = useState(player.name !== "Teammate" ? player.name : displayName);
   const [selectedColor, setSelectedColor] = useState(avatarOutfit.jacketColor || player.color || "#ff8a4c");
   const [selectedHair, setSelectedHair] = useState(avatarOutfit.hairColor || "#36271e");
   const [selectedSkin, setSelectedSkin] = useState(avatarOutfit.skinTone || "#cda077");
@@ -56,17 +57,27 @@ export function AvatarCustomizationDialog({
 
   useEffect(() => {
     if (!open) return;
+    setCustomName(player.name !== "Teammate" ? player.name : displayName);
     setSelectedColor(avatarOutfit.jacketColor || player.color || "#ff8a4c");
     setSelectedHair(avatarOutfit.hairColor || "#36271e");
     setSelectedSkin(avatarOutfit.skinTone || "#cda077");
     setHasGlasses(avatarOutfit.glasses ?? true);
     setSaved(false);
-  }, [open, avatarOutfit.jacketColor, avatarOutfit.hairColor, avatarOutfit.skinTone, avatarOutfit.glasses, player.color]);
+  }, [open, avatarOutfit.jacketColor, avatarOutfit.hairColor, avatarOutfit.skinTone, avatarOutfit.glasses, player.color, player.name, displayName]);
 
   if (!open) return null;
 
+  const cleanName = customName.trim() || displayName || "Teammate";
+
   const handleSave = () => {
-    setPlayerIdentity({ id: player.id, name: player.name, color: selectedColor });
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem("crewvilla-display-name", cleanName);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    setPlayerIdentity({ id: player.id, name: cleanName, color: selectedColor });
     setAvatarOutfit({
       jacketColor: selectedColor,
       hairColor: selectedHair,
@@ -88,12 +99,12 @@ export function AvatarCustomizationDialog({
             className="grid h-14 w-14 place-items-center rounded-2xl text-xl font-bold shadow-md transition-colors"
             style={{ backgroundColor: selectedColor, color: "#173f2b" }}
           >
-            {displayName.slice(0, 2).toUpperCase()}
+            {cleanName.slice(0, 2).toUpperCase()}
           </div>
-          <div>
+          <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <span className="font-bold text-base">{displayName}</span>
-              <span className="rounded-full bg-[#c8f560] px-2 py-0.5 text-[10px] font-bold text-[#173f2b]">
+              <span className="font-bold text-base truncate">{cleanName}</span>
+              <span className="rounded-full bg-[#c8f560] px-2 py-0.5 text-[10px] font-bold text-[#173f2b] shrink-0">
                 {avatarStatus.toUpperCase()}
               </span>
             </div>
@@ -133,6 +144,22 @@ export function AvatarCustomizationDialog({
               </button>
             ))}
           </div>
+        </div>
+
+        {/* Display Name */}
+        <div>
+          <label htmlFor="avatar-display-name" className="text-xs font-bold text-[#17211b] uppercase tracking-wider flex items-center gap-1.5 mb-2">
+            <User size={14} /> Office Nameplate
+          </label>
+          <input
+            id="avatar-display-name"
+            type="text"
+            maxLength={32}
+            value={customName}
+            onChange={(e) => setCustomName(e.target.value)}
+            placeholder="Your display name"
+            className="w-full rounded-xl border border-black/15 bg-white px-3.5 py-2 text-sm text-[#17211b] outline-none focus:border-[#173f2b]"
+          />
         </div>
 
         {/* Skin Tone */}

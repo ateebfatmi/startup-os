@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Hash, Maximize2, MessageSquare, Send, X } from "lucide-react";
+import { Hash, MapPin, Maximize2, MessageSquare, Send, X } from "lucide-react";
 import {
   createDefaultChannels,
   loadWorkspaceMessaging,
@@ -9,6 +9,8 @@ import {
   subscribeToWorkspaceMessages,
 } from "@/features/workspace/messaging-service";
 import type { ChatChannel, ChatMessage } from "@/features/workspace/messaging-types";
+import { OFFICE_ROOMS } from "./office-data";
+import { useOfficeStore } from "./store";
 
 export function SpatialChatDrawer({
   open,
@@ -27,21 +29,28 @@ export function SpatialChatDrawer({
   const [activeChannelId, setActiveChannelId] = useState("c-general");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
+  const [sendError, setSendError] = useState<string | null>(null);
+  const playerRoomId = useOfficeStore((state) => state.player.roomId);
   const endRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
     let active = true;
-    void loadWorkspaceMessaging(workspaceId).then((loaded) => {
-      if (!active) return;
-      setChannels(loaded.channels);
-      setMessages(loaded.messages);
-      if (loaded.channels.length > 0) {
-        setActiveChannelId((current) =>
-          loaded.channels.some((c) => c.id === current) ? current : loaded.channels[0].id
-        );
-      }
-    });
+    setSendError(null);
+    void loadWorkspaceMessaging(workspaceId)
+      .then((loaded) => {
+        if (!active) return;
+        setChannels(loaded.channels);
+        setMessages(loaded.messages);
+        if (loaded.channels.length > 0) {
+          setActiveChannelId((current) =>
+            loaded.channels.some((c) => c.id === current) ? current : loaded.channels[0].id
+          );
+        }
+      })
+      .catch(() => {
+        if (active) setSendError("Could not sync recent messages.");
+      });
     const unsubscribe = subscribeToWorkspaceMessages(workspaceId, {
       onChannelsUpdated: (nextChannels) => {
         if (active) setChannels(nextChannels);
@@ -85,14 +94,26 @@ export function SpatialChatDrawer({
     };
     setMessages((prev) => [...prev, optimistic]);
     setDraft("");
+    setSendError(null);
 
     void sendWorkspaceMessage(workspaceId, {
       channelId: activeChannel.id,
       content,
       senderName: displayName || "You",
-    }).then((persisted) => {
-      setMessages((prev) => prev.map((m) => (m.id === optimisticId ? persisted : m)));
-    });
+    })
+      .then((persisted) => {
+        setMessages((prev) => prev.map((m) => (m.id === optimisticId ? persisted : m)));
+      })
+      .catch((error) => {
+        setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
+        setDraft(content);
+        setSendError(error instanceof Error ? error.message : "Message failed to send.");
+      });
+  };
+
+  const handleInsertRoomPing = () => {
+    const roomName = OFFICE_ROOMS.find((room) => room.id === playerRoomId)?.name ?? "the Open Floor";
+    setDraft((prev) => (prev.trim() ? `${prev.trim()} (in ${roomName})` : `📍 Join me in ${roomName}!`));
   };
 
   return (
@@ -162,7 +183,22 @@ export function SpatialChatDrawer({
         <div ref={endRef} />
       </div>
 
+      {sendError && (
+        <div className="border-t border-red-200 bg-red-50 px-3 py-1.5 text-[11px] font-medium text-red-700">
+          {sendError}
+        </div>
+      )}
+
       <form onSubmit={handleSend} className="flex items-center gap-1.5 border-t border-black/10 p-2 bg-white">
+        <button
+          type="button"
+          onClick={handleInsertRoomPing}
+          title="Ping your current room location"
+          aria-label="Ping current room location"
+          className="grid h-8 w-8 shrink-0 place-items-center rounded-xl border border-black/10 bg-[#f7f5ee] text-[#173f2b] hover:bg-black/5 cursor-pointer"
+        >
+          <MapPin size={13} />
+        </button>
         <input
           type="text"
           value={draft}
