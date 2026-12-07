@@ -226,7 +226,7 @@ export async function createWorkspaceInvitation(input: {
   const tokenHash = hashToken(rawToken);
   const expiresAt = new Date(Date.now() + 7 * 86400 * 1000).toISOString();
 
-  if (!hasSupabaseConfig) {
+  if (!hasSupabaseConfig || validated.workspaceId === DEMO_WORKSPACE.id) {
     const localInvites = getStoredLocalInvitations();
     const newInvitation: WorkspaceInvitation = {
       id: `inv-local-${Date.now()}`,
@@ -306,7 +306,7 @@ export async function revokeWorkspaceInvitation(input: {
 }): Promise<void> {
   const validated = RevokeInvitationSchema.parse(input);
 
-  if (!hasSupabaseConfig) {
+  if (!hasSupabaseConfig || validated.workspaceId === DEMO_WORKSPACE.id) {
     const localInvites = getStoredLocalInvitations().filter((inv) => inv.id !== validated.invitationId || inv.workspaceId !== validated.workspaceId);
     saveStoredLocalInvitations(localInvites);
     return;
@@ -343,7 +343,7 @@ export async function updateWorkspaceMemberRole(input: {
 }): Promise<void> {
   const validated = UpdateMemberRoleSchema.parse(input);
 
-  if (!hasSupabaseConfig) {
+  if (!hasSupabaseConfig || validated.workspaceId === DEMO_WORKSPACE.id) {
     const members = getStoredLocalMembers();
     const target = members.find((m) => m.userId === validated.userId && m.workspaceId === validated.workspaceId);
     if (!target) throw new Error("Member not found");
@@ -376,7 +376,7 @@ export async function removeWorkspaceMember(input: {
 }): Promise<void> {
   const validated = RemoveMemberSchema.parse(input);
 
-  if (!hasSupabaseConfig) {
+  if (!hasSupabaseConfig || validated.workspaceId === DEMO_WORKSPACE.id) {
     const members = getStoredLocalMembers();
     const target = members.find((m) => m.userId === validated.userId && m.workspaceId === validated.workspaceId);
     if (!target) throw new Error("Member not found");
@@ -415,10 +415,10 @@ export async function getInvitationPreview(rawToken: string): Promise<{
 }> {
   const validated = AcceptInvitationSchema.parse({ token: rawToken });
   const tokenHash = hashToken(validated.token);
+  const localInvites = getStoredLocalInvitations();
+  const matched = localInvites.find((inv) => inv.tokenHash === tokenHash);
 
-  if (!hasSupabaseConfig) {
-    const localInvites = getStoredLocalInvitations();
-    const matched = localInvites.find((inv) => inv.tokenHash === tokenHash);
+  if (!hasSupabaseConfig || matched?.workspaceId === DEMO_WORKSPACE.id) {
     if (!matched) {
       throw new Error("Invitation not found or invalid token");
     }
@@ -463,12 +463,11 @@ export async function getInvitationPreview(rawToken: string): Promise<{
 
 export async function acceptInvitationByToken(rawToken: string): Promise<{ workspaceId: string }> {
   const validated = AcceptInvitationSchema.parse({ token: rawToken });
+  const localInvites = getStoredLocalInvitations();
+  const tokenHash = hashToken(validated.token);
+  const matched = localInvites.find((inv) => inv.tokenHash === tokenHash);
 
-  if (!hasSupabaseConfig) {
-    const localInvites = getStoredLocalInvitations();
-    const tokenHash = hashToken(validated.token);
-    const matched = localInvites.find((inv) => inv.tokenHash === tokenHash);
-
+  if (!hasSupabaseConfig || matched?.workspaceId === DEMO_WORKSPACE.id) {
     if (!matched) {
       throw new Error("Invitation not found or invalid token");
     }

@@ -11,6 +11,7 @@ import {
 } from "./member-service";
 import type { WorkspaceInvitation, WorkspaceMember, WorkspaceRole } from "./invitations";
 import { hasSupabaseConfig } from "@/lib/supabase/client";
+import { DEMO_WORKSPACE } from "./workspace-service";
 
 export function useWorkspaceMembers(workspaceId: string) {
   const [members, setMembers] = useState<WorkspaceMember[]>([]);
@@ -110,6 +111,6 @@ export function useWorkspaceMembers(workspaceId: string) {
     updateRole,
     removeMember,
     reload,
-    isLocalDemo: !hasSupabaseConfig,
+    isLocalDemo: !hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id,
   };
 }

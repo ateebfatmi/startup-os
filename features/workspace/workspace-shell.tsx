@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion } from "framer-motion";
 import { Activity, AudioLines, BarChart3, Bot, Bell, CalendarDays, CheckSquare2, ChevronDown, CircleHelp, Coffee, Command, Compass, CreditCard, DoorOpen, Eye, Files, FolderKanban, Headphones, LayoutGrid, Loader2, LogOut, Map, MapPin, Maximize2, Menu, MessageSquare, Mic, MicOff, Minimize2, MonitorUp, Moon, Music, Navigation, Palette, PanelLeftClose, PanelLeftOpen, Pause, PenTool, PhoneOff, Play, Plug, Plus, Radio, RotateCcw, Search, Smile, Sparkles, Sun, Sunset, Target, Users, Video, VideoOff, VolumeX, Wifi, X } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -11,7 +12,19 @@ import { Dialog } from "@/components/ui/dialog";
 import { Logo } from "@/components/logo";
 import { initialsFor } from "@/features/auth/auth-utils";
 import { OfficeMap2D } from "@/features/virtual-office/office-map-2d";
-import { OfficeCanvas } from "@/features/virtual-office/office-canvas";
+import { SpatialChatDrawer } from "@/features/virtual-office/spatial-chat-drawer";
+
+const OfficeCanvas = dynamic(
+  () => import("@/features/virtual-office/office-canvas").then((module) => module.OfficeCanvas),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="grid h-full w-full place-items-center bg-[#0d2217] text-xs font-semibold text-white/75">
+        Loading 3D virtual office…
+      </div>
+    ),
+  }
+);
 import { useOfficeStore } from "@/features/virtual-office/store";
 import { startScreenShare, stopScreenShare } from "@/features/virtual-office/screen-share";
 import { playChime, playSlideClick } from "@/features/virtual-office/audio";
@@ -233,16 +246,25 @@ function WorkspaceContent({ identity, workspaces, selectWorkspace }: { identity:
   const [deviceDialogOpen, setDeviceDialogOpen] = useState(false);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [selectedDmPeer, setSelectedDmPeer] = useState<{ id: string; name: string } | null>(null);
+  const [showQuickChat, setShowQuickChat] = useState(false);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && fullOfficeView) {
-        setFullOfficeView(false);
+      if (e.key === "Escape") {
+        if (fullOfficeView) setFullOfficeView(false);
+        if (showQuickChat) setShowQuickChat(false);
+        return;
+      }
+      if (view !== "office") return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.isContentEditable || ["input", "textarea", "select"].includes(target.tagName.toLowerCase()))) return;
+      if (!e.metaKey && !e.ctrlKey && !e.altKey && e.key.toLowerCase() === "c") {
+        setShowQuickChat((prev) => !prev);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [fullOfficeView]);
+  }, [fullOfficeView, showQuickChat, view]);
 
   const nearbyAction = useOfficeStore((state) => state.nearbyAction);
   const activePanel = useOfficeStore((state) => state.activePanel);
@@ -349,6 +371,16 @@ function WorkspaceContent({ identity, workspaces, selectWorkspace }: { identity:
                 open={deviceDialogOpen}
                 onClose={() => setDeviceDialogOpen(false)}
               />
+              <SpatialChatDrawer
+                open={showQuickChat}
+                onClose={() => setShowQuickChat(false)}
+                workspaceId={identity.workspaceId}
+                displayName={identity.displayName}
+                onOpenFullMessages={() => {
+                  setShowQuickChat(false);
+                  setView("chat");
+                }}
+              />
               <GatherBottomDock
                 huddle={huddle}
                 proximity={proximity}
@@ -358,6 +390,8 @@ function WorkspaceContent({ identity, workspaces, selectWorkspace }: { identity:
                 onToggleRail={() => setRightRail((value) => !value)}
                 showMinimap={showMinimap}
                 onToggleMinimap={() => setShowMinimap((v) => !v)}
+                showQuickChat={showQuickChat}
+                onToggleQuickChat={() => setShowQuickChat((v) => !v)}
                 onOpenAvatarCustomizer={() => setAvatarDialogOpen(true)}
                 onOpenDeviceSettings={() => setDeviceDialogOpen(true)}
               />
@@ -1044,6 +1078,8 @@ function GatherBottomDock({
   onToggleRail,
   showMinimap,
   onToggleMinimap,
+  showQuickChat,
+  onToggleQuickChat,
   onOpenAvatarCustomizer,
   onOpenDeviceSettings,
 }: {
@@ -1055,6 +1091,8 @@ function GatherBottomDock({
   onToggleRail: () => void;
   showMinimap: boolean;
   onToggleMinimap: () => void;
+  showQuickChat: boolean;
+  onToggleQuickChat: () => void;
   onOpenAvatarCustomizer?: () => void;
   onOpenDeviceSettings?: () => void;
 }) {
@@ -1313,6 +1351,19 @@ function GatherBottomDock({
         <span className="hidden xl:inline">{isMapmakerOpen ? "Build Mode" : "Build"}</span>
       </button>
 
+      {/* Quick Chat Drawer Toggle */}
+      <button
+        onClick={onToggleQuickChat}
+        aria-label={showQuickChat ? "Close office chat" : "Open office chat"}
+        aria-expanded={showQuickChat}
+        className={`grid h-10 w-10 place-items-center rounded-xl border border-black/10 text-xs font-bold transition shadow-xs cursor-pointer ${
+          showQuickChat ? "bg-[#173f2b] text-[#c8f560]" : "bg-white/80 text-[#173f2b] hover:bg-black/5"
+        }`}
+        title="Office Chat Drawer (Shortcut: C)"
+      >
+        <MessageSquare size={16} />
+      </button>
+
       {/* People Toggle */}
       <button
         onClick={onToggleRail}
@@ -1409,6 +1460,21 @@ function OfficeMinimap({ open, onToggle }: { open: boolean; onToggle: () => void
     useOfficeStore.getState().setClickTarget(room.destination);
     useOfficeStore.getState().setCameraMode("top");
   };
+  const respawn = () => {
+    useOfficeStore.getState().setClickTarget(null);
+    useOfficeStore.getState().setIsSitting(false);
+    useOfficeStore.getState().setPlayerTransform(0, 4.8, Math.PI);
+    playChime();
+  };
+  const walkToMapClick = (event: React.PointerEvent<HTMLDivElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const nx = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+    const ny = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
+    const targetX = OFFICE_BOUNDS.minX + nx * totalW;
+    const targetZ = OFFICE_BOUNDS.minZ + ny * totalH;
+    useOfficeStore.getState().setClickTarget({ x: targetX, z: targetZ });
+    playSlideClick();
+  };
 
   if (!open) return null;
 
@@ -1419,11 +1485,25 @@ function OfficeMinimap({ open, onToggle }: { open: boolean; onToggle: () => void
           <Map size={16} className="text-[#173f2b]" />
           <span className="text-xs font-bold text-[#173f2b]">Office Map</span>
         </div>
-        <button onClick={onToggle} className="rounded-lg p-1 text-[#68736b] hover:bg-black/5 cursor-pointer" aria-label="Close map">
-          <X size={14} />
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            onClick={respawn}
+            className="flex items-center gap-1 rounded-lg bg-black/5 px-2 py-1 text-[10px] font-bold text-[#173f2b] hover:bg-black/10 cursor-pointer"
+            title="Respawn at Reception"
+            aria-label="Respawn at Reception"
+          >
+            <RotateCcw size={11} />
+            <span>Respawn</span>
+          </button>
+          <button onClick={onToggle} className="rounded-lg p-1 text-[#68736b] hover:bg-black/5 cursor-pointer" aria-label="Close map">
+            <X size={14} />
+          </button>
+        </div>
       </div>
-      <div className="relative mt-2 aspect-[1.2] overflow-hidden rounded-xl border border-black/10 bg-[#e8e2d6]">
+      <div
+        onPointerDown={walkToMapClick}
+        className="relative mt-2 aspect-[1.2] overflow-hidden rounded-xl border border-black/10 bg-[#e8e2d6] cursor-crosshair"
+      >
         {OFFICE_ROOMS.map((room) => {
           const left = ((room.bounds.minX - OFFICE_BOUNDS.minX) / totalW) * 100;
           const top = ((room.bounds.minZ - OFFICE_BOUNDS.minZ) / totalH) * 100;
@@ -1433,6 +1513,7 @@ function OfficeMinimap({ open, onToggle }: { open: boolean; onToggle: () => void
           return (
             <button
               key={room.id}
+              onPointerDown={(e) => e.stopPropagation()}
               onClick={() => jump(room)}
               aria-label={`Walk to ${room.name}`}
               className="absolute overflow-hidden border border-white/45 text-left transition hover:brightness-110 cursor-pointer"

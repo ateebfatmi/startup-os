@@ -36,6 +36,7 @@ export function SpatialOverlays({ displayName }: { displayName: string }) {
   const isGhost = useOfficeStore((state) => state.isGhost);
   const isDancing = useOfficeStore((state) => state.isDancing);
   const isQuietMode = useOfficeStore((state) => state.isQuietMode);
+  const avatarStatus = useOfficeStore((state) => state.avatarStatus);
   const toggleQuietMode = useOfficeStore((state) => state.toggleQuietMode);
   const incomingRings = useOfficeStore((state) => state.incomingRings);
   const dismissRing = useOfficeStore((state) => state.dismissRing);
@@ -207,6 +208,16 @@ export function SpatialOverlays({ displayName }: { displayName: string }) {
             </span>
             <span className="text-white/30">·</span>
             <span className="text-[11px] text-white/70">Phasing through obstacles · Audio muted</span>
+          </>
+        ) : avatarStatus === "do_not_disturb" ? (
+          <>
+            <span className="flex h-2 w-2 rounded-full bg-red-400" />
+            <span className="font-bold text-red-300 flex items-center gap-1">
+              <VolumeX size={12} />
+              <span>Do Not Disturb</span>
+            </span>
+            <span className="text-white/30">·</span>
+            <span className="text-[11px] text-white/70">Audio &amp; rings muted</span>
           </>
         ) : isQuietMode ? (
           <>

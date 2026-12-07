@@ -39,12 +39,12 @@ export function computeProximityGroup(
   const enterRadius = options?.enterRadius ?? ENTER_RADIUS;
   const exitRadius = options?.exitRadius ?? EXIT_RADIUS;
   const local = players.find((player) => player.id === localId);
-  if (!local || local.isGhost) return null;
+  if (!local || local.isGhost || local.status === "do_not_disturb") return null;
   const byId = new Map(players.map((player) => [player.id, player]));
 
-  const spotlightBroadcast = Boolean(options?.spotlightActive) || players.some((p) => !p.isGhost && isAtSpotlight(p.x, p.z));
+  const spotlightBroadcast = Boolean(options?.spotlightActive) || players.some((p) => !p.isGhost && p.status !== "do_not_disturb" && isAtSpotlight(p.x, p.z));
   if (spotlightBroadcast) {
-    const broadcastIds = players.filter((p) => !p.isGhost).map((p) => p.id).sort();
+    const broadcastIds = players.filter((p) => !p.isGhost && p.status !== "do_not_disturb").map((p) => p.id).sort();
     return broadcastIds.length > 1
       ? {
           roomId: "proximity-townhall-spotlight",
@@ -59,7 +59,7 @@ export function computeProximityGroup(
   while (changed) {
     changed = false;
     for (const candidate of players) {
-      if (members.has(candidate.id) || candidate.isGhost) continue;
+      if (members.has(candidate.id) || candidate.isGhost || candidate.status === "do_not_disturb") continue;
       const threshold = previous?.memberIds.includes(candidate.id) ? exitRadius : enterRadius;
       if ([...members].some((id) => { const member = byId.get(id)!; return Math.hypot(member.x - candidate.x, member.z - candidate.z) <= threshold; })) {
         members.add(candidate.id); changed = true;
@@ -80,7 +80,7 @@ export function useProximityAudio(huddle: HuddleController) {
       const state = useOfficeStore.getState();
       const players = [state.player, ...Object.values(state.remotePlayers)];
       const next = computeProximityGroup(players, state.player.id, group, {
-        paused: state.isGhost,
+        paused: state.isGhost || state.avatarStatus === "do_not_disturb",
         spotlightActive: state.inSpotlight,
         enterRadius: state.isQuietMode ? 1.15 : ENTER_RADIUS,
         exitRadius: state.isQuietMode ? 1.65 : EXIT_RADIUS,

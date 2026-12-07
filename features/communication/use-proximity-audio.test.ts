@@ -22,7 +22,9 @@ describe("proximity grouping", () => {
 
   it("excludes ghost players and disconnects when local player pauses audio", () => {
     const ghostPeer: PlayerSnapshot = { ...player("local-b", 1), isGhost: true };
-    expect(computeProximityGroup([player("local-a", 0), ghostPeer], "local-a", null)).toBeNull();
+    const dndPeer: PlayerSnapshot = { ...player("local-c", 1), status: "do_not_disturb" };
+    expect(computeProximityGroup([player("local-a", 0), ghostPeer, dndPeer], "local-a", null)).toBeNull();
+    expect(computeProximityGroup([{ ...player("local-a", 0), status: "do_not_disturb" }, player("local-b", 1)], "local-a", null)).toBeNull();
     expect(computeProximityGroup([player("local-a", 0), player("local-b", 1)], "local-a", null, { paused: true })).toBeNull();
   });
 

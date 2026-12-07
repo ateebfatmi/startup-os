@@ -38,7 +38,10 @@ export function useMultiplayer(workspaceId: string) {
         if (event.type === "emote") {
           currentStore.triggerEmote(event.emote, event.senderId);
         } else if (event.type === "ring") {
-          if (event.targetId === currentStore.player.id || event.targetId === "all") {
+          if (
+            (event.targetId === currentStore.player.id || event.targetId === "all") &&
+            currentStore.avatarStatus !== "do_not_disturb"
+          ) {
             currentStore.receiveIncomingRing(event.senderId, event.senderName);
             playChime();
           }
