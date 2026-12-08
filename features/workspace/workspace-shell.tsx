@@ -669,6 +669,7 @@ function NotificationMenu() {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<WorkspaceNotification[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const unread = items.filter((item) => !item.readAt).length;
 
@@ -700,18 +701,32 @@ function NotificationMenu() {
 
   const toggle = async () => {
     const next = !open; setOpen(next);
-    if (next) { setLoading(true); try { setItems(await fetchNotifications()); } finally { setLoading(false); } }
+    if (next) {
+      setLoading(true);
+      setLoadError(null);
+      try { setItems(await fetchNotifications()); }
+      catch (cause) { setLoadError(cause instanceof Error ? cause.message : "Could not load notifications."); }
+      finally { setLoading(false); }
+    }
   };
   const read = async (item: WorkspaceNotification) => {
     if (item.readAt) return;
-    await markNotificationRead(item.id);
-    setItems((current) => current.map((entry) => entry.id === item.id ? { ...entry, readAt: new Date().toISOString() } : entry));
+    try {
+      await markNotificationRead(item.id);
+      setItems((current) => current.map((entry) => entry.id === item.id ? { ...entry, readAt: new Date().toISOString() } : entry));
+    } catch {
+      // Keep UI responsive even if mark-read fails transiently
+    }
   };
   const markAllRead = async () => {
     const unreadItems = items.filter((item) => !item.readAt);
-    await Promise.all(unreadItems.map((item) => markNotificationRead(item.id)));
-    const nowIso = new Date().toISOString();
-    setItems((current) => current.map((entry) => entry.readAt ? entry : { ...entry, readAt: nowIso }));
+    try {
+      await Promise.all(unreadItems.map((item) => markNotificationRead(item.id)));
+      const nowIso = new Date().toISOString();
+      setItems((current) => current.map((entry) => entry.readAt ? entry : { ...entry, readAt: nowIso }));
+    } catch {
+      // Keep existing state if batch update fails
+    }
   };
 
   return <div ref={containerRef} className="relative">
@@ -731,6 +746,7 @@ function NotificationMenu() {
           </button>
         )}
       </div>
+      {loadError && <div className="border-b border-red-200 bg-red-50 px-4 py-2 text-xs text-red-700">{loadError}</div>}
       {loading ? <div className="grid place-items-center p-8"><Loader2 className="animate-spin" size={18} /></div> : <div className="max-h-80 overflow-auto">{items.map((item) => <button key={item.id} onClick={() => void read(item)} className={`block w-full border-b border-black/[.05] p-4 text-left transition last:border-0 hover:bg-black/[.02] ${item.readAt ? "opacity-60" : "bg-[#f4f8ed]"}`}><div className="flex items-center justify-between gap-2"><span className="text-sm font-semibold">{item.title}</span><span className="text-[10px] text-[#879087] shrink-0">{new Date(item.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span></div><div className="mt-1 text-xs text-[#68736b]">{item.body}</div></button>)}{items.length === 0 && <div className="p-8 text-center text-sm text-[#68736b]">You’re all caught up.</div>}</div>}
     </div>}
   </div>;
@@ -2086,25 +2102,32 @@ function useSpeakingIndicator(stream: MediaStream | null, enabled: boolean) {
     if (!stream || !enabled || stream.getAudioTracks().length === 0) { setSpeaking(false); return; }
     const AudioContextClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioContextClass) { setSpeaking(false); return; }
-    const context = new AudioContextClass();
-    const analyser = context.createAnalyser();
-    analyser.fftSize = 256;
-    const source = context.createMediaStreamSource(stream);
-    source.connect(analyser);
-    const values = new Uint8Array(analyser.frequencyBinCount);
-    let frame = 0;
-    let last = 0;
-    const sample = (time: number) => {
-      if (time - last > 120) {
-        analyser.getByteFrequencyData(values);
-        const average = values.reduce((sum, value) => sum + value, 0) / values.length;
-        setSpeaking(average > 18);
-        last = time;
-      }
+    let context: AudioContext;
+    let source: MediaStreamAudioSourceNode;
+    try {
+      context = new AudioContextClass();
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 256;
+      source = context.createMediaStreamSource(stream);
+      source.connect(analyser);
+      const values = new Uint8Array(analyser.frequencyBinCount);
+      let frame = 0;
+      let last = 0;
+      const sample = (time: number) => {
+        if (time - last > 120) {
+          analyser.getByteFrequencyData(values);
+          const average = values.reduce((sum, value) => sum + value, 0) / values.length;
+          setSpeaking(average > 18);
+          last = time;
+        }
+        frame = requestAnimationFrame(sample);
+      };
       frame = requestAnimationFrame(sample);
-    };
-    frame = requestAnimationFrame(sample);
-    return () => { cancelAnimationFrame(frame); source.disconnect(); void context.close(); };
+      return () => { cancelAnimationFrame(frame); try { source.disconnect(); } catch { /* ignore */ } void context.close().catch(() => {}); };
+    } catch {
+      setSpeaking(false);
+      return;
+    }
   }, [enabled, stream]);
   return speaking;
 }

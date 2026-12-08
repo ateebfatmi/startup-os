@@ -33,8 +33,18 @@ export class CallEngine {
       : false;
     try {
       this.localStream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraint, video: videoConstraint });
-    } catch {
-      this.localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: withVideo });
+    } catch (firstErr) {
+      const errName = firstErr instanceof Error ? firstErr.name : "";
+      try {
+        this.localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: withVideo });
+      } catch (secondErr) {
+        const secondName = secondErr instanceof Error ? secondErr.name : errName;
+        if (withVideo && ["NotFoundError", "DevicesNotFoundError", "OverconstrainedError"].includes(secondName)) {
+          this.localStream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraint, video: false });
+        } else {
+          throw secondErr;
+        }
+      }
     }
     this.cameraTrack = this.localStream.getVideoTracks()[0] ?? null;
     await this.signaling.connect((message) => { void this.handleSignal(message); });
@@ -51,9 +61,22 @@ export class CallEngine {
   }
 
   async setCamera(enabled: boolean) {
+    if (enabled && !this.cameraTrack && navigator.mediaDevices?.getUserMedia) {
+      const { cameraId } = getSavedMediaPreferences();
+      const videoConstraint: MediaTrackConstraints | boolean = cameraId ? { deviceId: { ideal: cameraId } } : true;
+      const camStream = await navigator.mediaDevices.getUserMedia({ audio: false, video: videoConstraint });
+      const track = camStream.getVideoTracks()[0] ?? null;
+      if (track) {
+        this.cameraTrack = track;
+        if (!this.displayTrack) {
+          this.replaceLocalVideoTrack(track);
+          await Promise.all([...this.peers.values()].map((peer) => this.videoSender(peer)?.replaceTrack(track)));
+        }
+      }
+    }
     if (this.cameraTrack) this.cameraTrack.enabled = enabled;
     const actual = Boolean(this.cameraTrack && enabled);
-    this.events.onParticipantChange(this.identity.id, { cameraEnabled: actual });
+    this.events.onParticipantChange(this.identity.id, { stream: this.localStream, cameraEnabled: actual });
     await this.send("media-state", undefined, { ...this.mediaState(), cameraEnabled: actual });
   }
 
@@ -86,6 +109,8 @@ export class CallEngine {
     this.active = false;
     this.peers.forEach((peer) => peer.close());
     this.peers.clear();
+    this.names.clear();
+    this.pendingCandidates.clear();
     this.displayTrack?.stop();
     this.displayTrack = null;
     this.localStream?.getTracks().forEach((track) => track.stop());

@@ -474,7 +474,7 @@ function LocalPlayer() {
   useEffect(() => {
     const down = (event: KeyboardEvent) => {
       const activeEl = document.activeElement;
-      if (activeEl && (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA" || (activeEl as HTMLElement).isContentEditable)) {
+      if (activeEl && (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA" || activeEl.tagName === "SELECT" || (activeEl as HTMLElement).isContentEditable)) {
         return;
       }
       const key = event.key.toLowerCase();
@@ -485,6 +485,7 @@ function LocalPlayer() {
         playChime();
         return;
       }
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
 
       if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) event.preventDefault();
       keys.add(key);
@@ -545,11 +546,18 @@ function LocalPlayer() {
       if (key === "shift") setIsSprinting(false);
       if (key === "g") setIsGhost(false);
     };
+    const handleBlur = () => {
+      keys.clear();
+      setIsSprinting(false);
+      setIsGhost(false);
+    };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
+    window.addEventListener("blur", handleBlur);
     return () => {
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", handleBlur);
       keys.clear();
     };
   }, [nearbyAction, openPanel, openAITeammate, toggleCameraMode, isSitting, setIsSitting, setIsCaffeinated, toggleLofi, isDancing, setIsDancing, setIsGhost, toggleQuietMode, triggerEmote, followingPlayerId, setFollowingPlayerId]);

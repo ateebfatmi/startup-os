@@ -121,3 +121,25 @@ test("persists Focus sprint timer HUD countdown and Spatial Quick Chat room ping
   await expect(page.getByText("Do Not Disturb", { exact: true })).toBeVisible();
   await expect(page.getByTitle(/Focus timer running/)).toBeVisible();
 });
+
+test("handles notification mark-all-read, chat search empty state, and whiteboard erase", async ({ page }) => {
+  await page.goto("/office");
+
+  await page.getByRole("button", { name: "Notifications" }).click();
+  await page.getByRole("button", { name: "Mark all read" }).click();
+  await expect(page.getByText("0 unread")).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "Messages" }).click();
+  await page.getByLabel("Search messages").fill("zzz-nonexistent-query");
+  await expect(page.getByText("No matching messages")).toBeVisible();
+  await page.getByRole("button", { name: "Clear search" }).click();
+  await expect(page.getByText("No matching messages")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Whiteboard" }).click();
+  await page.getByRole("button", { name: "Note" }).click();
+  await expect(page.getByLabel("Sticky note")).toBeVisible();
+  await page.getByRole("button", { name: "Erase" }).click();
+  await page.getByLabel("Sticky note").click();
+  await expect(page.getByLabel("Sticky note")).toHaveCount(0);
+});

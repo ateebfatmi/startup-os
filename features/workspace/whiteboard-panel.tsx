@@ -41,12 +41,14 @@ export function WhiteboardPanel({ workspaceId }: { workspaceId: string }) {
   const [historyCounts, setHistoryCounts] = useState({ undo: 0, redo: 0 });
   const [status, setStatus] = useState("Loading…");
   const [error, setError] = useState<string | null>(null);
+  const dirtyRef = useRef(false);
   const elementsRef = useRef<WhiteboardElement[]>([]);
   elementsRef.current = elements;
   const visibleElements = useMemo(() => elements.filter((element) => !element.deleted), [elements]);
 
   useEffect(() => {
     let active = true;
+    dirtyRef.current = false;
     void loadWhiteboard(workspaceId).then((loaded) => {
       if (!active) return;
       setBoard(loaded); setElements(loaded.document.elements);
@@ -62,10 +64,10 @@ export function WhiteboardPanel({ workspaceId }: { workspaceId: string }) {
   }, [workspaceId]);
 
   useEffect(() => {
-    if (!board) return;
+    if (!board || !dirtyRef.current) return;
     const timer = window.setTimeout(() => {
       void saveWhiteboard(workspaceId, { ...board, document: { version: 2, elements } })
-        .then(() => setStatus("Live · saved"))
+        .then(() => { dirtyRef.current = false; setStatus("Live · saved"); })
         .catch((cause) => setError(cause instanceof Error ? cause.message : "Could not save whiteboard"));
     }, 500);
     return () => window.clearTimeout(timer);
@@ -93,6 +95,7 @@ export function WhiteboardPanel({ workspaceId }: { workspaceId: string }) {
 
   const nextRevision = () => ({ clock: clock.current++, clientId: clientId.current });
   const emit = (element: WhiteboardElement, remember = true) => {
+    dirtyRef.current = true;
     const before = elementsRef.current.find((item) => item.id === element.id) || null;
     const merged = mergeWhiteboardElement(elementsRef.current, element);
     elementsRef.current = merged;
@@ -159,7 +162,7 @@ export function WhiteboardPanel({ workspaceId }: { workspaceId: string }) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
-      if (target && ["input", "textarea", "select"].includes(target.tagName.toLowerCase())) return;
+      if (target && (target.isContentEditable || ["input", "textarea", "select"].includes(target.tagName.toLowerCase()))) return;
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z") {
         event.preventDefault();
         if (event.shiftKey) redo();
@@ -183,7 +186,7 @@ export function WhiteboardPanel({ workspaceId }: { workspaceId: string }) {
     context.fillStyle = "#f7f0dd"; context.fillRect(0, 0, WIDTH, HEIGHT);
     for (const element of visibleElements) {
       context.strokeStyle = element.color; context.fillStyle = element.color;
-      if (element.type === "stroke") { context.beginPath(); element.points.forEach((point, index) => index ? context.lineTo(point.x, point.y) : context.moveTo(point.x, point.y)); context.lineWidth = element.size; context.lineCap = "round"; context.stroke(); }
+      if (element.type === "stroke") { context.beginPath(); element.points.forEach((point, index) => index ? context.lineTo(point.x, point.y) : context.moveTo(point.x, point.y)); context.lineWidth = element.size; context.lineCap = "round"; context.lineJoin = "round"; context.stroke(); }
       if (element.type === "shape") { context.lineWidth = 4; if (element.shape === "ellipse") { context.beginPath(); context.ellipse(element.x + element.width / 2, element.y + element.height / 2, element.width / 2, element.height / 2, 0, 0, Math.PI * 2); context.stroke(); } else context.strokeRect(element.x, element.y, element.width, element.height); }
       if (element.type === "note") { context.fillStyle = element.color; context.fillRect(element.x, element.y, element.width, element.height); context.fillStyle = "#173f2b"; context.font = "600 16px sans-serif"; context.fillText(element.text.slice(0, 60), element.x + 12, element.y + 30, element.width - 24); }
       if (element.type === "text") { context.font = `700 ${element.size}px sans-serif`; context.fillText(element.text.slice(0, 80), element.x, element.y + element.size, element.width); }
@@ -201,7 +204,7 @@ export function WhiteboardPanel({ workspaceId }: { workspaceId: string }) {
     </div>
     <div ref={boardAreaRef} className="relative aspect-[9/5] w-full overflow-hidden rounded-2xl border border-black/10 bg-[#f7f0dd] grid-noise shadow-inner">
       <canvas ref={canvasRef} width={WIDTH} height={HEIGHT} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={pointerUp} className={`absolute inset-0 h-full w-full touch-none ${tool === "draw" ? "cursor-crosshair" : tool === "erase" ? "cursor-cell" : "cursor-default"}`} />
-      {visibleElements.filter((element) => element.type !== "stroke").map((element) => <BoardObject key={`${element.id}:${element.clock}:${element.clientId}`} element={element} selected={selectedId === element.id} onSelect={() => setSelectedId(element.id)} onMove={(offset) => move(element, offset)} onText={(text) => updateText(element, text)} onDelete={() => remove(element)} />)}
+      {visibleElements.filter((element) => element.type !== "stroke").map((element) => <BoardObject key={`${element.id}:${element.clock}:${element.clientId}`} element={element} tool={tool} selected={selectedId === element.id} onSelect={() => setSelectedId(element.id)} onMove={(offset) => move(element, offset)} onText={(text) => updateText(element, text)} onDelete={() => remove(element)} />)}
     </div>
     <div className="flex items-center justify-between text-xs text-[#68736b]"><span className="flex items-center gap-1.5"><Wifi size={13} className="text-emerald-600" /> {status}</span><span>{visibleElements.length} element{visibleElements.length === 1 ? "" : "s"} · changes merge by logical clock</span></div>
   </div>;
@@ -211,11 +214,11 @@ function ToolButton({ active, onClick, icon: Icon, children }: { active: boolean
   return <Button size="sm" variant={active ? "solid" : "ghost"} onClick={onClick}><Icon size={15} /> {children}</Button>;
 }
 
-function BoardObject({ element, selected, onSelect, onMove, onText, onDelete }: { element: Exclude<WhiteboardElement, { type: "stroke" }>; selected: boolean; onSelect: () => void; onMove: (offset: { x: number; y: number }) => void; onText: (text: string) => void; onDelete: () => void }) {
+function BoardObject({ element, tool, selected, onSelect, onMove, onText, onDelete }: { element: Exclude<WhiteboardElement, { type: "stroke" }>; tool: Tool; selected: boolean; onSelect: () => void; onMove: (offset: { x: number; y: number }) => void; onText: (text: string) => void; onDelete: () => void }) {
   const [text, setText] = useState("text" in element ? element.text : "");
   useEffect(() => { if ("text" in element) setText(element.text); }, [element]);
   const style = { left: `${element.x / WIDTH * 100}%`, top: `${element.y / HEIGHT * 100}%`, width: `${element.width / WIDTH * 100}%`, height: `${element.height / HEIGHT * 100}%`, color: element.color };
-  return <motion.div drag dragMomentum={false} onPointerDown={(event) => { event.stopPropagation(); onSelect(); }} onDragEnd={(_, info) => onMove(info.offset)} className={`group absolute z-10 touch-none ${selected ? "ring-2 ring-[#173f2b] ring-offset-2" : ""}`} style={style}>
+  return <motion.div drag={tool !== "erase"} dragMomentum={false} onPointerDown={(event) => { event.stopPropagation(); if (tool === "erase") { onDelete(); return; } onSelect(); }} onDragEnd={(_, info) => onMove(info.offset)} className={`group absolute z-10 touch-none ${tool === "erase" ? "cursor-cell hover:opacity-65" : ""} ${selected ? "ring-2 ring-[#173f2b] ring-offset-2" : ""}`} style={style}>
     {element.type === "shape" ? <div className={`h-full w-full border-4 ${element.shape === "ellipse" ? "rounded-full" : "rounded-lg"}`} style={{ borderColor: element.color }} /> : <textarea aria-label={element.type === "note" ? "Sticky note" : "Whiteboard text"} value={text} onChange={(event) => setText(event.target.value)} onBlur={() => { if (text !== element.text) onText(text); }} className={`h-full w-full resize-none bg-transparent p-3 outline-none ${element.type === "note" ? "rounded-md font-semibold shadow-lg" : "font-bold"}`} style={{ background: element.type === "note" ? element.color : "transparent", color: element.type === "note" ? "#173f2b" : element.color, fontSize: element.type === "text" ? `${element.size}px` : undefined }} />}
     {selected && <button aria-label="Delete selected element" onClick={(event) => { event.stopPropagation(); onDelete(); }} className="absolute -right-3 -top-3 grid h-7 w-7 place-items-center rounded-full bg-[#a94135] text-white shadow"><Plus size={14} className="rotate-45" /></button>}
   </motion.div>;

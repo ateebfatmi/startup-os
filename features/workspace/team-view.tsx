@@ -83,9 +83,13 @@ export function TeamView({ workspaceId }: { workspaceId: string }) {
 
   const handleCopyLink = async () => {
     if (!createdInviteUrl) return;
-    await navigator.clipboard.writeText(createdInviteUrl);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard.writeText(createdInviteUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard blocked in restricted browser contexts
+    }
   };
 
   const filteredInvitations = invitations.filter((inv) =>

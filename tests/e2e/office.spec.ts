@@ -220,3 +220,19 @@ test("joins a real permission-gated huddle across two tabs", async ({ context })
     secondDialog.getByRole("button", { name: "Leave huddle" }).click(),
   ]);
 });
+
+test("persists avatar nameplate customization and filters teammates in People rail", async ({ page }) => {
+  await page.goto("/office");
+  await page.getByRole("button", { name: "Customize Avatar" }).click();
+  const dialog = page.getByRole("dialog", { name: "Customize Your 3D Avatar" });
+  await dialog.locator("#avatar-display-name").fill("Ava Product");
+  await dialog.getByRole("button", { name: "Save Changes" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Open people and tasks panel" }).click();
+  await expect(page.getByText("Ava Product (You)")).toBeVisible();
+  await page.getByLabel("Filter teammates in office").fill("Architect");
+  await expect(page.getByText("Alex", { exact: true })).toBeVisible();
+  await expect(page.getByText("Maya", { exact: true })).toHaveCount(0);
+});

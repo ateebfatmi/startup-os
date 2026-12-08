@@ -39,7 +39,7 @@ function useOfficeMovement() {
       (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
 
     const down = (event: KeyboardEvent) => {
-      if (editable(event.target)) return;
+      if (editable(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
       const key = event.key.toLowerCase();
       if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
         event.preventDefault();
@@ -55,8 +55,13 @@ function useOfficeMovement() {
       keys.current.delete(key);
       if (key === "g") useOfficeStore.getState().setIsGhost(false);
     };
+    const clearKeys = () => {
+      keys.current.clear();
+      useOfficeStore.getState().setIsGhost(false);
+    };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
+    window.addEventListener("blur", clearKeys);
 
     let frame = 0;
     let last = performance.now();
@@ -111,6 +116,7 @@ function useOfficeMovement() {
       cancelAnimationFrame(frame);
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", clearKeys);
     };
   }, []);
 }

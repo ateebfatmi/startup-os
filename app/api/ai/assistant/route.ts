@@ -19,6 +19,11 @@ function rateLimit(request: Request) {
   const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
   const key = forwarded || request.headers.get("x-real-ip") || "local";
   const now = Date.now();
+  if (requestWindows.size > 1_000) {
+    for (const [entryKey, entry] of requestWindows) {
+      if (entry.resetAt <= now) requestWindows.delete(entryKey);
+    }
+  }
   const current = requestWindows.get(key);
   if (!current || current.resetAt <= now) {
     requestWindows.set(key, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });

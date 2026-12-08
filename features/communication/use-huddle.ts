@@ -63,7 +63,10 @@ export function useHuddle(workspaceId: string, roomId: string) {
   }, []);
   const toggleCamera = useCallback(() => {
     const local = Object.values(useCallStore.getState().participants).find((participant) => participant.isLocal);
-    if (local) void engine.current?.setCamera(!local.cameraEnabled);
+    if (!local) return;
+    void engine.current?.setCamera(!local.cameraEnabled).catch((reason) => {
+      setScreenShareError(reason instanceof Error ? reason.message : "Could not toggle camera in this browser.");
+    });
   }, []);
   const toggleScreenShare = useCallback(async () => {
     const local = Object.values(useCallStore.getState().participants).find((participant) => participant.isLocal);

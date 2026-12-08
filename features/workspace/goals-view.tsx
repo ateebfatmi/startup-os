@@ -53,9 +53,11 @@ export function GoalsView({ workspaceId }: { workspaceId: string }) {
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (!title.trim() || !krTitle.trim() || !Number.isFinite(target) || target <= 0) return;
     setSaving(true);
+    setError(null);
     try {
-      await createObjective({ workspaceId, title, description, dueAt: dueAt || null, keyResultTitle: krTitle, targetValue: target });
+      await createObjective({ workspaceId, title: title.trim(), description: description.trim(), dueAt: dueAt || null, keyResultTitle: krTitle.trim(), targetValue: target });
       setOpen(false);
       setTitle(""); setDescription(""); setDueAt(""); setKrTitle(""); setTarget(100);
       await reload();
@@ -313,7 +315,7 @@ export function GoalsView({ workspaceId }: { workspaceId: string }) {
                     min="1"
                     required
                     value={extraKrTarget}
-                    onChange={(e) => setExtraKrTarget(Number(e.target.value))}
+                    onChange={(e) => { const n = Number(e.target.value); if (Number.isFinite(n)) setExtraKrTarget(Math.max(1, n)); }}
                     aria-label="Target value"
                     className="w-24 rounded-xl border border-black/10 px-2.5 py-1.5 text-xs outline-none focus:border-[#173f2b]"
                   />
@@ -348,7 +350,7 @@ export function GoalsView({ workspaceId }: { workspaceId: string }) {
         })}
       </div>
     )}
-    <Dialog open={open} title="Create an objective" onClose={() => setOpen(false)}><form className="space-y-4" onSubmit={submit}><Input label="Objective" value={title} onChange={setTitle} placeholder="Launch a lovable private beta" /><Input label="Description" value={description} onChange={setDescription} placeholder="What outcome matters and why?" /><label className="block text-sm font-semibold">Due date<input type="date" value={dueAt} onChange={(e) => setDueAt(e.target.value)} className="input mt-2" /></label><Input label="First key result" value={krTitle} onChange={setKrTitle} placeholder="Activate 20 startup teams" /><label className="block text-sm font-semibold">Target value<input type="number" min="1" value={target} onChange={(e) => setTarget(Number(e.target.value))} className="input mt-2" /></label><Button type="submit" className="w-full" disabled={saving || !title || !krTitle}>{saving ? <Loader2 className="animate-spin" size={17} /> : <Target size={17} />} Create objective</Button></form></Dialog>
+    <Dialog open={open} title="Create an objective" onClose={() => setOpen(false)}><form className="space-y-4" onSubmit={submit}><Input label="Objective" value={title} onChange={setTitle} placeholder="Launch a lovable private beta" /><Input label="Description" value={description} onChange={setDescription} placeholder="What outcome matters and why?" /><label className="block text-sm font-semibold">Due date<input type="date" value={dueAt} onChange={(e) => setDueAt(e.target.value)} className="input mt-2" /></label><Input label="First key result" value={krTitle} onChange={setKrTitle} placeholder="Activate 20 startup teams" /><label className="block text-sm font-semibold">Target value<input type="number" min="1" value={target} onChange={(e) => { const n = Number(e.target.value); if (Number.isFinite(n)) setTarget(Math.max(1, n)); }} className="input mt-2" /></label><Button type="submit" className="w-full" disabled={saving || !title.trim() || !krTitle.trim()}>{saving ? <Loader2 className="animate-spin" size={17} /> : <Target size={17} />} Create objective</Button></form></Dialog>
   </div>;
 }
 function Input({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (value: string) => void; placeholder: string }) { return <label className="block text-sm font-semibold">{label}<input required value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className="input mt-2" /></label>; }

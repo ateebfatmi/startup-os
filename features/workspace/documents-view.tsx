@@ -37,6 +37,7 @@ export function DocumentsView({ workspaceId }: { workspaceId: string }) {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<FileCategory>("all");
   const [deletingDoc, setDeletingDoc] = useState<WorkspaceDocument | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
@@ -49,11 +50,17 @@ export function DocumentsView({ workspaceId }: { workspaceId: string }) {
 
   useEffect(() => { void reload(); }, [reload]);
 
-  const upload = async (file?: File) => {
-    if (!file) return;
+  const upload = async (filesInput?: FileList | File | null) => {
+    const fileList = filesInput instanceof File ? [filesInput] : filesInput ? Array.from(filesInput) : [];
+    if (fileList.length === 0) return;
     setUploading(true);
     setError(null);
-    try { await uploadWorkspaceDocument(workspaceId, file); await reload(); }
+    try {
+      for (const file of fileList) {
+        await uploadWorkspaceDocument(workspaceId, file);
+      }
+      await reload();
+    }
     catch (cause) { setError(cause instanceof Error ? cause.message : "Upload failed"); }
     finally { setUploading(false); if (input.current) input.current.value = ""; }
   };
@@ -69,13 +76,16 @@ export function DocumentsView({ workspaceId }: { workspaceId: string }) {
   };
 
   const confirmRemove = async () => {
-    if (!deletingDoc) return;
+    if (!deletingDoc || deleting) return;
+    setDeleting(true);
     try {
       await deleteWorkspaceDocument(deletingDoc);
       setDeletingDoc(null);
       await reload();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Delete failed");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -93,8 +103,7 @@ export function DocumentsView({ workspaceId }: { workspaceId: string }) {
       onDrop={(e) => {
         e.preventDefault();
         setDragging(false);
-        const file = e.dataTransfer.files?.[0];
-        if (file) void upload(file);
+        if (e.dataTransfer.files?.length) void upload(e.dataTransfer.files);
       }}
     >
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -111,7 +120,7 @@ export function DocumentsView({ workspaceId }: { workspaceId: string }) {
             </div>
           )}
           <Button variant="outline" size="sm" onClick={() => void reload()} disabled={loading}><RefreshCw size={15} className={loading ? "animate-spin" : ""} /> Refresh</Button>
-          <input ref={input} type="file" className="hidden" onChange={(event) => void upload(event.target.files?.[0])} />
+          <input ref={input} type="file" multiple className="hidden" onChange={(event) => void upload(event.target.files)} />
           <Button onClick={() => input.current?.click()} disabled={uploading}>{uploading ? <Loader2 className="animate-spin" size={17} /> : <UploadCloud size={17} />} Upload file</Button>
         </div>
       </div>
@@ -179,18 +188,20 @@ export function DocumentsView({ workspaceId }: { workspaceId: string }) {
           })}
           {filteredDocs.length === 0 && (
             <div className="col-span-full rounded-2xl border border-dashed border-black/15 p-8 text-center text-sm text-[#68736b]">
-              No files match &ldquo;{query}&rdquo;.
+              {query.trim() ? <>No files match &ldquo;{query.trim()}&rdquo;.</> : "No files in this category yet."}
             </div>
           )}
         </div>
       )}
 
       {deletingDoc && (
-        <Dialog open title="Delete file?" onClose={() => setDeletingDoc(null)}>
+        <Dialog open title="Delete file?" onClose={() => !deleting && setDeletingDoc(null)}>
           <p className="text-sm text-[#68736b]">Remove <strong className="text-[#17211b]">{deletingDoc.fileName}</strong> from the workspace library?</p>
           <div className="mt-5 flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setDeletingDoc(null)}>Cancel</Button>
-            <Button className="bg-[#b64b3e] text-white hover:bg-[#9f3f34]" onClick={() => void confirmRemove()}>Delete</Button>
+            <Button variant="outline" disabled={deleting} onClick={() => setDeletingDoc(null)}>Cancel</Button>
+            <Button disabled={deleting} className="bg-[#b64b3e] text-white hover:bg-[#9f3f34]" onClick={() => void confirmRemove()}>
+              {deleting ? <Loader2 className="animate-spin" size={15} /> : "Delete"}
+            </Button>
           </div>
         </Dialog>
       )}

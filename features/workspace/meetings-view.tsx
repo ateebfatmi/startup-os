@@ -62,8 +62,9 @@ export function MeetingsView({ workspaceId }: { workspaceId: string }) {
     setSaving(true); setError(null);
     try {
       const start = new Date(startsAt);
-      await createMeeting({ workspaceId, title, agenda, startsAt: start.toISOString(), endsAt: new Date(start.getTime() + duration * 60_000).toISOString(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
-      setScheduleOpen(false); setTitle(""); setAgenda(""); await reload();
+      if (Number.isNaN(start.getTime())) throw new Error("Choose a valid meeting start date and time.");
+      await createMeeting({ workspaceId, title: title.trim(), agenda: agenda.trim(), startsAt: start.toISOString(), endsAt: new Date(start.getTime() + duration * 60_000).toISOString(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+      setScheduleOpen(false); setTitle(""); setAgenda(""); setStartsAt(""); await reload();
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not schedule meeting"); }
     finally { setSaving(false); }
   };
@@ -110,6 +111,10 @@ export function MeetingsView({ workspaceId }: { workspaceId: string }) {
     try {
       await deleteMeeting(workspaceId, meetingId);
       setConfirmDeleteMeetingId(null);
+      if (activeMeeting?.id === meetingId) {
+        setActiveMeeting(null);
+        setCollaborationNotice(null);
+      }
       await reload();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not remove meeting");

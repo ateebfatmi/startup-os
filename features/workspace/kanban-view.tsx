@@ -16,7 +16,7 @@ import {
   User,
   X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -90,6 +90,7 @@ export function KanbanView({
   const [loadingComments, setLoadingComments] = useState(false);
   const [commentBody, setCommentBody] = useState("");
   const [postingComment, setPostingComment] = useState(false);
+  const activeTaskIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -102,15 +103,23 @@ export function KanbanView({
     setLoadingComments(true);
     try {
       const data = await fetchTaskComments(workspaceId, taskId);
-      setComments(data);
-    } catch {
-      // ignore
+      if (activeTaskIdRef.current === taskId) {
+        setComments(data);
+      }
+    } catch (cause) {
+      if (activeTaskIdRef.current === taskId) {
+        setError(cause instanceof Error ? cause.message : "Could not load comments");
+      }
     } finally {
-      setLoadingComments(false);
+      if (activeTaskIdRef.current === taskId) {
+        setLoadingComments(false);
+      }
     }
   };
 
   const openTaskDetail = (task: TaskItem) => {
+    activeTaskIdRef.current = task.id;
+    setComments([]);
     setActiveTask(task);
     setConfirmDelete(false);
     void loadComments(task.id);
@@ -133,6 +142,9 @@ export function KanbanView({
       });
       setNewTitle("");
       setNewDescription("");
+      setNewPriority("medium");
+      setNewAssigneeId("");
+      setNewDueAt("");
       setCreateModalOpen(false);
       await reload();
     } catch (err: unknown) {
@@ -262,7 +274,7 @@ export function KanbanView({
           <Button variant="outline" size="sm" onClick={() => void reload()} disabled={loading}>
             <RefreshCw size={15} className={loading ? "animate-spin" : ""} /> Refresh
           </Button>
-          <Button onClick={() => { setNewStatus("todo"); setCreateModalOpen(true); }}>
+          <Button onClick={() => { setNewStatus("todo"); setNewProjectId(selectedProject !== "all" ? selectedProject : ""); setCreateModalOpen(true); }}>
             <Plus size={17} /> Add Task
           </Button>
         </div>

@@ -283,6 +283,9 @@ function Game2048({ soundEnabled }: { soundEnabled: boolean }) {
   // Keyboard navigation
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName?.toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select") return;
       if (["ArrowUp", "KeyW"].includes(e.code)) { e.preventDefault(); handleMove("up"); }
       else if (["ArrowDown", "KeyS"].includes(e.code)) { e.preventDefault(); handleMove("down"); }
       else if (["ArrowLeft", "KeyA"].includes(e.code)) { e.preventDefault(); handleMove("left"); }
@@ -424,15 +427,16 @@ function RetroSnakeGame({ soundEnabled }: { soundEnabled: boolean }) {
   }, []);
 
   const spawnFood = useCallback((currentSnake: SnakeSegment[]) => {
-    let newFood: SnakeSegment;
-    while (true) {
-      newFood = {
-        x: Math.floor(Math.random() * GRID_SIZE),
-        y: Math.floor(Math.random() * GRID_SIZE),
-      };
-      if (!currentSnake.some((s) => s.x === newFood.x && s.y === newFood.y)) break;
+    const freeCells: SnakeSegment[] = [];
+    for (let x = 0; x < GRID_SIZE; x++) {
+      for (let y = 0; y < GRID_SIZE; y++) {
+        if (!currentSnake.some((s) => s.x === x && s.y === y)) {
+          freeCells.push({ x, y });
+        }
+      }
     }
-    return newFood;
+    if (freeCells.length === 0) return currentSnake[0];
+    return freeCells[Math.floor(Math.random() * freeCells.length)];
   }, [GRID_SIZE]);
 
   const resetGame = useCallback(() => {
@@ -448,8 +452,8 @@ function RetroSnakeGame({ soundEnabled }: { soundEnabled: boolean }) {
     setScore(0);
     setIsGameOver(false);
     setIsPaused(false);
-    playChime();
-  }, [spawnFood]);
+    if (soundEnabled) playChime();
+  }, [soundEnabled, spawnFood]);
 
   // Main game loop
   useEffect(() => {
@@ -504,6 +508,9 @@ function RetroSnakeGame({ soundEnabled }: { soundEnabled: boolean }) {
   // Keyboard navigation
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName?.toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select") return;
       const cur = directionRef.current;
       if ((e.code === "ArrowUp" || e.code === "KeyW") && cur.y === 0) { e.preventDefault(); setDirection({ x: 0, y: -1 }); }
       else if ((e.code === "ArrowDown" || e.code === "KeyS") && cur.y === 0) { e.preventDefault(); setDirection({ x: 0, y: 1 }); }
@@ -570,6 +577,14 @@ function RetroSnakeGame({ soundEnabled }: { soundEnabled: boolean }) {
             );
           })}
         </div>
+
+        {/* Paused Overlay */}
+        {isPaused && !isGameOver && (
+          <div className="absolute inset-0 rounded-2xl bg-black/65 backdrop-blur-xs flex flex-col items-center justify-center gap-2 p-4">
+            <span className="text-lg font-black text-[#c8f560] uppercase tracking-widest">PAUSED</span>
+            <p className="text-[11px] text-white/75">Press Space to resume</p>
+          </div>
+        )}
 
         {/* Game Over Screen */}
         {isGameOver && (
