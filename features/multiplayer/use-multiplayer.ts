@@ -9,13 +9,28 @@ import { createTransport, setActiveMultiplayerTransport } from "./transport";
 
 const AVATAR_COLORS = ["#58a77b", "#6c86d9", "#d06fa9", "#e5a13e", "#7863c6"];
 
+function getSavedOutfitColor(): string | null {
+  try {
+    const rawOutfit = window.localStorage.getItem("crewvilla-avatar-outfit");
+    if (rawOutfit) {
+      const parsed = JSON.parse(rawOutfit) as { jacketColor?: unknown };
+      if (typeof parsed.jacketColor === "string" && /^#[0-9a-f]{6}$/i.test(parsed.jacketColor)) {
+        return parsed.jacketColor;
+      }
+    }
+  } catch {
+    // Ignore malformed outfit JSON
+  }
+  const savedColor = window.localStorage.getItem("crewvilla-avatar-color");
+  return savedColor && /^#[0-9a-f]{6}$/i.test(savedColor) ? savedColor : null;
+}
+
 function getSessionIdentity() {
   const storedId = window.sessionStorage.getItem("crewvilla-player-id");
   const id = storedId ?? crypto.randomUUID();
   if (!storedId) window.sessionStorage.setItem("crewvilla-player-id", id);
   const colorIndex = Array.from(id).reduce((total, char) => total + char.charCodeAt(0), 0) % AVATAR_COLORS.length;
-  const savedColor = window.localStorage.getItem("crewvilla-avatar-color");
-  const color = savedColor && /^#[0-9a-f]{6}$/i.test(savedColor) ? savedColor : AVATAR_COLORS[colorIndex];
+  const color = getSavedOutfitColor() ?? AVATAR_COLORS[colorIndex];
   return { id, name: window.localStorage.getItem("crewvilla-display-name") || "Teammate", color };
 }
 
@@ -23,6 +38,7 @@ export function useMultiplayer(workspaceId: string) {
   useEffect(() => {
     const identity = getSessionIdentity();
     const store = useOfficeStore.getState();
+    store.clearRemotePlayers();
     store.setPlayerIdentity(identity);
     const transport = createTransport(workspaceId, identity.id);
     setActiveMultiplayerTransport(transport);
@@ -71,6 +87,7 @@ export function useMultiplayer(workspaceId: string) {
     return () => {
       disposed = true;
       setActiveMultiplayerTransport(null);
+      useOfficeStore.getState().clearRemotePlayers();
       window.clearInterval(publishTimer);
       window.clearInterval(pruneTimer);
       void transport.disconnect();

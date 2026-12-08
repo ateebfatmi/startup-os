@@ -49,5 +49,8 @@ describe("proximity grouping", () => {
     expect(computeSpatialGain(2.6)).toBeLessThan(0.7);
     expect(computeSpatialGain(4.4)).toBe(0);
     expect(computeSpatialGain(20, 4.4, true)).toBe(1);
+    expect(computeSpatialGain(Number.NaN)).toBe(1);
+    expect(computeSpatialGain(-1)).toBe(1);
+    expect(computeSpatialGain(2.0, 0.8)).toBe(0);
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Hash, Lock, Send, Smile, MessageSquare, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -42,6 +42,8 @@ export function ChatView({
   const [inputContent, setInputContent] = useState("");
   const [channelQuery, setChannelQuery] = useState("");
   const [messageQuery, setMessageQuery] = useState("");
+  const [chatError, setChatError] = useState<string | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [newChannelOpen, setNewChannelOpen] = useState(false);
   const [newChannelName, setNewChannelName] = useState("");
@@ -108,6 +110,16 @@ export function ChatView({
   const visibleChannels = channels.filter((c) => !queryLower || c.name.toLowerCase().includes(queryLower));
   const visibleContacts = contacts.filter((c) => !queryLower || c.name.toLowerCase().includes(queryLower));
   const activeMessages = getConversationMessages(messages, activeTarget, currentUserId);
+  const filteredMessages = useMemo(() => {
+    const q = messageQuery.trim().toLowerCase();
+    return q
+      ? activeMessages.filter((msg) => `${msg.senderName} ${msg.content}`.toLowerCase().includes(q))
+      : activeMessages;
+  }, [activeMessages, messageQuery]);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [activeTarget.id, activeTarget.kind, filteredMessages.length]);
 
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
@@ -128,6 +140,7 @@ export function ChatView({
     };
     setMessages((prev) => [...prev, optimistic]);
     setInputContent("");
+    setChatError(null);
 
     const persistPromise = activeContact
       ? sendWorkspaceDirectMessage(workspaceId, {
@@ -142,9 +155,15 @@ export function ChatView({
           senderName: displayName || "You",
         });
 
-    void persistPromise.then((persisted) => {
-      setMessages((prev) => prev.map((m) => (m.id === optimisticId ? persisted : m)));
-    });
+    void persistPromise
+      .then((persisted) => {
+        setMessages((prev) => prev.map((m) => (m.id === optimisticId ? persisted : m)));
+      })
+      .catch((error) => {
+        setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
+        setInputContent(content);
+        setChatError(error instanceof Error ? error.message : "Failed to send message. Please retry.");
+      });
   };
 
   const toggleReaction = (messageId: string, emoji: string) => {
@@ -319,26 +338,39 @@ export function ChatView({
 
         {/* Message List */}
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
-          {activeMessages.filter((msg) => !messageQuery.trim() || `${msg.senderName} ${msg.content}`.toLowerCase().includes(messageQuery.trim().toLowerCase())).length === 0 ? (
+          {filteredMessages.length === 0 ? (
             <div className="grid h-full place-items-center text-center">
               <div className="max-w-xs space-y-2">
                 <div className="mx-auto grid h-11 w-11 place-items-center rounded-2xl bg-[#f7f5ee] text-[#173f2b]">
-                  {activeContact ? <MessageSquare size={18} /> : activeChannel?.isPrivate ? <Lock size={18} /> : <Hash size={18} />}
+                  {messageQuery.trim() ? <Search size={18} /> : activeContact ? <MessageSquare size={18} /> : activeChannel?.isPrivate ? <Lock size={18} /> : <Hash size={18} />}
                 </div>
                 <p className="text-sm font-bold text-[#17211b]">
-                  {activeContact ? `Direct message with ${activeContact.name}` : `Welcome to #${activeChannel?.name}`}
+                  {messageQuery.trim()
+                    ? "No matching messages"
+                    : activeContact
+                    ? `Direct message with ${activeContact.name}`
+                    : `Welcome to #${activeChannel?.name}`}
                 </p>
                 <p className="text-xs text-[#68736b]">
-                  {activeContact
+                  {messageQuery.trim()
+                    ? `Nothing matched "${messageQuery.trim()}" in this conversation.`
+                    : activeContact
                     ? "Start a 1-on-1 conversation with your teammate."
                     : activeChannel?.description || "Send the first message to kick off the conversation."}
                 </p>
+                {messageQuery.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => setMessageQuery("")}
+                    className="rounded-lg border border-black/10 px-3 py-1 text-xs font-semibold text-[#173f2b] hover:bg-black/5 cursor-pointer"
+                  >
+                    Clear search
+                  </button>
+                )}
               </div>
             </div>
           ) : (
-            activeMessages
-              .filter((msg) => !messageQuery.trim() || `${msg.senderName} ${msg.content}`.toLowerCase().includes(messageQuery.trim().toLowerCase()))
-              .map((msg) => (
+            filteredMessages.map((msg) => (
               <div key={msg.id} className="flex items-start gap-3 group rounded-2xl p-2 -mx-2 hover:bg-black/[.02] transition">
                 <div className="h-9 w-9 shrink-0 rounded-xl bg-[#173f2b] text-[#c8f560] font-bold grid place-items-center text-xs">
                   {msg.senderName.slice(0, 2).toUpperCase()}
@@ -389,7 +421,21 @@ export function ChatView({
               </div>
             ))
           )}
+          <div ref={messagesEndRef} />
         </div>
+
+        {chatError && (
+          <div className="flex items-center justify-between gap-2 border-t border-red-200 bg-red-50 px-4 py-2 text-xs text-red-700">
+            <span>{chatError}</span>
+            <button
+              type="button"
+              onClick={() => setChatError(null)}
+              className="font-semibold underline cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
 
         {/* Composer */}
         <form onSubmit={handleSend} className="p-3 border-t border-black/10 flex items-center gap-2 bg-[#fffdf7]">

@@ -32,6 +32,7 @@ export function SpatialChatDrawer({
   const [sendError, setSendError] = useState<string | null>(null);
   const playerRoomId = useOfficeStore((state) => state.player.roomId);
   const endRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -67,6 +68,19 @@ export function SpatialChatDrawer({
 
   const activeChannel = channels.find((c) => c.id === activeChannelId) || channels[0];
   const visibleMessages = messages.filter((m) => m.channelId === activeChannel?.id).slice(-30);
+
+  useEffect(() => {
+    if (!open) return;
+    const focusTimer = window.setTimeout(() => inputRef.current?.focus(), 60);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.clearTimeout(focusTimer);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, onClose]);
 
   useEffect(() => {
     if (open) {
@@ -200,6 +214,7 @@ export function SpatialChatDrawer({
           <MapPin size={13} />
         </button>
         <input
+          ref={inputRef}
           type="text"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}

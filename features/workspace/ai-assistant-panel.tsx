@@ -137,9 +137,15 @@ export function AIAssistantPanel({ tasks, addTask, workspaceName }: Props) {
 
   const handleCopy = async () => {
     if (!output) return;
-    await navigator.clipboard.writeText(output);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 2_000);
+    try {
+      await navigator.clipboard.writeText(output);
+      setCopied(true);
+      window.setTimeout(() => {
+        if (active.current) setCopied(false);
+      }, 2_000);
+    } catch {
+      setError("Clipboard access is blocked in this browser context.");
+    }
   };
 
   const downloadMarkdown = () => {

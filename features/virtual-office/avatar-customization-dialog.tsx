@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Glasses, Sparkles, User, Palette, Shield } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -54,6 +54,15 @@ export function AvatarCustomizationDialog({
   const [selectedSkin, setSelectedSkin] = useState(avatarOutfit.skinTone || "#cda077");
   const [hasGlasses, setHasGlasses] = useState(avatarOutfit.glasses ?? true);
   const [saved, setSaved] = useState(false);
+  const saveTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -69,10 +78,12 @@ export function AvatarCustomizationDialog({
 
   const cleanName = customName.trim() || displayName || "Teammate";
 
-  const handleSave = () => {
+  const handleSave = (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (typeof window !== "undefined") {
       try {
         window.localStorage.setItem("crewvilla-display-name", cleanName);
+        window.localStorage.setItem("crewvilla-avatar-color", selectedColor);
       } catch {
         // Ignore storage errors
       }
@@ -85,7 +96,10 @@ export function AvatarCustomizationDialog({
       glasses: hasGlasses,
     });
     setSaved(true);
-    setTimeout(() => {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+    }
+    saveTimerRef.current = window.setTimeout(() => {
       setSaved(false);
       onClose();
     }, 450);
@@ -93,7 +107,7 @@ export function AvatarCustomizationDialog({
 
   return (
     <Dialog open title="Customize Your 3D Avatar" onClose={onClose}>
-      <div className="space-y-6">
+      <form onSubmit={handleSave} className="space-y-6">
         <div className="flex items-center gap-4 rounded-2xl bg-[#173f2b] p-4 text-[#f5f0e4]">
           <div
             className="grid h-14 w-14 place-items-center rounded-2xl text-xl font-bold shadow-md transition-colors"
@@ -123,6 +137,7 @@ export function AvatarCustomizationDialog({
             {HOODIE_COLORS.map((item) => (
               <button
                 key={item.id}
+                type="button"
                 onClick={() => setSelectedColor(item.color)}
                 className={`group flex flex-col items-center gap-1.5 rounded-xl p-2 transition cursor-pointer border ${
                   selectedColor === item.color
@@ -171,6 +186,7 @@ export function AvatarCustomizationDialog({
             {SKIN_TONES.map((item) => (
               <button
                 key={item.id}
+                type="button"
                 onClick={() => setSelectedSkin(item.color)}
                 className={`group flex flex-col items-center gap-1.5 rounded-xl p-2 transition cursor-pointer border ${
                   selectedSkin === item.color
@@ -201,6 +217,7 @@ export function AvatarCustomizationDialog({
             {HAIR_COLORS.map((item) => (
               <button
                 key={item.id}
+                type="button"
                 onClick={() => setSelectedHair(item.color)}
                 className={`group flex flex-col items-center gap-1.5 rounded-xl p-2 transition cursor-pointer border ${
                   selectedHair === item.color
@@ -212,7 +229,9 @@ export function AvatarCustomizationDialog({
                   className="h-7 w-7 rounded-full shadow-sm flex items-center justify-center"
                   style={{ backgroundColor: item.color }}
                 >
-                  {selectedHair === item.color && <Check size={14} className="text-white" />}
+                  {selectedHair === item.color && (
+                    <Check size={14} className={item.id === "platinum" || item.id === "blonde" ? "text-black" : "text-white"} />
+                  )}
                 </div>
                 <span className="text-[10px] text-[#68736b] truncate w-full text-center">
                   {item.label}
@@ -257,6 +276,7 @@ export function AvatarCustomizationDialog({
             {(["available", "focus", "do_not_disturb", "away"] as const).map((status) => (
               <button
                 key={status}
+                type="button"
                 onClick={() => setAvatarStatus(status)}
                 className={`rounded-xl border p-2 text-xs font-bold capitalize transition cursor-pointer ${
                   avatarStatus === status
@@ -271,14 +291,14 @@ export function AvatarCustomizationDialog({
         </div>
 
         <div className="flex items-center justify-end gap-2 pt-2 border-t border-black/10">
-          <Button variant="outline" onClick={onClose}>
+          <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={handleSave} className="bg-[#173f2b] text-[#c8f560] hover:bg-[#102f21]">
+          <Button type="submit" className="bg-[#173f2b] text-[#c8f560] hover:bg-[#102f21]">
             {saved ? "Saved!" : "Save Changes"}
           </Button>
         </div>
-      </div>
+      </form>
     </Dialog>
   );
 }

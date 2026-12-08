@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useOfficeStore } from "@/features/virtual-office/store";
 import type { PlayerSnapshot } from "@/features/virtual-office/types";
 import type { HuddleController } from "./use-huddle";
@@ -73,22 +73,32 @@ export function computeProximityGroup(
 export function useProximityAudio(huddle: HuddleController) {
   const [enabled, setEnabled] = useState(false);
   const [group, setGroup] = useState<ProximityGroup>(null);
+  const groupRef = useRef<ProximityGroup>(null);
   const inSpotlight = useOfficeStore((state) => state.inSpotlight);
 
   useEffect(() => {
     const sample = () => {
       const state = useOfficeStore.getState();
       const players = [state.player, ...Object.values(state.remotePlayers)];
-      const next = computeProximityGroup(players, state.player.id, group, {
+      const next = computeProximityGroup(players, state.player.id, groupRef.current, {
         paused: state.isGhost || state.avatarStatus === "do_not_disturb",
         spotlightActive: state.inSpotlight,
         enterRadius: state.isQuietMode ? 1.15 : ENTER_RADIUS,
         exitRadius: state.isQuietMode ? 1.65 : EXIT_RADIUS,
       });
-      setGroup((current) => current?.roomId === next?.roomId && current?.names.join("|") === next?.names.join("|") ? current : next);
+      if (
+        groupRef.current?.roomId === next?.roomId &&
+        groupRef.current?.names.join("|") === next?.names.join("|")
+      ) {
+        return;
+      }
+      groupRef.current = next;
+      setGroup(next);
     };
-    sample(); const timer = window.setInterval(sample, 350); return () => window.clearInterval(timer);
-  }, [group]);
+    sample();
+    const timer = window.setInterval(sample, 350);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const { activeRoomId, join, leave, status } = huddle;
   useEffect(() => {

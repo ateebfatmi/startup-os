@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Monitor, MonitorPlay, Square, ChevronLeft, ChevronRight, Maximize2, Radio,
-  Sparkles, Smile, GitPullRequest, GitMerge, Check, DollarSign, Flame, Clock,
-  Lock, Globe, Bell, Volume2, VolumeX, Eye, Ghost, Music, Gamepad2, X, Navigation
+  MonitorPlay, Square, ChevronLeft, ChevronRight, Maximize2, Radio,
+  GitPullRequest, GitMerge, Check, Clock,
+  Lock, Globe, Bell, Volume2, VolumeX, Ghost, X, Navigation
 } from "lucide-react";
 import { useOfficeStore } from "./store";
 import { startScreenShare, stopScreenShare } from "./screen-share";
@@ -26,7 +26,6 @@ export function SpatialOverlays({ displayName }: { displayName: string }) {
   const nextBoardroomSlide = useOfficeStore((state) => state.nextBoardroomSlide);
   const prevBoardroomSlide = useOfficeStore((state) => state.prevBoardroomSlide);
   const triggerEmote = useOfficeStore((state) => state.triggerEmote);
-  const startupMetrics = useOfficeStore((state) => state.startupMetrics);
   const nearbyAction = useOfficeStore((state) => state.nearbyAction);
   const openPanel = useOfficeStore((state) => state.openPanel);
   const openAITeammate = useOfficeStore((state) => state.openAITeammate);
@@ -68,7 +67,6 @@ export function SpatialOverlays({ displayName }: { displayName: string }) {
   const [showEmoteWheel, setShowEmoteWheel] = useState(false);
   const [showPRModal, setShowPRModal] = useState(false);
   const [showFullscreenTV, setShowFullscreenTV] = useState(false);
-  const [showArcadeModal, setShowArcadeModal] = useState(false);
   const activeWorkspaceId = useOfficeStore((state) => state.activeWorkspaceId);
   const connectionState = useOfficeStore((state) => state.connectionState);
   const transportLabel = useOfficeStore((state) => state.transportLabel);
@@ -93,7 +91,7 @@ export function SpatialOverlays({ displayName }: { displayName: string }) {
   // Check proximity to Conference Room
   const inBoardroom = currentRoom?.id === "conference-room";
 
-  const executeInteraction = () => {
+  const executeInteraction = useCallback(() => {
     if (!nearbyAction) return;
     if (nearbyAction.teammateId) {
       playChime();
@@ -119,7 +117,7 @@ export function SpatialOverlays({ displayName }: { displayName: string }) {
       playChime();
       openPanel(nearbyAction.kind);
     }
-  };
+  }, [nearbyAction, openAITeammate, openPanel, setIsCaffeinated, toggleLofi, triggerEmote]);
 
   // Listen for Z key to toggle Emote Wheel, X or E to interact
   useEffect(() => {
@@ -130,7 +128,21 @@ export function SpatialOverlays({ displayName }: { displayName: string }) {
         setShowFullscreenTV(false);
         return;
       }
-      if (["input", "textarea"].includes((e.target as HTMLElement)?.tagName?.toLowerCase())) return;
+      const targetEl = e.target as HTMLElement | null;
+      const tag = targetEl?.tagName?.toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select" || targetEl?.isContentEditable) return;
+      if (showFullscreenTV) {
+        if (e.key === "ArrowRight") {
+          nextBoardroomSlide();
+          playSlideClick();
+          return;
+        }
+        if (e.key === "ArrowLeft") {
+          prevBoardroomSlide();
+          playSlideClick();
+          return;
+        }
+      }
       if (e.key.toLowerCase() === "z") {
         setShowEmoteWheel((prev) => !prev);
       }
@@ -140,7 +152,7 @@ export function SpatialOverlays({ displayName }: { displayName: string }) {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [nearbyAction, openPanel, openAITeammate, setIsCaffeinated, toggleLofi]);
+  }, [executeInteraction, nearbyAction, nextBoardroomSlide, prevBoardroomSlide, showFullscreenTV]);
 
   const emotes = [
     { emoji: "🚀", label: "Ship it!" },
@@ -173,7 +185,6 @@ export function SpatialOverlays({ displayName }: { displayName: string }) {
       void moveTask(syncedTaskId, "Done").catch(() => {});
     }
     playChime();
-    triggerEmote("🎉");
     triggerEmote("🚀");
   };
 
@@ -506,7 +517,12 @@ export function SpatialOverlays({ displayName }: { displayName: string }) {
 
       {/* 4. GitHub PR Review Modal */}
       {showPRModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowPRModal(false);
+          }}
+        >
           <div className="w-full max-w-lg rounded-3xl border border-black/10 bg-[#fffdf7] p-6 shadow-2xl animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between border-b border-black/10 pb-4">
               <div className="flex items-center gap-2.5">
@@ -519,8 +535,10 @@ export function SpatialOverlays({ displayName }: { displayName: string }) {
                 </div>
               </div>
               <button
+                type="button"
+                aria-label="Close Pull Requests modal"
                 onClick={() => setShowPRModal(false)}
-                className="rounded-lg p-1.5 text-[#68736b] hover:bg-black/5"
+                className="rounded-lg p-1.5 text-[#68736b] hover:bg-black/5 cursor-pointer"
               >
                 ✕
               </button>
