@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { hasSupabaseConfig } from "@/lib/supabase/client";
 import {
@@ -75,7 +76,7 @@ export async function POST(request: Request) {
       .select("role")
       .eq("workspace_id", validated.workspaceId)
       .eq("user_id", user.id)
-      .single();
+      .maybeSingle();
 
     if (!membership || !["owner", "admin"].includes(membership.role)) {
       return NextResponse.json({ error: "Unauthorized: Only owners and admins can create invitations" }, { status: 403 });
@@ -103,7 +104,9 @@ export async function POST(request: Request) {
       inviteUrl: `${origin}/invite/accept?token=${rawToken}`,
     });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Failed to create invitation";
+    const message = err instanceof z.ZodError
+      ? err.issues[0]?.message || "Invalid invitation payload"
+      : err instanceof Error ? err.message : "Failed to create invitation";
     return NextResponse.json({ error: message }, { status: 400 });
   }
 }
@@ -129,7 +132,7 @@ export async function DELETE(request: Request) {
       .select("role")
       .eq("workspace_id", validated.workspaceId)
       .eq("user_id", user.id)
-      .single();
+      .maybeSingle();
 
     if (!membership || !["owner", "admin"].includes(membership.role)) {
       return NextResponse.json({ error: "Unauthorized: Only owners and admins can revoke invitations" }, { status: 403 });
@@ -144,7 +147,9 @@ export async function DELETE(request: Request) {
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
     return NextResponse.json({ success: true });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Failed to revoke invitation";
+    const message = err instanceof z.ZodError
+      ? err.issues[0]?.message || "Invalid revoke request"
+      : err instanceof Error ? err.message : "Failed to revoke invitation";
     return NextResponse.json({ error: message }, { status: 400 });
   }
 }

@@ -25,4 +25,13 @@ describe("resolveMovement", () => {
     expect(collider.width).toBeCloseTo(1.35);
     expect(collider.depth).toBeCloseTo(3.6);
   });
+
+  it("allows passing through furniture in ghost mode while respecting bounds", () => {
+    const collider = [{ id: "desk", x: 2, z: 0, width: 1, depth: 1 }];
+    expect(resolveMovement({ x: 1, z: 0 }, { x: 1.3, z: 0 }, collider, true)).toEqual({ x: 1.3, z: 0 });
+    expect(resolveMovement({ x: 0, z: 0 }, { x: -99, z: 99 }, collider, true)).toEqual({
+      x: OFFICE_BOUNDS.minX,
+      z: OFFICE_BOUNDS.maxZ,
+    });
+  });
 });

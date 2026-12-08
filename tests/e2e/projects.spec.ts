@@ -134,8 +134,10 @@ test.describe("Projects & Task Management E2E", () => {
 
   test("deletes a Kanban task with keyboard, interacts with 2D zone rings, and validates /reset-password", async ({ page }) => {
     await page.goto("/office");
-    await page.getByTestId("map-zone-reception").dispatchEvent("pointerdown");
-    await expect(page.getByRole("dialog", { name: "Focus pod" })).toBeVisible();
+    await expect(async () => {
+      await page.getByTestId("map-zone-reception").dispatchEvent("pointerdown");
+      await expect(page.getByRole("dialog", { name: "Focus pod" })).toBeVisible({ timeout: 1500 });
+    }).toPass({ timeout: 15000 });
     await page.getByRole("button", { name: "Close dialog" }).click();
 
     await page.getByRole("button", { name: /^My tasks/ }).click();

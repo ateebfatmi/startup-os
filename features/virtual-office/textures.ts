@@ -16,6 +16,7 @@ let cachedTravertinePromenade: THREE.CanvasTexture | null = null;
 let cachedCodeScreen: THREE.CanvasTexture | null = null;
 let cachedDashboardScreen: THREE.CanvasTexture | null = null;
 let cachedDesignScreen: THREE.CanvasTexture | null = null;
+let cachedBookshelfSpine: THREE.CanvasTexture | null = null;
 
 /**
  * 1. Warm Oak Hardwood Planks (The classic Gather.town office floor)
@@ -432,6 +433,7 @@ export function getDashboardScreenTexture(): THREE.CanvasTexture {
  * 7. Bookshelf Spine Texture (Colorful realistic book spines for the library wall)
  */
 export function getBookshelfSpineTexture(): THREE.CanvasTexture {
+  if (cachedBookshelfSpine) return cachedBookshelfSpine;
   if (typeof document === "undefined") return new THREE.CanvasTexture(new ImageData(1, 1));
 
   const canvas = document.createElement("canvas");
@@ -482,5 +484,6 @@ export function getBookshelfSpineTexture(): THREE.CanvasTexture {
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.generateMipmaps = true;
+  cachedBookshelfSpine = texture;
   return texture;
 }

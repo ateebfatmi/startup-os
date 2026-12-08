@@ -138,6 +138,8 @@ export function AvatarCustomizationDialog({
               <button
                 key={item.id}
                 type="button"
+                aria-label={`${item.label} hoodie color`}
+                aria-pressed={selectedColor === item.color}
                 onClick={() => setSelectedColor(item.color)}
                 className={`group flex flex-col items-center gap-1.5 rounded-xl p-2 transition cursor-pointer border ${
                   selectedColor === item.color
@@ -187,6 +189,8 @@ export function AvatarCustomizationDialog({
               <button
                 key={item.id}
                 type="button"
+                aria-label={`${item.label} skin tone`}
+                aria-pressed={selectedSkin === item.color}
                 onClick={() => setSelectedSkin(item.color)}
                 className={`group flex flex-col items-center gap-1.5 rounded-xl p-2 transition cursor-pointer border ${
                   selectedSkin === item.color
@@ -218,6 +222,8 @@ export function AvatarCustomizationDialog({
               <button
                 key={item.id}
                 type="button"
+                aria-label={`${item.label} hair color`}
+                aria-pressed={selectedHair === item.color}
                 onClick={() => setSelectedHair(item.color)}
                 className={`group flex flex-col items-center gap-1.5 rounded-xl p-2 transition cursor-pointer border ${
                   selectedHair === item.color
@@ -253,6 +259,7 @@ export function AvatarCustomizationDialog({
           <button
             type="button"
             role="switch"
+            aria-label="Toggle acetate glasses"
             aria-checked={hasGlasses}
             onClick={() => setHasGlasses((v) => !v)}
             className={`relative h-6 w-11 rounded-full transition-colors cursor-pointer ${
@@ -277,6 +284,7 @@ export function AvatarCustomizationDialog({
               <button
                 key={status}
                 type="button"
+                aria-pressed={avatarStatus === status}
                 onClick={() => setAvatarStatus(status)}
                 className={`rounded-xl border p-2 text-xs font-bold capitalize transition cursor-pointer ${
                   avatarStatus === status

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { hasSupabaseConfig } from "@/lib/supabase/client";
 import {
@@ -68,7 +69,9 @@ export async function PATCH(request: Request) {
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
     return NextResponse.json({ success: true });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Failed to update member role";
+    const message = err instanceof z.ZodError
+      ? err.issues[0]?.message || "Invalid member update payload"
+      : err instanceof Error ? err.message : "Failed to update member role";
     return NextResponse.json({ error: message }, { status: 400 });
   }
 }
@@ -97,7 +100,9 @@ export async function DELETE(request: Request) {
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
     return NextResponse.json({ success: true });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Failed to remove member";
+    const message = err instanceof z.ZodError
+      ? err.issues[0]?.message || "Invalid remove member request"
+      : err instanceof Error ? err.message : "Failed to remove member";
     return NextResponse.json({ error: message }, { status: 400 });
   }
 }
