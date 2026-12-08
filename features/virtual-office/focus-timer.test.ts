@@ -57,4 +57,43 @@ describe("persistent focus timer & SFX preferences", () => {
     setSfxMuted(false);
     expect(isSfxMuted()).toBe(false);
   });
+
+  it("clamps focus duration, deduplicates/caps office objects at 25, and resets transient state", () => {
+    const store = useOfficeStore.getState();
+
+    store.setFocusDuration(0);
+    expect(useOfficeStore.getState().focusDurationMinutes).toBe(1);
+    store.setFocusDuration(999);
+    expect(useOfficeStore.getState().focusDurationMinutes).toBe(120);
+
+    store.setOfficeObjects([]);
+    for (let i = 0; i < 30; i++) {
+      store.addOfficeObject({
+        id: `obj-${i}`,
+        assetKey: "planter",
+        transform: { x: i, y: 0, z: 0, rotationY: 0, scale: 1 },
+        interaction: null,
+      });
+    }
+    store.addOfficeObject({
+      id: "obj-0",
+      assetKey: "planter",
+      transform: { x: 99, y: 0, z: 0, rotationY: 0, scale: 1 },
+      interaction: null,
+    });
+    expect(useOfficeStore.getState().officeObjects).toHaveLength(25);
+
+    store.rotateOfficeObject("obj-0");
+    expect(useOfficeStore.getState().officeObjects[0].transform.rotationY).toBeCloseTo(Math.PI / 2, 5);
+
+    store.triggerEmote("🚀");
+    store.setFollowingPlayerId("peer-1");
+    store.setActiveWorkspaceId("ws-wave45-next");
+    const afterReset = useOfficeStore.getState();
+    expect(afterReset.recentEmotes).toHaveLength(0);
+    expect(afterReset.followingPlayerId).toBeNull();
+    expect(afterReset.activeAITeammate).toBeNull();
+    afterReset.setOfficeObjects([]);
+    afterReset.setActiveWorkspaceId(null);
+  });
 });

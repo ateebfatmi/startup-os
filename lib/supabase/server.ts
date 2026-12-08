@@ -10,7 +10,11 @@ export async function createSupabaseServerClient() {
     cookies: {
       getAll: () => cookieStore.getAll(),
       setAll: (values: Parameters<SetAllCookies>[0]) => {
-        values.forEach(({ name, value, options }) => cookieStore.set(name, value, options));
+        try {
+          values.forEach(({ name, value, options }) => cookieStore.set(name, value, options));
+        } catch {
+          // Calling set inside a Server Component render is a no-op; middleware handles session refresh.
+        }
       },
     },
   });

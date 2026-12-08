@@ -788,7 +788,7 @@ function RemotePlayer({
   useFrame((_, delta) => {
     if (!group.current) return;
     const dist = group.current.position.distanceTo(targetPosition.current);
-    motion.current = dist / Math.max(delta, 0.001);
+    motion.current = Math.min(8, dist / Math.max(delta, 0.001));
 
     group.current.position.lerp(targetPosition.current, 1 - Math.exp(-delta * 10));
     const difference = Math.atan2(Math.sin(targetRotation.current - group.current.rotation.y), Math.cos(targetRotation.current - group.current.rotation.y));
@@ -1949,6 +1949,12 @@ function BoardroomScreen() {
     tex.minFilter = THREE.LinearMipmapLinearFilter;
     return { canvas, tex };
   }, []);
+
+  useEffect(() => {
+    return () => {
+      screenTexture?.tex.dispose();
+    };
+  }, [screenTexture]);
 
   useEffect(() => {
     if (!screenTexture) return;

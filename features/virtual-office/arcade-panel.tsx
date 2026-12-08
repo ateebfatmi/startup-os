@@ -229,7 +229,10 @@ function Game2048({ soundEnabled }: { soundEnabled: boolean }) {
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem("crewvilla-2048-best");
-      if (saved) setBestScore(parseInt(saved, 10));
+      if (saved) {
+        const parsed = Number.parseInt(saved, 10);
+        if (Number.isFinite(parsed) && parsed > 0) setBestScore(parsed);
+      }
     } catch {
       // storage unavailable
     }
@@ -241,8 +244,8 @@ function Game2048({ soundEnabled }: { soundEnabled: boolean }) {
     setScore(0);
     setGameOver(false);
     setHasWon(false);
-    playChime();
-  }, []);
+    if (soundEnabled) playChime();
+  }, [soundEnabled]);
 
   const handleMove = useCallback((dir: "left" | "right" | "up" | "down") => {
     if (gameOver) return;

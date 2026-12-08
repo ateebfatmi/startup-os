@@ -363,6 +363,7 @@ export function KanbanView({
           <div className="flex items-center gap-2 rounded-xl border border-black/15 bg-white px-2.5 py-1 min-w-[200px]">
             <Search size={14} className="text-[#68736b]" />
             <input
+              aria-label="Search tasks"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search tasks…"
@@ -379,7 +380,7 @@ export function KanbanView({
             <AlertCircle size={18} />
             <span>{error || recordsError}</span>
           </div>
-          <button onClick={() => setError(null)}>
+          <button type="button" aria-label="Dismiss error" onClick={() => setError(null)}>
             <X size={16} />
           </button>
         </div>
@@ -470,7 +471,14 @@ export function KanbanView({
                     colTasks.map((t) => (
                       <article
                         key={t.id}
+                        tabIndex={0}
                         draggable
+                        onKeyDown={(e) => {
+                          if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) {
+                            e.preventDefault();
+                            openTaskDetail(t);
+                          }
+                        }}
                         onDragStart={(e) => {
                           e.dataTransfer.setData("text/plain", t.id);
                           e.dataTransfer.effectAllowed = "move";

@@ -152,7 +152,7 @@ export function TeamView({ workspaceId }: { workspaceId: string }) {
               <AlertCircle size={18} className="shrink-0" />
               <span>{error}</span>
             </div>
-            <button onClick={clearMessages} aria-label="Dismiss error">
+            <button type="button" onClick={clearMessages} aria-label="Dismiss error">
               <X size={16} />
             </button>
           </motion.div>
@@ -168,7 +168,7 @@ export function TeamView({ workspaceId }: { workspaceId: string }) {
               <Check size={18} className="shrink-0" />
               <span>{actionSuccess}</span>
             </div>
-            <button onClick={clearMessages} aria-label="Dismiss message">
+            <button type="button" onClick={clearMessages} aria-label="Dismiss message">
               <X size={16} />
             </button>
           </motion.div>
@@ -178,8 +178,10 @@ export function TeamView({ workspaceId }: { workspaceId: string }) {
       {/* Main Tabs */}
       <div className="flex border-b border-black/10">
         <button
+          type="button"
+          aria-pressed={activeTab === "members"}
           onClick={() => setActiveTab("members")}
-          className={`flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold transition ${
+          className={`flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold transition cursor-pointer ${
             activeTab === "members"
               ? "border-[#173f2b] text-[#173f2b]"
               : "border-transparent text-[#68736b] hover:text-[#17211b]"
@@ -188,8 +190,10 @@ export function TeamView({ workspaceId }: { workspaceId: string }) {
           <Users size={18} /> Active Members ({members.length})
         </button>
         <button
+          type="button"
+          aria-pressed={activeTab === "invitations"}
           onClick={() => setActiveTab("invitations")}
-          className={`flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold transition ${
+          className={`flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold transition cursor-pointer ${
             activeTab === "invitations"
               ? "border-[#173f2b] text-[#173f2b]"
               : "border-transparent text-[#68736b] hover:text-[#17211b]"
@@ -221,7 +225,12 @@ export function TeamView({ workspaceId }: { workspaceId: string }) {
           )}
           {filteredMembers.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-black/15 bg-white/50 p-8 text-center text-sm text-[#68736b]">
-              {members.length ? "No teammates match your search." : "No workspace members found."}
+              <p>{members.length ? "No teammates match your search." : "No workspace members found."}</p>
+              {members.length > 0 && memberQuery.trim() && (
+                <Button type="button" variant="ghost" size="sm" className="mt-2" onClick={() => setMemberQuery("")}>
+                  Clear search
+                </Button>
+              )}
             </div>
           ) : (
             filteredMembers.map((member) => {
@@ -270,10 +279,11 @@ export function TeamView({ workspaceId }: { workspaceId: string }) {
 
                     {confirmRemoveId === member.userId ? (
                       <div className="flex items-center gap-1">
-                        <Button variant="ghost" size="sm" onClick={() => setConfirmRemoveId(null)}>
+                        <Button type="button" variant="ghost" size="sm" onClick={() => setConfirmRemoveId(null)}>
                           Cancel
                         </Button>
                         <Button
+                          type="button"
                           size="sm"
                           onClick={() => {
                             setConfirmRemoveId(null);
@@ -286,6 +296,7 @@ export function TeamView({ workspaceId }: { workspaceId: string }) {
                       </div>
                     ) : (
                       <Button
+                        type="button"
                         variant="ghost"
                         size="icon"
                         onClick={() => setConfirmRemoveId(member.userId)}
@@ -308,9 +319,11 @@ export function TeamView({ workspaceId }: { workspaceId: string }) {
             <span className="text-xs font-semibold text-[#68736b]">Filter:</span>
             {(["all", "pending", "accepted", "expired"] as const).map((filter) => (
               <button
+                type="button"
                 key={filter}
+                aria-pressed={invitationFilter === filter}
                 onClick={() => setInvitationFilter(filter)}
-                className={`rounded-lg px-3 py-1 text-xs font-medium capitalize transition ${
+                className={`rounded-lg px-3 py-1 text-xs font-medium capitalize transition cursor-pointer ${
                   invitationFilter === filter
                     ? "bg-[#173f2b] text-white"
                     : "bg-black/5 text-[#68736b] hover:bg-black/10"
@@ -363,6 +376,7 @@ export function TeamView({ workspaceId }: { workspaceId: string }) {
 
                 {inv.status === "pending" && (
                   <Button
+                    type="button"
                     variant="outline"
                     size="sm"
                     onClick={() => void revokeInvite(inv.id)}
@@ -382,10 +396,11 @@ export function TeamView({ workspaceId }: { workspaceId: string }) {
         <Dialog open title="Invite a teammate" onClose={() => setInviteModalOpen(false)}>
           <form onSubmit={(e) => void handleCreateInvite(e)} className="space-y-4">
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-[#68736b]">
+              <label htmlFor="invite-email" className="block text-xs font-bold uppercase tracking-wider text-[#68736b]">
                 Email Address
               </label>
               <input
+                id="invite-email"
                 type="email"
                 required
                 value={inviteEmail}
@@ -396,10 +411,11 @@ export function TeamView({ workspaceId }: { workspaceId: string }) {
             </div>
 
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-[#68736b]">
+              <label htmlFor="invite-role" className="block text-xs font-bold uppercase tracking-wider text-[#68736b]">
                 Role
               </label>
               <select
+                id="invite-role"
                 value={inviteRole}
                 onChange={(e) => setInviteRole(e.target.value as WorkspaceRole)}
                 className="mt-1.5 h-11 w-full rounded-xl border border-black/15 bg-white px-3.5 text-sm outline-none focus:border-[#173f2b]"

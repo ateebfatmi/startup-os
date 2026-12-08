@@ -681,8 +681,8 @@ export function SpatialOverlays({ displayName }: { displayName: string }) {
                 </p>
               </div>
               <div className="flex items-center justify-between pt-4 border-t border-white/10 text-sm text-[#c8f560]">
-                <button onClick={() => { prevBoardroomSlide(); playSlideClick(); }} className="hover:underline">◀ Previous Slide</button>
-                <button onClick={() => { nextBoardroomSlide(); playSlideClick(); }} className="hover:underline">Next Slide ▶</button>
+                <button type="button" onClick={() => { prevBoardroomSlide(); playSlideClick(); }} className="hover:underline cursor-pointer">◀ Previous Slide</button>
+                <button type="button" onClick={() => { nextBoardroomSlide(); playSlideClick(); }} className="hover:underline cursor-pointer">Next Slide ▶</button>
               </div>
             </div>
           </div>

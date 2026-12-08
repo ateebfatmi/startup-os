@@ -745,13 +745,13 @@ function NotificationMenu() {
           <p className="mt-0.5 text-xs text-[#68736b]">{unread} unread</p>
         </div>
         {unread > 0 && (
-          <button onClick={() => void markAllRead()} className="text-xs font-semibold text-[#397455] hover:underline">
+          <button type="button" onClick={() => void markAllRead()} className="text-xs font-semibold text-[#397455] hover:underline cursor-pointer">
             Mark all read
           </button>
         )}
       </div>
       {loadError && <div className="border-b border-red-200 bg-red-50 px-4 py-2 text-xs text-red-700">{loadError}</div>}
-      {loading ? <div className="grid place-items-center p-8"><Loader2 className="animate-spin" size={18} /></div> : <div className="max-h-80 overflow-auto">{items.map((item) => <button key={item.id} onClick={() => void read(item)} className={`block w-full border-b border-black/[.05] p-4 text-left transition last:border-0 hover:bg-black/[.02] ${item.readAt ? "opacity-60" : "bg-[#f4f8ed]"}`}><div className="flex items-center justify-between gap-2"><span className="text-sm font-semibold">{item.title}</span><span className="text-[10px] text-[#879087] shrink-0">{new Date(item.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span></div><div className="mt-1 text-xs text-[#68736b]">{item.body}</div></button>)}{items.length === 0 && <div className="p-8 text-center text-sm text-[#68736b]">You’re all caught up.</div>}</div>}
+      {loading ? <div className="grid place-items-center p-8"><Loader2 className="animate-spin" size={18} /></div> : <div className="max-h-80 overflow-auto">{items.map((item) => <button type="button" key={item.id} onClick={() => void read(item)} className={`block w-full border-b border-black/[.05] p-4 text-left transition last:border-0 hover:bg-black/[.02] cursor-pointer ${item.readAt ? "opacity-60" : "bg-[#f4f8ed]"}`}><div className="flex items-center justify-between gap-2"><span className="text-sm font-semibold">{item.title}</span><span className="text-[10px] text-[#879087] shrink-0">{new Date(item.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span></div><div className="mt-1 text-xs text-[#68736b]">{item.body}</div></button>)}{items.length === 0 && <div className="p-8 text-center text-sm text-[#68736b]">You’re all caught up.</div>}</div>}
     </div>}
   </div>;
 }
@@ -846,6 +846,7 @@ function OfficeHud({
             )}
             {isSitting && (
               <button
+                type="button"
                 onClick={() => setIsSitting(false)}
                 className="rounded-md bg-blue-100 border border-blue-300 text-blue-800 px-1.5 py-0.5 text-[10px] font-bold hover:bg-blue-200 transition cursor-pointer"
                 title="Click or press F / WASD to stand up"
@@ -859,7 +860,9 @@ function OfficeHud({
           <div className="flex items-center gap-1 rounded-xl border border-white/50 bg-[#fffdf7]/95 p-1 shadow-sm backdrop-blur-md">
             {onToggleFullOffice && (
               <button
+                type="button"
                 onClick={onToggleFullOffice}
+                aria-label={isFullOffice ? "Exit fullscreen office" : "Maximize office screen"}
                 className={`grid h-7 w-7 place-items-center rounded-lg text-xs transition cursor-pointer ${
                   isFullOffice ? "bg-[#173f2b] text-[#c8f560]" : "text-[#3a443e] hover:bg-black/5"
                 }`}
@@ -869,14 +872,19 @@ function OfficeHud({
               </button>
             )}
             <button
+              type="button"
               onClick={cycleLightingMode}
+              aria-label={`Cycle lighting mode (current: ${lightingMode})`}
               className="grid h-7 w-7 place-items-center rounded-lg text-[#3a443e] hover:bg-black/5 transition cursor-pointer"
               title={`Atmosphere Lighting: ${lightingMode.toUpperCase()}`}
             >
               {lightingMode === "day" ? <Sun size={14} className="text-amber-500" /> : lightingMode === "sunset" ? <Sunset size={14} className="text-orange-500" /> : <Moon size={14} className="text-blue-500" />}
             </button>
             <button
+              type="button"
               onClick={toggleLofi}
+              aria-label={lofiPlaying ? "Pause lofi ambient radio" : "Play lofi ambient radio"}
+              aria-pressed={lofiPlaying}
               className={`grid h-7 w-7 place-items-center rounded-lg transition cursor-pointer ${
                 lofiPlaying ? "bg-[#173f2b] text-[#c8f560]" : "text-[#3a443e] hover:bg-black/5"
               }`}
@@ -885,6 +893,7 @@ function OfficeHud({
               <Radio size={14} className={lofiPlaying ? "animate-pulse text-[#c8f560]" : ""} />
             </button>
             <button
+              type="button"
               onClick={toggleViewMode}
               className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition cursor-pointer ${
                 viewMode === "3d" ? "bg-[#173f2b] text-[#c8f560]" : "bg-black/5 text-[#173f2b] hover:bg-black/10"
@@ -932,7 +941,7 @@ function OfficeHud({
             </div>
             <div className="flex items-center gap-1">
               <Badge className="bg-[#e5f3e7] text-[#276141]">{onlineCount} online</Badge>
-              <button aria-label="Close people panel" onClick={onToggleRail} className="grid h-8 w-8 place-items-center rounded-lg text-[#68736b] hover:bg-black/5 cursor-pointer">
+              <button type="button" aria-label="Close people panel" onClick={onToggleRail} className="grid h-8 w-8 place-items-center rounded-lg text-[#68736b] hover:bg-black/5 cursor-pointer">
                 <X size={15} />
               </button>
             </div>
@@ -955,7 +964,9 @@ function OfficeHud({
               const active = activeAppStatus === status;
               return (
                 <button
+                  type="button"
                   key={status}
+                  aria-pressed={active}
                   onClick={() => {
                     useOfficeStore.getState().setActiveAppStatus(active ? null : status);
                     playSlideClick();
@@ -1815,8 +1826,8 @@ function Overview({ view, tasks, moveTask, addTask, displayName, workspaceName, 
         <p className="mt-2 max-w-xl text-sm leading-6 text-[#68736b] md:text-base">Your workspace is moving. Here’s what deserves attention next.</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" onClick={() => onNavigate("office")}><DoorOpen size={16} /> Back to office</Button>
-        <Button onClick={() => setQuickOpen(true)}><Plus size={17} /> Create new</Button>
+        <Button type="button" variant="outline" onClick={() => onNavigate("office")}><DoorOpen size={16} /> Back to office</Button>
+        <Button type="button" onClick={() => setQuickOpen(true)}><Plus size={17} /> Create new</Button>
       </div>
     </div>
     {actionError && <div role="alert" className="mb-3 rounded-xl bg-red-50 p-3 text-sm text-red-700">{actionError}</div>}
@@ -1825,16 +1836,16 @@ function Overview({ view, tasks, moveTask, addTask, displayName, workspaceName, 
       <section className="surface-card rounded-[24px] p-5 md:p-6">
         <div className="mb-4 flex items-center justify-between">
           <div><div className="eyebrow">Focus queue</div><h3 className="mt-1 font-bold">Priority work</h3></div>
-          <Button variant="ghost" size="sm" onClick={() => onNavigate("tasks")}>View all</Button>
+          <Button type="button" variant="ghost" size="sm" onClick={() => onNavigate("tasks")}>View all</Button>
         </div>
         <div className="space-y-2">
           {openTasks.slice(0, 4).map((task) => (
             <div key={task.id} className="group flex items-center gap-3 rounded-2xl border border-black/[.055] bg-white/65 p-3 transition hover:border-black/10 hover:bg-white hover:shadow-sm">
-              <button className="h-5 w-5 shrink-0 rounded-md border-2 border-black/15 transition group-hover:border-[#397455]" aria-label={`Complete ${task.title}`} onClick={() => { void moveTask(task.id, "Done").catch((error) => setActionError(error instanceof Error ? error.message : "Could not complete task")); }} />
-              <div className="min-w-0 flex-1 cursor-pointer" onClick={() => onNavigate("tasks")}>
+              <button type="button" className="h-5 w-5 shrink-0 rounded-md border-2 border-black/15 transition group-hover:border-[#397455] cursor-pointer" aria-label={`Complete ${task.title}`} onClick={() => { void moveTask(task.id, "Done").catch((error) => setActionError(error instanceof Error ? error.message : "Could not complete task")); }} />
+              <button type="button" className="min-w-0 flex-1 text-left cursor-pointer" onClick={() => onNavigate("tasks")}>
                 <div className="truncate text-sm font-semibold">{task.title}</div>
                 <div className="mt-0.5 text-xs text-[#68736b]">{task.project} · {task.due}</div>
-              </div>
+              </button>
               <Badge className={task.priority === "High" ? "bg-[#ffe0d1] text-[#8a3d24]" : "bg-black/5 text-[#68736b]"}>{task.priority}</Badge>
             </div>
           ))}
@@ -1859,9 +1870,9 @@ function Overview({ view, tasks, moveTask, addTask, displayName, workspaceName, 
           <p className="mt-3 text-sm text-[#68736b]">Tasks completed in {workspaceName}. Changes from your teammates refresh automatically.</p>
         </div>
         <div className="mt-5 flex flex-wrap gap-2 border-t border-black/[.06] pt-4">
-          <Button variant="outline" size="sm" onClick={() => onNavigate("projects")}>Projects</Button>
-          <Button variant="outline" size="sm" onClick={() => onNavigate("goals")}>Goals</Button>
-          <Button variant="outline" size="sm" onClick={() => onNavigate("analytics")}>Analytics</Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => onNavigate("projects")}>Projects</Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => onNavigate("goals")}>Goals</Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => onNavigate("analytics")}>Analytics</Button>
         </div>
       </section>
     </div>
@@ -1869,12 +1880,12 @@ function Overview({ view, tasks, moveTask, addTask, displayName, workspaceName, 
     <Dialog open={quickOpen} title="Quick create" onClose={() => setQuickOpen(false)}>
       <form onSubmit={(e) => void submitQuickTask(e)} className="space-y-4">
         <div>
-          <label className="block text-xs font-bold uppercase tracking-wider text-[#68736b]">Quick Task Title</label>
-          <input autoFocus required value={quickTitle} onChange={(e) => setQuickTitle(e.target.value)} placeholder="e.g. Ship onboarding video walkthrough" className="input mt-1.5" />
+          <label htmlFor="overview-quick-title" className="block text-xs font-bold uppercase tracking-wider text-[#68736b]">Quick Task Title</label>
+          <input id="overview-quick-title" autoFocus required value={quickTitle} onChange={(e) => setQuickTitle(e.target.value)} placeholder="e.g. Ship onboarding video walkthrough" className="input mt-1.5" />
         </div>
         <div>
-          <label className="block text-xs font-bold uppercase tracking-wider text-[#68736b]">Priority</label>
-          <select value={quickPriority} onChange={(e) => setQuickPriority(e.target.value as "High" | "Medium" | "Low")} className="input mt-1.5">
+          <label htmlFor="overview-quick-priority" className="block text-xs font-bold uppercase tracking-wider text-[#68736b]">Priority</label>
+          <select id="overview-quick-priority" value={quickPriority} onChange={(e) => setQuickPriority(e.target.value as "High" | "Medium" | "Low")} className="input mt-1.5">
             <option value="High">High</option>
             <option value="Medium">Medium</option>
             <option value="Low">Low</option>
@@ -2243,9 +2254,11 @@ function FocusPanel() {
       <div className="mb-3 flex justify-center gap-1.5">
         {[25, 15, 5].map((m) => (
           <button
+            type="button"
             key={m}
+            aria-pressed={durationMinutes === m}
             onClick={() => selectPreset(m)}
-            className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+            className={`rounded-full px-3 py-1 text-xs font-bold transition cursor-pointer ${
               durationMinutes === m ? "bg-[#173f2b] text-[#c8f560]" : "bg-black/5 text-[#68736b] hover:bg-black/10"
             }`}
           >
@@ -2256,8 +2269,9 @@ function FocusPanel() {
       <div className="mb-4 flex justify-center gap-1.5">
         <button
           type="button"
+          aria-pressed={statusMode === "focus"}
           onClick={() => setFocusStatusMode("focus")}
-          className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+          className={`rounded-full px-3 py-1 text-[11px] font-semibold transition cursor-pointer ${
             statusMode === "focus" ? "bg-amber-100 text-amber-900 border border-amber-300" : "bg-black/5 text-[#68736b] hover:bg-black/10"
           }`}
         >
@@ -2265,8 +2279,9 @@ function FocusPanel() {
         </button>
         <button
           type="button"
+          aria-pressed={statusMode === "do_not_disturb"}
           onClick={() => setFocusStatusMode("do_not_disturb")}
-          className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+          className={`rounded-full px-3 py-1 text-[11px] font-semibold transition cursor-pointer ${
             statusMode === "do_not_disturb" ? "bg-red-100 text-red-900 border border-red-300" : "bg-black/5 text-[#68736b] hover:bg-black/10"
           }`}
         >
@@ -2292,10 +2307,10 @@ function FocusPanel() {
           : "Start a timed focus sprint and keep working anywhere in the office while the countdown runs."}
       </p>
       <div className="mt-5 flex justify-center gap-2">
-        <Button onClick={toggleRun}>
+        <Button type="button" onClick={toggleRun}>
           {running ? <><Pause size={16} /> Pause</> : <><Play size={16} /> {secondsLeft < totalSeconds && secondsLeft > 0 ? "Resume" : "Start focus session"}</>}
         </Button>
-        <Button variant="outline" onClick={reset} aria-label="Reset timer">
+        <Button type="button" variant="outline" onClick={reset} aria-label="Reset timer">
           <RotateCcw size={16} />
         </Button>
       </div>

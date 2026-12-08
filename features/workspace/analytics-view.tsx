@@ -87,11 +87,27 @@ export function AnalyticsView({ workspaceId }: { workspaceId: string }) {
 
   useEffect(() => { void load(); }, [load]);
 
-  if (error) return <div className="p-7 text-red-700">{error}</div>;
+  if (error) {
+    return (
+      <div className="mx-auto max-w-6xl p-4 md:p-7">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+          <span>{error}</span>
+          <Button type="button" variant="outline" size="sm" onClick={() => void load()}>
+            Retry
+          </Button>
+        </div>
+      </div>
+    );
+  }
   if (!metrics) return <div className="grid h-full place-items-center"><Loader2 className="animate-spin" /></div>;
   const completion = metrics.tasks ? Math.round(metrics.completed / metrics.tasks * 100) : 0;
   const statuses = [["Todo", metrics.byStatus.todo || 0, "#94a3b8"], ["In progress", metrics.byStatus.in_progress || 0, "#60a5fa"], ["Review", metrics.byStatus.in_review || 0, "#f59e0b"], ["Done", metrics.byStatus.done || 0, "#52aa72"]] as const;
   const priorities = [["Urgent", metrics.byPriority.urgent || 0, "#ef4444"], ["High", metrics.byPriority.high || 0, "#ff8a4c"], ["Medium", metrics.byPriority.medium || 0, "#64748b"], ["Low", metrics.byPriority.low || 0, "#cbd5e1"]] as const;
+
+  const sanitizeCsvCell = (cell: string) => {
+    const safe = /^[=+\-@\t\r]/.test(cell) ? `'${cell}` : cell;
+    return `"${safe.replaceAll('"', '""')}"`;
+  };
 
   const exportCsv = () => {
     const rows = [
@@ -108,7 +124,7 @@ export function AnalyticsView({ workspaceId }: { workspaceId: string }) {
       ["Project", "Done / Total", "Completion", "Overdue"],
       ...metrics.projectBreakdown.map((p) => [p.name, `${p.done}/${p.total}`, `${p.pct}%`, String(p.overdue)]),
     ];
-    const csv = rows.map((row) => row.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(",")).join("\n");
+    const csv = rows.map((row) => row.map(sanitizeCsvCell).join(",")).join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");

@@ -21,6 +21,7 @@ import { GET as integrationsCallbackGet } from "@/app/api/integrations/[provider
 import { GET as billingStatusGet } from "@/app/api/billing/status/route";
 import { POST as billingWebhookPost } from "@/app/api/billing/webhook/route";
 import { createProject, createTask, deleteProject, deleteTask, fetchTaskComments, fetchWorkspaceProjects, fetchWorkspaceTasks, createTaskComment } from "@/features/workspace/project-service";
+import { describeActivity, fetchWorkspaceActivity } from "@/features/workspace/activity-service";
 
 describe("invite accept, integrations, and billing status route contracts", () => {
   it("returns readable validation error for short invite tokens", async () => {
@@ -107,5 +108,35 @@ describe("invite accept, integrations, and billing status route contracts", () =
     await deleteTask(localWorkspaceId, task.id);
     expect(await fetchWorkspaceTasks(localWorkspaceId)).toHaveLength(0);
     expect(await fetchTaskComments(localWorkspaceId, task.id)).toHaveLength(0);
+  });
+
+  it("handles local activity queries cleanly and formats workspace resource verbs", async () => {
+    expect(await fetchWorkspaceActivity("ws-local-wave45")).toEqual([]);
+    expect(
+      describeActivity({
+        id: "1",
+        workspaceId: "ws-local-wave45",
+        actorId: "u1",
+        actorName: "Ateeb",
+        verb: "insert",
+        objectType: "office_objects",
+        objectId: "o1",
+        name: "Planter",
+        createdAt: new Date().toISOString(),
+      }),
+    ).toBe("created office object “Planter”");
+    expect(
+      describeActivity({
+        id: "2",
+        workspaceId: "ws-local-wave45",
+        actorId: "u1",
+        actorName: "Ateeb",
+        verb: "update",
+        objectType: "whiteboard_documents",
+        objectId: "w1",
+        name: null,
+        createdAt: new Date().toISOString(),
+      }),
+    ).toBe("updated whiteboard");
   });
 });

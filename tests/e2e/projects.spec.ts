@@ -101,4 +101,34 @@ test.describe("Projects & Task Management E2E", () => {
     await page.getByTestId("map-custom-object").first().click({ modifiers: ["Shift"] });
     await expect(page.getByTestId("map-custom-object")).toHaveCount(0);
   });
+
+  test("supports keyboard task creation on Overview, Focus preset selection, and People filter recovery", async ({ page }) => {
+    await page.goto("/office");
+    await page.getByRole("button", { name: "Overview", exact: true }).click();
+    await page.getByRole("button", { name: "Create new" }).click();
+
+    const quickTitle = `Overview Task ${Date.now()}`;
+    await page.getByLabel("Quick Task Title").fill(quickTitle);
+    await page.getByLabel("Priority").selectOption("High");
+    await page.getByRole("button", { name: "Add Task" }).click();
+    await expect(page.getByText(quickTitle)).toBeVisible();
+
+    await page.getByRole("button", { name: "Office", exact: true }).click();
+    await page.getByRole("button", { name: "Open people and tasks panel" }).click();
+    await page.getByLabel("Filter teammates in office").fill("NonExistentPeerXYZ");
+    await expect(page.getByText(/No teammates match/)).toBeVisible();
+    await page.getByRole("button", { name: "Clear filter" }).click();
+    await expect(page.getByText("Alex")).toBeVisible();
+
+    await page.getByRole("button", { name: "Search workspace" }).click();
+    const palette = page.getByRole("dialog", { name: "Search workspace" });
+    await palette.getByRole("textbox", { name: "Search destinations" }).fill("Focus Sprint Pod");
+    await palette.getByRole("button", { name: /Open Focus Sprint Pod/ }).click();
+
+    const preset15 = page.getByRole("button", { name: "15m", exact: true });
+    await preset15.click();
+    await expect(preset15).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "Start focus session" }).click();
+    await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+  });
 });

@@ -191,7 +191,7 @@ export function ProjectsView({
               <AlertCircle size={18} className="shrink-0" />
               <span>{error || recordsError}</span>
             </div>
-            <button onClick={() => setError(null)} aria-label="Dismiss error">
+            <button type="button" onClick={() => setError(null)} aria-label="Dismiss error">
               <X size={16} />
             </button>
           </motion.div>
@@ -207,7 +207,7 @@ export function ProjectsView({
               <Check size={18} className="shrink-0" />
               <span>{success}</span>
             </div>
-            <button onClick={() => setSuccess(null)} aria-label="Dismiss message">
+            <button type="button" onClick={() => setSuccess(null)} aria-label="Dismiss message">
               <X size={16} />
             </button>
           </motion.div>
@@ -220,6 +220,7 @@ export function ProjectsView({
           <div className="flex flex-wrap gap-1">
             {(["all", "active", "planned", "paused", "completed"] as const).map((tab) => (
               <button
+                type="button"
                 key={tab}
                 onClick={() => setStatusFilter(tab)}
                 className={`rounded-xl px-3 py-1.5 font-bold capitalize transition cursor-pointer ${
@@ -293,11 +294,14 @@ export function ProjectsView({
                     </Badge>
                   </div>
 
-                  <h3
-                    onClick={() => onSelectProject?.(proj.id)}
-                    className="mt-3 cursor-pointer text-lg font-bold text-[#17211b] hover:text-[#173f2b] transition"
-                  >
-                    {proj.name}
+                  <h3 className="mt-3 text-lg font-bold text-[#17211b]">
+                    <button
+                      type="button"
+                      onClick={() => onSelectProject?.(proj.id)}
+                      className="text-left hover:text-[#173f2b] transition cursor-pointer"
+                    >
+                      {proj.name}
+                    </button>
                   </h3>
                   <p className="mt-1 line-clamp-2 text-xs leading-5 text-[#68736b]">
                     {proj.description || "No description provided."}

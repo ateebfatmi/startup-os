@@ -179,7 +179,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   .office-map-stage { width: 61rem; max-width: none; margin-top: 1rem; }
   .office-map-stage svg { max-height: none; }
   .office-room-jump { display: none; }
-  .office-map-context { left: 1rem; max-width: calc(100% - 2rem); transform: none; }
+  .office-map-context { left: 1rem; max-width: calc(100% - 2rem); transform: none; flex-wrap: wrap; border-radius: 1.25rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {

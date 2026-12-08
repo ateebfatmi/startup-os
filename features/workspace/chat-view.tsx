@@ -457,6 +457,7 @@ export function ChatView({
           />
           <Button
             type="submit"
+            aria-label="Send message"
             disabled={!inputContent.trim()}
             className="bg-[#173f2b] text-[#c8f560] hover:bg-[#102f21] px-4 py-2.5 rounded-xl cursor-pointer disabled:opacity-50"
           >
@@ -468,8 +469,9 @@ export function ChatView({
       <Dialog open={newChannelOpen} title="Create a team channel" onClose={() => setNewChannelOpen(false)}>
         <form onSubmit={handleCreateChannel} className="space-y-4">
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-[#68736b]">Channel name</label>
+            <label htmlFor="new-channel-name" className="block text-xs font-bold uppercase tracking-wider text-[#68736b]">Channel name</label>
             <input
+              id="new-channel-name"
               required
               autoFocus
               value={newChannelName}
@@ -479,8 +481,9 @@ export function ChatView({
             />
           </div>
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-[#68736b]">Description</label>
+            <label htmlFor="new-channel-desc" className="block text-xs font-bold uppercase tracking-wider text-[#68736b]">Description</label>
             <input
+              id="new-channel-desc"
               value={newChannelDesc}
               onChange={(e) => setNewChannelDesc(e.target.value)}
               placeholder="What is this channel for?"

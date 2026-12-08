@@ -63,12 +63,23 @@ export function AITeammateDialog() {
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
   const replyTimerRef = useRef<number | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
       if (replyTimerRef.current !== null) window.clearTimeout(replyTimerRef.current);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (!config) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeAITeammate();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [config, closeAITeammate]);
   const [messages, setMessages] = useState<Record<string, Message[]>>(() => {
     if (typeof window === "undefined") return DEFAULT_MESSAGES;
     try {
@@ -167,7 +178,12 @@ export function AITeammateDialog() {
   };
 
   return (
-    <div className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-black/10 bg-[#fffdf7] shadow-2xl backdrop-blur-md animate-in slide-in-from-right duration-200">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${config.name} scripted AI teammate`}
+      className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-black/10 bg-[#fffdf7] shadow-2xl backdrop-blur-md animate-in slide-in-from-right duration-200"
+    >
       {/* Header */}
       <div className="flex items-center justify-between border-b border-black/10 px-5 py-4">
         <div className="flex items-center gap-3">
@@ -212,9 +228,10 @@ export function AITeammateDialog() {
             <RotateCcw size={15} />
           </button>
           <button
+            type="button"
             aria-label="Close scripted teammate"
             onClick={closeAITeammate}
-            className="rounded-lg p-1.5 text-[#68736b] hover:bg-black/5 hover:text-[#17211b]"
+            className="rounded-lg p-1.5 text-[#68736b] hover:bg-black/5 hover:text-[#17211b] cursor-pointer"
           >
             <X size={18} />
           </button>
@@ -229,9 +246,10 @@ export function AITeammateDialog() {
         <div className="flex flex-wrap gap-1.5">
           {config.suggestedQuestions.map((q, i) => (
             <button
+              type="button"
               key={i}
               onClick={() => handleSend(q)}
-              className="rounded-lg border border-black/10 bg-white px-2.5 py-1 text-left text-[11px] font-medium text-[#2d3a33] shadow-2xs hover:border-[#173f2b] hover:bg-black/5 transition"
+              className="rounded-lg border border-black/10 bg-white px-2.5 py-1 text-left text-[11px] font-medium text-[#2d3a33] shadow-2xs hover:border-[#173f2b] hover:bg-black/5 transition cursor-pointer"
             >
               {q}
             </button>
@@ -260,10 +278,15 @@ export function AITeammateDialog() {
                 <button
                   type="button"
                   aria-label="Copy message"
-                  onClick={() => {
-                    void navigator.clipboard.writeText(msg.content);
-                    setCopiedIdx(i);
-                    setTimeout(() => setCopiedIdx(null), 1500);
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(msg.content);
+                      setCopiedIdx(i);
+                      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+                      copyTimerRef.current = window.setTimeout(() => setCopiedIdx(null), 1500);
+                    } catch {
+                      // Clipboard may be unavailable in non-secure contexts
+                    }
                   }}
                   className="mt-1 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium text-[#68736b] hover:bg-black/5 cursor-pointer"
                 >
@@ -300,8 +323,9 @@ export function AITeammateDialog() {
           />
           <button
             type="submit"
+            aria-label="Send message"
             disabled={!input.trim() || loading}
-            className="grid h-7 w-7 place-items-center rounded-lg bg-[#173f2b] text-white transition disabled:opacity-40 hover:bg-[#23583c]"
+            className="grid h-7 w-7 place-items-center rounded-lg bg-[#173f2b] text-white transition disabled:opacity-40 hover:bg-[#23583c] cursor-pointer"
           >
             <Send size={13} />
           </button>
