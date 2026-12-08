@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/supabase/client", () => ({ hasSupabaseConfig: true }));
+vi.mock("@/lib/supabase/client", () => ({
+  hasSupabaseConfig: true,
+  createSupabaseBrowserClient: () => ({
+    auth: { getUser: async () => ({ data: { user: null } }) },
+  }),
+}));
 vi.mock("@/lib/supabase/server", () => ({
   createSupabaseServerClient: async () => ({
     auth: { getUser: async () => ({ data: { user: null } }) },
@@ -22,6 +27,8 @@ import { GET as billingStatusGet } from "@/app/api/billing/status/route";
 import { POST as billingWebhookPost } from "@/app/api/billing/webhook/route";
 import { createProject, createTask, deleteProject, deleteTask, fetchTaskComments, fetchWorkspaceProjects, fetchWorkspaceTasks, createTaskComment } from "@/features/workspace/project-service";
 import { describeActivity, fetchWorkspaceActivity } from "@/features/workspace/activity-service";
+import { createLocalWorkspace } from "@/features/workspace/workspace-service";
+import { acceptInvitationByToken, createWorkspaceInvitation, fetchWorkspaceMembers, getInvitationPreview, revokeWorkspaceInvitation } from "@/features/workspace/member-service";
 
 describe("invite accept, integrations, and billing status route contracts", () => {
   it("returns readable validation error for short invite tokens", async () => {
@@ -138,5 +145,26 @@ describe("invite accept, integrations, and billing status route contracts", () =
         createdAt: new Date().toISOString(),
       }),
     ).toBe("updated whiteboard");
+  });
+
+  it("guards local workspace creation when Supabase is configured and handles non-UUID invites cleanly", async () => {
+    await expect(createLocalWorkspace("Wave 49 Studio")).rejects.toThrow("Local workspaces are only available in demo mode");
+
+    const localWsId = "ws-local-wave49";
+    const invite = await createWorkspaceInvitation({
+      workspaceId: localWsId,
+      email: "teammate@wave49.dev",
+      role: "admin",
+    });
+    const preview = await getInvitationPreview(invite.rawToken);
+    expect(preview.workspaceId).toBe(localWsId);
+    expect(preview.role).toBe("admin");
+
+    const accepted = await acceptInvitationByToken(invite.rawToken);
+    expect(accepted.workspaceId).toBe(localWsId);
+    const members = await fetchWorkspaceMembers(localWsId);
+    expect(members.some((m) => m.email === "teammate@wave49.dev" && m.role === "admin")).toBe(true);
+
+    await revokeWorkspaceInvitation({ workspaceId: localWsId, invitationId: invite.invitation.id });
   });
 });

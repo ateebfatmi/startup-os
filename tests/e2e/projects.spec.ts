@@ -161,4 +161,34 @@ test.describe("Projects & Task Management E2E", () => {
     await page.getByRole("button", { name: "Save new password" }).click();
     await expect(page.getByText(/Password reset requires hosted authentication/)).toBeVisible();
   });
+
+  test("cycles office atmosphere lighting and navigates auth & health routes cleanly", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (err) => errors.push(err.message));
+
+    await page.goto("/office");
+    const lightBtn = page.getByRole("button", { name: /Cycle lighting mode/ });
+    await expect(lightBtn).toHaveAttribute("aria-label", /current: day/);
+    await lightBtn.click();
+    await expect(lightBtn).toHaveAttribute("aria-label", /current: sunset/);
+    await lightBtn.click();
+    await expect(lightBtn).toHaveAttribute("aria-label", /current: night/);
+    await lightBtn.click();
+    await expect(lightBtn).toHaveAttribute("aria-label", /current: day/);
+
+    await page.goto("/login?next=%2Foffice");
+    await expect(page.getByRole("link", { name: /Continue without signing in/ })).toBeVisible();
+    await page.getByRole("link", { name: /Continue without signing in/ }).click();
+    await expect(page).toHaveURL(/\/office\?demo=true/);
+    await expect(page.getByRole("heading", { name: "Office", exact: true })).toBeVisible();
+
+    const signUpRes = await page.goto("/sign-up");
+    expect(signUpRes?.status()).toBe(200);
+
+    const healthRes = await page.request.get("/api/health");
+    expect(healthRes.status()).toBe(200);
+    expect(await healthRes.json()).toMatchObject({ status: "ok", service: "crewvilla" });
+
+    expect(errors).toEqual([]);
+  });
 });

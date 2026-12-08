@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { POST } from "./route";
 
 describe("POST /api/livekit/token", () => {
-  it("rejects invalid request payloads with 400", async () => {
+  it("rejects invalid request payloads and malformed JSON with 400", async () => {
     const req = new Request("http://localhost:3000/api/livekit/token", {
       method: "POST",
       body: JSON.stringify({}),
@@ -11,6 +11,16 @@ describe("POST /api/livekit/token", () => {
     expect(res.status).toBe(400);
     const json = await res.json();
     expect(json.error).toBe("Invalid request payload");
+
+    const malformedRes = await POST(
+      new Request("http://localhost:3000/api/livekit/token", {
+        method: "POST",
+        body: "{bad-json",
+      }),
+    );
+    expect(malformedRes.status).toBe(400);
+    const malformedJson = await malformedRes.json();
+    expect(malformedJson.error).toBe("Invalid request payload");
   });
 
   it("returns configured: false when credentials are unconfigured without throwing", async () => {

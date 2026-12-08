@@ -104,7 +104,7 @@ export function AIAssistantPanel({ tasks, addTask, workspaceName }: Props) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ mode: requestedMode, prompt: requestedPrompt, tasks: tasks.slice(0, 100), workspaceName }),
       });
-      const data = await response.json() as {
+      const data = (await response.json().catch(() => ({}))) as {
         success?: boolean;
         error?: string;
         result?: string;

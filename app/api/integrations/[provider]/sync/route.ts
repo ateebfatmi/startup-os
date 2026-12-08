@@ -42,7 +42,7 @@ export async function POST(request: Request, context: { params: Promise<{ provid
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     const { data: membership } = await supabase.from("workspace_members").select("role")
-      .eq("workspace_id", workspaceId).eq("user_id", user.id).single();
+      .eq("workspace_id", workspaceId).eq("user_id", user.id).maybeSingle();
     if (!membership || !["owner", "admin"].includes(membership.role)) {
       return NextResponse.json({ error: "Owner or admin access required" }, { status: 403 });
     }
@@ -50,7 +50,7 @@ export async function POST(request: Request, context: { params: Promise<{ provid
     const admin = createSupabaseAdminClient();
     const { data: connection } = await admin.from("integration_connections")
       .select("encrypted_access_token, encrypted_refresh_token, expires_at")
-      .eq("workspace_id", workspaceId).eq("provider", provider).single();
+      .eq("workspace_id", workspaceId).eq("provider", provider).maybeSingle();
     if (!connection) return NextResponse.json({ error: "Integration is not connected" }, { status: 404 });
 
     const token = await usableAccessToken(provider, workspaceId, connection);

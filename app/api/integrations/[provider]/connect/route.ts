@@ -11,7 +11,7 @@ export async function GET(request: Request, context: { params: Promise<{ provide
   const workspaceId = new URL(request.url).searchParams.get("workspaceId");
   if (!workspaceId || !isProviderConfigured(provider)) return NextResponse.json({ error: "Integration is not configured" }, { status: 503 });
   const supabase = await createSupabaseServerClient(); const { data: { user } } = await supabase.auth.getUser(); if (!user) return NextResponse.redirect(new URL("/login", getSiteOrigin(request.url)));
-  const { data: membership } = await supabase.from("workspace_members").select("role").eq("workspace_id", workspaceId).eq("user_id", user.id).single();
+  const { data: membership } = await supabase.from("workspace_members").select("role").eq("workspace_id", workspaceId).eq("user_id", user.id).maybeSingle();
   if (!membership || !["owner", "admin"].includes(membership.role)) return NextResponse.json({ error: "Owner or admin access required" }, { status: 403 });
   const state = signOAuthState({ provider, workspaceId, userId: user.id, nonce: randomUUID(), expiresAt: Date.now() + 10 * 60_000 });
   const config = providerConfig(provider); const redirectUri = `${getSiteOrigin(request.url)}/api/integrations/${provider}/callback`;

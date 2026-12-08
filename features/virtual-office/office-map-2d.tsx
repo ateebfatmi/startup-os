@@ -271,9 +271,10 @@ function GatherAvatar({ player, local = false, isCaffeinated = false }: { player
   const rotDeg = ((player.rotation || 0) * 180) / Math.PI;
   const hairColor = player.hairColor || "#2d1c13";
   const skinTone = player.skinTone || "#f5cfb5";
+  const badgeModifiers = `${player.isGhost ? " 👻" : ""}${player.isDancing ? " 💃" : ""}${isCaffeinated && local ? " ☕" : ""}`;
   const labelText = local
-    ? `${isCaffeinated ? "You ☕" : "You"}${player.activeAppStatus ? ` · ${player.activeAppStatus}` : ""}`
-    : `${player.name.slice(0, 12)}${player.activeAppStatus ? ` · ${player.activeAppStatus}` : ""}`;
+    ? `You${badgeModifiers}${player.activeAppStatus ? ` · ${player.activeAppStatus}` : ""}`
+    : `${player.name.slice(0, 12)}${badgeModifiers}${player.activeAppStatus ? ` · ${player.activeAppStatus}` : ""}`;
   const badgeWidth = Math.max(88, Math.min(180, labelText.length * 6.4 + 24));
 
   return (

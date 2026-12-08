@@ -11,7 +11,12 @@ const TokenRequestSchema = z.object({
 
 export async function POST(req: Request) {
   try {
-    const json = await req.json();
+    let json: unknown;
+    try {
+      json = await req.json();
+    } catch {
+      return NextResponse.json({ error: "Invalid request payload" }, { status: 400 });
+    }
     const parsed = TokenRequestSchema.safeParse(json);
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid request payload", details: parsed.error.format() }, { status: 400 });
