@@ -27,7 +27,7 @@ const OfficeCanvas = dynamic(
 );
 import { useOfficeStore } from "@/features/virtual-office/store";
 import { startScreenShare, stopScreenShare } from "@/features/virtual-office/screen-share";
-import { playChime, playSlideClick } from "@/features/virtual-office/audio";
+import { isSfxMuted, playChime, playSlideClick, setSfxMuted } from "@/features/virtual-office/audio";
 import { useMultiplayer } from "@/features/multiplayer/use-multiplayer";
 import { useHuddle, type HuddleController } from "@/features/communication/use-huddle";
 import type { CallParticipant } from "@/features/communication/types";
@@ -486,7 +486,7 @@ function Topbar({ view, onMenu, onHelp, displayName, onNavigate, onOpenAvatarCus
     const shortcut = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        setSearchOpen(true);
+        setSearchOpen((prev) => !prev);
       }
       if (event.key === "Escape") setSearchOpen(false);
     };
@@ -513,6 +513,7 @@ function Topbar({ view, onMenu, onHelp, displayName, onNavigate, onOpenAvatarCus
     { id: "cmd-quality", label: "Toggle 3D High / Eco Graphics", hint: "Action", run: () => { const state = useOfficeStore.getState(); state.setQualityMode(state.qualityMode === "high" ? "reduced" : "high"); playSlideClick(); } },
     { id: "cmd-quiet", label: "Toggle Quiet Mode (⌘U)", hint: "Action", run: () => { useOfficeStore.getState().toggleQuietMode(); playChime(); } },
     { id: "cmd-lofi", label: "Toggle Lo-Fi Ambient Radio", hint: "Action", run: () => { useOfficeStore.getState().toggleLofi(); playChime(); } },
+    { id: "cmd-sfx", label: "Toggle Sound Effects (SFX)", hint: "Audio", run: () => { const next = setSfxMuted(!isSfxMuted()); if (!next) playSlideClick(); } },
     ...(onOpenAvatarCustomizer ? [{ id: "cmd-avatar", label: "Customize 3D Avatar", hint: "Action", run: onOpenAvatarCustomizer }] : []),
     ...(onOpenDeviceSettings ? [{ id: "cmd-media", label: "Audio & Video Hardware Settings", hint: "Settings", run: onOpenDeviceSettings }] : []),
   ].filter((cmd) => !normalizedQuery || cmd.label.toLowerCase().includes(normalizedQuery));
@@ -577,7 +578,7 @@ function Topbar({ view, onMenu, onHelp, displayName, onNavigate, onOpenAvatarCus
               placeholder="Jump to view, room, task, or command…"
               aria-label="Search destinations"
             />
-            <button className="rounded-lg bg-black/5 px-2 py-1 text-xs text-[#68736b]" onClick={() => setSearchOpen(false)}>Esc</button>
+            <button type="button" className="rounded-lg bg-black/5 px-2 py-1 text-xs text-[#68736b] cursor-pointer" onClick={() => setSearchOpen(false)}>Esc</button>
           </div>
           <div className="max-h-[55vh] overflow-auto p-2">
             {matches.length > 0 && (

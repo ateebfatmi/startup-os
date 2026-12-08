@@ -25,7 +25,11 @@ export function SpriteLabel({
     context.clearRect(0, 0, canvas.width, canvas.height);
     context.fillStyle = background;
     context.beginPath();
-    context.roundRect(8, 8, canvas.width - 16, canvas.height - 16, 54);
+    if (typeof context.roundRect === "function") {
+      context.roundRect(8, 8, canvas.width - 16, canvas.height - 16, 54);
+    } else {
+      context.rect(8, 8, canvas.width - 16, canvas.height - 16);
+    }
     context.fill();
     context.strokeStyle = "rgba(255,255,255,0.2)";
     context.lineWidth = 4;

@@ -61,4 +61,18 @@ test.describe("Projects & Task Management E2E", () => {
     await expect(page.getByRole("heading", { name: "Project completion breakdown" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Export CSV" })).toBeVisible();
   });
+
+  test("opens device settings from Command Palette outside Office and navigates mobile drawer", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/office");
+    await page.getByRole("button", { name: "Open navigation" }).click();
+    await page.getByRole("button", { name: "Overview", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
+
+    await page.getByRole("button", { name: "Search workspace" }).click();
+    const palette = page.getByRole("dialog", { name: "Search workspace" });
+    await palette.getByRole("textbox", { name: "Search destinations" }).fill("Audio & Video Hardware");
+    await palette.getByRole("button", { name: /Audio & Video Hardware Settings/ }).click();
+    await expect(page.getByRole("dialog", { name: "Audio & Video Settings" })).toBeVisible();
+  });
 });

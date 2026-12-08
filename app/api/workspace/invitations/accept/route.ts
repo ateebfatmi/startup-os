@@ -1,5 +1,6 @@
 import { DEMO_WORKSPACE } from "@/features/workspace/workspace-service";
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { hasSupabaseConfig } from "@/lib/supabase/client";
 import {
@@ -53,7 +54,9 @@ export async function GET(request: Request) {
       status: computeInvitationStatus(expiresAt, acceptedAt),
     });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Invalid invitation token";
+    const message = err instanceof z.ZodError
+      ? err.issues[0]?.message || "Invalid invitation token"
+      : err instanceof Error ? err.message : "Invalid invitation token";
     return NextResponse.json({ error: message }, { status: 400 });
   }
 }
@@ -81,7 +84,9 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ success: true, workspaceId: data });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Failed to accept invitation";
+    const message = err instanceof z.ZodError
+      ? err.issues[0]?.message || "Invalid invitation token"
+      : err instanceof Error ? err.message : "Failed to accept invitation";
     return NextResponse.json({ error: message }, { status: 400 });
   }
 }

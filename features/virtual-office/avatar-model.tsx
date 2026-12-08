@@ -95,6 +95,10 @@ export function AvatarModel({
       torsoGroup.current.rotation.y = THREE.MathUtils.lerp(torsoGroup.current.rotation.y, 0, 1 - Math.exp(-delta * 12));
     }
 
+    if (headGroup.current) {
+      headGroup.current.rotation.y = THREE.MathUtils.lerp(headGroup.current.rotation.y, 0, 1 - Math.exp(-delta * 10));
+    }
+
     if (seated) {
       // Seated pose: knees bent 90 degrees forward
       if (leftLeg.current) {
@@ -105,8 +109,14 @@ export function AvatarModel({
         rightLeg.current.rotation.x = -Math.PI / 2.1;
         rightLeg.current.position.set(0.13, 0.38, 0.14);
       }
-      if (leftArm.current) leftArm.current.rotation.x = -0.3;
-      if (rightArm.current) rightArm.current.rotation.x = -0.3;
+      if (leftArm.current) {
+        leftArm.current.rotation.x = -0.3;
+        leftArm.current.rotation.z = 0.08;
+      }
+      if (rightArm.current) {
+        rightArm.current.rotation.x = -0.3;
+        rightArm.current.rotation.z = -0.08;
+      }
     } else {
       // Natural humanoid walking stride
       const legAngle = swing * Math.min(0.65, Math.max(0.1, speed / 3.8));

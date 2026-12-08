@@ -31,7 +31,10 @@ export async function POST(request: Request) {
     const session = await stripe.checkout.sessions.create({ mode: "subscription", customer: customerId, line_items: [{ price, quantity: input.seats }], allow_promotion_codes: true, success_url: `${origin}/office?billing=success`, cancel_url: `${origin}/office?billing=cancelled`, metadata: { workspaceId: input.workspaceId, plan: input.plan }, subscription_data: { metadata: { workspaceId: input.workspaceId, plan: input.plan } } });
     return NextResponse.json({ url: session.url }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
+    if (error instanceof z.ZodError) {
+      return NextResponse.json({ error: error.issues[0]?.message || "Invalid checkout request" }, { status: 400 });
+    }
     console.error("Billing checkout failed", error);
-    return NextResponse.json({ error: "Could not start checkout" }, { status: 400 });
+    return NextResponse.json({ error: "Could not start checkout" }, { status: 500 });
   }
 }
