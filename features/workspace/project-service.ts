@@ -164,7 +164,8 @@ export function getStoredLocalProjects(): Project[] {
   const data = window.localStorage.getItem(LOCAL_PROJECTS_KEY);
   if (!data) return INITIAL_DEMO_PROJECTS;
   try {
-    return JSON.parse(data) as Project[];
+    const parsed = JSON.parse(data);
+    return Array.isArray(parsed) ? (parsed as Project[]) : INITIAL_DEMO_PROJECTS;
   } catch {
     return INITIAL_DEMO_PROJECTS;
   }
@@ -210,7 +211,8 @@ export function getStoredLocalComments(): TaskComment[] {
   const data = window.localStorage.getItem(LOCAL_COMMENTS_KEY);
   if (!data) return INITIAL_DEMO_COMMENTS;
   try {
-    return JSON.parse(data) as TaskComment[];
+    const parsed = JSON.parse(data);
+    return Array.isArray(parsed) ? (parsed as TaskComment[]) : INITIAL_DEMO_COMMENTS;
   } catch {
     return INITIAL_DEMO_COMMENTS;
   }
@@ -225,8 +227,11 @@ export function saveStoredLocalComments(comments: TaskComment[]) {
 
 /* Projects Service API */
 
+const isLocalWorkspace = (workspaceId: string) =>
+  !hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id || workspaceId.startsWith("ws-local-");
+
 export async function fetchWorkspaceProjects(workspaceId: string): Promise<Project[]> {
-  if (!hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id) {
+  if (isLocalWorkspace(workspaceId)) {
     return getStoredLocalProjects().filter((p) => p.workspaceId === workspaceId);
   }
 
@@ -273,7 +278,7 @@ export async function createProject(input: {
 }): Promise<Project> {
   const validated = CreateProjectSchema.parse(input);
 
-  if (!hasSupabaseConfig) {
+  if (isLocalWorkspace(validated.workspaceId)) {
     const newProject: Project = {
       id: `proj-local-${crypto.randomUUID()}`,
       workspaceId: validated.workspaceId,
@@ -342,7 +347,7 @@ export async function updateProject(input: {
 }): Promise<void> {
   const validated = UpdateProjectSchema.parse(input);
 
-  if (!hasSupabaseConfig) {
+  if (isLocalWorkspace(validated.workspaceId)) {
     const projects = getStoredLocalProjects().map((p) => {
       if (p.id !== validated.projectId || p.workspaceId !== validated.workspaceId) return p;
       return {
@@ -382,9 +387,15 @@ export async function updateProject(input: {
 }
 
 export async function deleteProject(workspaceId: string, projectId: string): Promise<void> {
-  if (!hasSupabaseConfig) {
+  if (isLocalWorkspace(workspaceId)) {
     const projects = getStoredLocalProjects().filter((p) => p.id !== projectId || p.workspaceId !== workspaceId);
     saveStoredLocalProjects(projects);
+    const updatedTasks = getStoredLocalTasks().map((t) =>
+      t.workspaceId === workspaceId && t.projectId === projectId
+        ? { ...t, projectId: null, projectName: null, updatedAt: new Date().toISOString() }
+        : t
+    );
+    saveStoredLocalTasks(updatedTasks);
     notifyWorkspaceRecordsChanged(workspaceId);
     return;
   }
@@ -409,7 +420,7 @@ export async function fetchWorkspaceTasks(
   workspaceId: string,
   filters?: { projectId?: string; assigneeId?: string; status?: TaskItem["status"] },
 ): Promise<TaskItem[]> {
-  if (!hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id) {
+  if (isLocalWorkspace(workspaceId)) {
     let tasks = getStoredLocalTasks().filter((t) => t.workspaceId === workspaceId);
     if (filters?.projectId) tasks = tasks.filter((t) => t.projectId === filters.projectId);
     if (filters?.assigneeId) tasks = tasks.filter((t) => t.assigneeId === filters.assigneeId);
@@ -476,7 +487,7 @@ export async function createTask(input: {
 }): Promise<TaskItem> {
   const validated = CreateTaskSchema.parse(input);
 
-  if (!hasSupabaseConfig) {
+  if (isLocalWorkspace(validated.workspaceId)) {
     const localProjects = getStoredLocalProjects();
     const proj = localProjects.find((p) => p.id === validated.projectId && p.workspaceId === validated.workspaceId);
     if (validated.projectId && !proj) throw new Error("Project does not belong to this workspace");
@@ -559,7 +570,7 @@ export async function updateTask(input: {
 }): Promise<void> {
   const validated = UpdateTaskSchema.parse(input);
 
-  if (!hasSupabaseConfig) {
+  if (isLocalWorkspace(validated.workspaceId)) {
     const projects = getStoredLocalProjects();
     const tasks = getStoredLocalTasks().map((t) => {
       if (t.id !== validated.taskId || t.workspaceId !== validated.workspaceId) return t;
@@ -608,9 +619,11 @@ export async function updateTask(input: {
 }
 
 export async function deleteTask(workspaceId: string, taskId: string): Promise<void> {
-  if (!hasSupabaseConfig) {
+  if (isLocalWorkspace(workspaceId)) {
     const tasks = getStoredLocalTasks().filter((t) => t.id !== taskId || t.workspaceId !== workspaceId);
     saveStoredLocalTasks(tasks);
+    const remainingComments = getStoredLocalComments().filter((c) => c.taskId !== taskId);
+    saveStoredLocalComments(remainingComments);
     notifyWorkspaceRecordsChanged(workspaceId);
     return;
   }
@@ -632,7 +645,7 @@ export async function deleteTask(workspaceId: string, taskId: string): Promise<v
 /* Task Comments Service API */
 
 export async function fetchTaskComments(workspaceId: string, taskId: string): Promise<TaskComment[]> {
-  if (!hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id) {
+  if (isLocalWorkspace(workspaceId)) {
     const task = getStoredLocalTasks().find((task) => task.id === taskId && task.workspaceId === workspaceId);
     return task ? getStoredLocalComments().filter((c) => c.taskId === taskId) : [];
   }
@@ -672,7 +685,7 @@ export async function createTaskComment(input: {
 }): Promise<TaskComment> {
   const validated = CreateCommentSchema.parse(input);
 
-  if (!hasSupabaseConfig) {
+  if (isLocalWorkspace(validated.workspaceId)) {
     if (!getStoredLocalTasks().some((task) => task.id === validated.taskId && task.workspaceId === validated.workspaceId)) throw new Error("Task does not belong to this workspace");
     const newComment: TaskComment = {
       id: `comment-local-${Date.now()}`,
@@ -714,7 +727,7 @@ export async function createTaskComment(input: {
 }
 
 export async function deleteTaskComment(workspaceId: string, commentId: string): Promise<void> {
-  if (!hasSupabaseConfig) {
+  if (isLocalWorkspace(workspaceId)) {
     const taskIds = new Set(getStoredLocalTasks().filter((task) => task.workspaceId === workspaceId).map((task) => task.id));
     const comments = getStoredLocalComments().filter((c) => c.id !== commentId || !taskIds.has(c.taskId));
     saveStoredLocalComments(comments);

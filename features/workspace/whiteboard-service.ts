@@ -25,6 +25,8 @@ export type WhiteboardRecord = { id: string; document: WhiteboardDocument };
 
 const emptyDocument = (): WhiteboardDocument => ({ version: 2, elements: [] });
 const localKey = (workspaceId: string) => `crewvilla-whiteboard:${workspaceId}:main`;
+const isLocalWhiteboardWorkspace = (workspaceId: string) =>
+  !hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id || workspaceId.startsWith("ws-local-");
 
 export function compareElementVersion(left: Pick<WhiteboardElement, "clock" | "clientId">, right: Pick<WhiteboardElement, "clock" | "clientId">) {
   if (left.clock !== right.clock) return left.clock - right.clock;
@@ -45,7 +47,7 @@ export function parseWhiteboardDocument(value: unknown): WhiteboardDocument {
 }
 
 export async function loadWhiteboard(workspaceId: string): Promise<WhiteboardRecord> {
-  if (!hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id) {
+  if (isLocalWhiteboardWorkspace(workspaceId)) {
     try {
       return { id: `${workspaceId}:main`, document: parseWhiteboardDocument(JSON.parse(window.localStorage.getItem(localKey(workspaceId)) || "")) };
     } catch {
@@ -61,7 +63,7 @@ export async function loadWhiteboard(workspaceId: string): Promise<WhiteboardRec
 
 export async function saveWhiteboard(workspaceId: string, board: WhiteboardRecord): Promise<void> {
   const document = DocumentSchema.parse(board.document);
-  if (!hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id) {
+  if (isLocalWhiteboardWorkspace(workspaceId)) {
     window.localStorage.setItem(localKey(workspaceId), JSON.stringify(document));
     return;
   }
@@ -100,7 +102,7 @@ export async function saveWhiteboard(workspaceId: string, board: WhiteboardRecor
 
 export function connectWhiteboardChannel(workspaceId: string, boardId: string, receive: (operation: WhiteboardOperation) => void) {
   const channelName = `whiteboard:${workspaceId}:${boardId}`;
-  if (!hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id) {
+  if (isLocalWhiteboardWorkspace(workspaceId)) {
     const channel = new BroadcastChannel(channelName);
     channel.onmessage = (event) => {
       const parsed = OperationSchema.safeParse(event.data);

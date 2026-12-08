@@ -267,7 +267,7 @@ export async function createWorkspaceInvitation(input: {
     .select("role")
     .eq("workspace_id", validated.workspaceId)
     .eq("user_id", user.id)
-    .single();
+    .maybeSingle();
 
   if (!membership || !["owner", "admin"].includes(membership.role)) {
     throw new Error("Unauthorized: Only owners and admins can create workspace invitations");
@@ -314,7 +314,7 @@ export async function revokeWorkspaceInvitation(input: {
 }): Promise<void> {
   const validated = RevokeInvitationSchema.parse(input);
 
-  if (!hasSupabaseConfig || validated.workspaceId === DEMO_WORKSPACE.id) {
+  if (!hasSupabaseConfig || !isUuid(validated.workspaceId)) {
     const localInvites = getStoredLocalInvitations().filter((inv) => inv.id !== validated.invitationId || inv.workspaceId !== validated.workspaceId);
     saveStoredLocalInvitations(localInvites);
     return;
@@ -329,7 +329,7 @@ export async function revokeWorkspaceInvitation(input: {
     .select("role")
     .eq("workspace_id", validated.workspaceId)
     .eq("user_id", user.id)
-    .single();
+    .maybeSingle();
 
   if (!membership || !["owner", "admin"].includes(membership.role)) {
     throw new Error("Unauthorized: Only owners and admins can revoke invitations");
@@ -351,7 +351,7 @@ export async function updateWorkspaceMemberRole(input: {
 }): Promise<void> {
   const validated = UpdateMemberRoleSchema.parse(input);
 
-  if (!hasSupabaseConfig || validated.workspaceId === DEMO_WORKSPACE.id) {
+  if (!hasSupabaseConfig || !isUuid(validated.workspaceId)) {
     const members = getStoredLocalMembers();
     const target = members.find((m) => m.userId === validated.userId && m.workspaceId === validated.workspaceId);
     if (!target) throw new Error("Member not found");
@@ -384,7 +384,7 @@ export async function removeWorkspaceMember(input: {
 }): Promise<void> {
   const validated = RemoveMemberSchema.parse(input);
 
-  if (!hasSupabaseConfig || validated.workspaceId === DEMO_WORKSPACE.id) {
+  if (!hasSupabaseConfig || !isUuid(validated.workspaceId)) {
     const members = getStoredLocalMembers();
     const target = members.find((m) => m.userId === validated.userId && m.workspaceId === validated.workspaceId);
     if (!target) throw new Error("Member not found");
@@ -426,7 +426,7 @@ export async function getInvitationPreview(rawToken: string): Promise<{
   const localInvites = getStoredLocalInvitations();
   const matched = localInvites.find((inv) => inv.tokenHash === tokenHash);
 
-  if (!hasSupabaseConfig || matched?.workspaceId === DEMO_WORKSPACE.id) {
+  if (!hasSupabaseConfig || (matched && !isUuid(matched.workspaceId))) {
     if (!matched) {
       throw new Error("Invitation not found or invalid token");
     }
@@ -475,7 +475,7 @@ export async function acceptInvitationByToken(rawToken: string): Promise<{ works
   const tokenHash = hashToken(validated.token);
   const matched = localInvites.find((inv) => inv.tokenHash === tokenHash);
 
-  if (!hasSupabaseConfig || matched?.workspaceId === DEMO_WORKSPACE.id) {
+  if (!hasSupabaseConfig || (matched && !isUuid(matched.workspaceId))) {
     if (!matched) {
       throw new Error("Invitation not found or invalid token");
     }

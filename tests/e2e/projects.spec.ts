@@ -75,4 +75,30 @@ test.describe("Projects & Task Management E2E", () => {
     await palette.getByRole("button", { name: /Audio & Video Hardware Settings/ }).click();
     await expect(page.getByRole("dialog", { name: "Audio & Video Settings" })).toBeVisible();
   });
+
+  test("places, persists, closes with Escape, and Shift+deletes furniture in 2D Mapmaker", async ({ page }) => {
+    await page.goto("/office");
+    await page.getByRole("button", { name: "Toggle Mapmaker (Build Mode)" }).click();
+
+    const planterBtn = page.getByRole("button", { name: /Architectural planter/ });
+    await expect(planterBtn).toBeVisible();
+    await planterBtn.click();
+    await expect(planterBtn).toHaveAttribute("aria-pressed", "true");
+
+    const floorMap = page.getByRole("application", { name: /CrewVilla office floor plan/ });
+    await floorMap.click({ position: { x: 420, y: 260 } });
+
+    const placedObject = page.getByTestId("map-custom-object").first();
+    await expect(placedObject).toBeVisible();
+
+    await page.keyboard.press("Escape");
+    await expect(planterBtn).toHaveCount(0);
+
+    await page.reload();
+    await expect(page.getByTestId("map-custom-object").first()).toBeVisible();
+
+    await page.getByRole("button", { name: "Toggle Mapmaker (Build Mode)" }).click();
+    await page.getByTestId("map-custom-object").first().click({ modifiers: ["Shift"] });
+    await expect(page.getByTestId("map-custom-object")).toHaveCount(0);
+  });
 });

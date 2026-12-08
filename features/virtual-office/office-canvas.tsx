@@ -29,7 +29,8 @@ import {
 } from "./textures";
 
 const keys = new Set<string>();
-const demoTeammates = hasSupabaseConfig ? [] : Object.values(AI_TEAMMATES);
+const activeDemoTeammates = (workspaceId: string | null) =>
+  !hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id ? Object.values(AI_TEAMMATES) : [];
 export const localAvatarPosition = new THREE.Vector2(0, 4.8);
 
 function PlayerPositionOutput() {
@@ -585,6 +586,7 @@ function LocalPlayer() {
     }
 
     let input = wasd;
+    const demoTeammates = activeDemoTeammates(useOfficeStore.getState().activeWorkspaceId);
     // Check if following another human or AI teammate
     let followedPlayer: { x: number; z: number } | null = null;
     if (followingPlayerId) {
@@ -1098,6 +1100,8 @@ function EmoteParticleManager() {
 
 function ProximityAudioBeams() {
   const remotePlayers = useOfficeStore((state) => state.remotePlayers);
+  const activeWorkspaceId = useOfficeStore((state) => state.activeWorkspaceId);
+  const demoTeammates = activeDemoTeammates(activeWorkspaceId);
 
   return (
     <group>

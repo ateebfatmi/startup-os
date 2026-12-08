@@ -46,6 +46,9 @@ export function MediaDeviceSettingsDialog({
   const testStreamRef = useRef<MediaStream | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const rafRef = useRef<number>(0);
+  const saveTimerRef = useRef<number | null>(null);
+  const openRef = useRef(open);
+  openRef.current = open;
 
   const stopPreview = useCallback(() => {
     if (rafRef.current) {
@@ -116,6 +119,10 @@ export function MediaDeviceSettingsDialog({
     }
     return () => {
       stopPreview();
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
     };
   }, [open, loadDevices, stopPreview]);
 
@@ -150,6 +157,10 @@ export function MediaDeviceSettingsDialog({
           video: false,
         });
         setTestNotice("Camera unavailable — testing microphone input only.");
+      }
+      if (!openRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
       }
       testStreamRef.current = stream;
       setHasVideoTrack(stream.getVideoTracks().length > 0);
@@ -195,10 +206,14 @@ export function MediaDeviceSettingsDialog({
     }
     stopPreview();
     setSaved(true);
-    setTimeout(() => {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+    }
+    saveTimerRef.current = window.setTimeout(() => {
+      saveTimerRef.current = null;
       setSaved(false);
       onClose();
-    }, 600);
+    }, 550);
   };
 
   return (
@@ -338,10 +353,10 @@ export function MediaDeviceSettingsDialog({
         </div>
 
         <div className="flex items-center justify-end gap-2 pt-2 border-t border-black/10">
-          <Button variant="outline" onClick={onClose}>
+          <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={handleSave} className="bg-[#173f2b] text-[#c8f560] hover:bg-[#102f21]">
+          <Button type="button" onClick={handleSave} className="bg-[#173f2b] text-[#c8f560] hover:bg-[#102f21]">
             {saved ? <Check size={16} /> : "Save Settings"}
           </Button>
         </div>

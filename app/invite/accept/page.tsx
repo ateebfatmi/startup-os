@@ -99,11 +99,15 @@ function InviteAcceptContent() {
     setError(null);
     try {
       const res = await acceptInvitationByToken(rawToken);
-      if (typeof window !== "undefined") {
-        window.localStorage.setItem("crewvilla-workspace-id", res.workspaceId);
-        if (preview?.workspaceName) {
-          window.localStorage.setItem("crewvilla-workspace-name", preview.workspaceName);
+      try {
+        if (typeof window !== "undefined") {
+          window.localStorage.setItem("crewvilla-workspace-id", res.workspaceId);
+          if (preview?.workspaceName) {
+            window.localStorage.setItem("crewvilla-workspace-name", preview.workspaceName);
+          }
         }
+      } catch {
+        // Ignore storage errors in restricted contexts
       }
       router.push("/office");
       router.refresh();
@@ -256,6 +260,7 @@ function InviteAcceptContent() {
                   </div>
                 )}
                 <Button
+                  type="button"
                   onClick={() => void handleAccept()}
                   disabled={submitting}
                   className="w-full bg-[#c8f560] text-[#173f2b] font-bold hover:bg-[#d4ff6b] h-12 text-base"

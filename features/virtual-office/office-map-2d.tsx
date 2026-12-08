@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { INTERACTION_ZONES, OFFICE_ROOMS, getOfficeRoomAt } from "./office-data";
 import { BLUEPRINT_BOUNDS, resolveMovement } from "./collision";
 import { useOfficeStore } from "./store";
-import { OFFICE_OBJECT_CATALOG } from "./office-object-catalog";
+import { OFFICE_OBJECT_CATALOG, type OfficeObject } from "./office-object-catalog";
+import { createOfficeObject, deleteOfficeObject, updateOfficeObjectTransform } from "@/features/workspace/office-object-service";
 import { playChime, playCoffeeSound, playSlideClick } from "./audio";
 import type { PlayerSnapshot } from "./types";
 
@@ -798,6 +799,13 @@ export function OfficeMap2D() {
   const officeObjects = useOfficeStore((state) => state.officeObjects);
   const openPanel = useOfficeStore((state) => state.openPanel);
   const setActiveEmbedObjectId = useOfficeStore((state) => state.setActiveEmbedObjectId);
+  const isMapmakerOpen = useOfficeStore((state) => state.isMapmakerOpen);
+  const selectedCatalogAsset = useOfficeStore((state) => state.selectedCatalogAsset);
+  const addOfficeObject = useOfficeStore((state) => state.addOfficeObject);
+  const removeOfficeObject = useOfficeStore((state) => state.removeOfficeObject);
+  const rotateOfficeObject = useOfficeStore((state) => state.rotateOfficeObject);
+  const setOfficeObjects = useOfficeStore((state) => state.setOfficeObjects);
+  const activeWorkspaceId = useOfficeStore((state) => state.activeWorkspaceId);
   const mapRef = useRef<SVGSVGElement>(null);
   const room = getOfficeRoomAt(player.x, player.z);
 
@@ -821,7 +829,31 @@ export function OfficeMap2D() {
     const matrix = mapRef.current.getScreenCTM()?.inverse();
     if (!matrix) return;
     const mapped = point.matrixTransform(matrix);
-    useOfficeStore.getState().setClickTarget({ x: worldX(mapped.x), z: worldZ(mapped.y) });
+    const wx = worldX(mapped.x);
+    const wz = worldZ(mapped.y);
+
+    if (isMapmakerOpen && selectedCatalogAsset) {
+      const asset = OFFICE_OBJECT_CATALOG[selectedCatalogAsset];
+      const clampedX = Math.max(BLUEPRINT_BOUNDS.minX + 1, Math.min(BLUEPRINT_BOUNDS.maxX - 1, Math.round(wx * 2) / 2));
+      const clampedZ = Math.max(BLUEPRINT_BOUNDS.minZ + 1, Math.min(BLUEPRINT_BOUNDS.maxZ - 1, Math.round(wz * 2) / 2));
+      const transform = { x: clampedX, y: 0, z: clampedZ, rotationY: 0, scale: 1 };
+      const newObj: OfficeObject = {
+        id: `obj-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        assetKey: selectedCatalogAsset,
+        transform,
+        interaction: asset.interaction ? { kind: asset.interaction.kind, label: asset.interaction.label } : null,
+      };
+      addOfficeObject(newObj);
+      playSlideClick();
+      if (activeWorkspaceId) {
+        void createOfficeObject(activeWorkspaceId, selectedCatalogAsset, transform)
+          .then((persisted) => setOfficeObjects(persisted))
+          .catch(() => {});
+      }
+      return;
+    }
+
+    useOfficeStore.getState().setClickTarget({ x: wx, z: wz });
   };
 
   return (
@@ -835,7 +867,13 @@ export function OfficeMap2D() {
         <span className="office-map-context__dot" />
         <span className="font-bold">{room?.name ?? "Office Corridor"}</span>
         <span aria-hidden="true">·</span>
-        <span>WASD or click to walk</span>
+        <span>
+          {isMapmakerOpen
+            ? selectedCatalogAsset
+              ? `Click floor to place ${OFFICE_OBJECT_CATALOG[selectedCatalogAsset].label} · Shift+click object to delete`
+              : "Pick an item below · Click placed item to rotate, Shift+click to delete"
+            : "WASD or click to walk"}
+        </span>
         {nearbyAction && (
           <>
             <span aria-hidden="true">·</span>
@@ -1125,16 +1163,42 @@ export function OfficeMap2D() {
             return (
               <g
                 key={obj.id}
+                data-testid="map-custom-object"
+                data-asset={obj.assetKey}
                 transform={`translate(${ox} ${oy}) rotate(${rotDeg})`}
                 onPointerDown={(event) => {
                   event.stopPropagation();
+                  if (isMapmakerOpen) {
+                    if (event.shiftKey) {
+                      removeOfficeObject(obj.id);
+                      playSlideClick();
+                      if (activeWorkspaceId) {
+                        void deleteOfficeObject(activeWorkspaceId, obj.id)
+                          .then((persisted) => setOfficeObjects(persisted))
+                          .catch(() => {});
+                      }
+                    } else {
+                      const nextRotationY = (obj.transform.rotationY + Math.PI / 2) % (Math.PI * 2);
+                      rotateOfficeObject(obj.id);
+                      playSlideClick();
+                      if (activeWorkspaceId) {
+                        void updateOfficeObjectTransform(activeWorkspaceId, obj.id, {
+                          ...obj.transform,
+                          rotationY: nextRotationY,
+                        })
+                          .then((persisted) => setOfficeObjects(persisted))
+                          .catch(() => {});
+                      }
+                    }
+                    return;
+                  }
                   if (obj.interaction) {
                     if (obj.interaction.kind === "embed") setActiveEmbedObjectId(obj.id);
                     openPanel(obj.interaction.kind);
                     playSlideClick();
                   }
                 }}
-                className={obj.interaction ? "cursor-pointer" : undefined}
+                className={isMapmakerOpen || obj.interaction ? "cursor-pointer" : undefined}
               >
                 <rect
                   x={-ow / 2}

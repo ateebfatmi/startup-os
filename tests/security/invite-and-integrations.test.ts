@@ -9,10 +9,18 @@ vi.mock("@/lib/supabase/server", () => ({
 vi.mock("@/lib/supabase/admin", () => ({
   createSupabaseAdminClient: () => ({}),
 }));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: () => undefined,
+  }),
+}));
 
 import { GET as acceptInviteGet } from "@/app/api/workspace/invitations/accept/route";
 import { DELETE as integrationsDelete, GET as integrationsGet } from "@/app/api/integrations/route";
+import { GET as integrationsCallbackGet } from "@/app/api/integrations/[provider]/callback/route";
 import { GET as billingStatusGet } from "@/app/api/billing/status/route";
+import { POST as billingWebhookPost } from "@/app/api/billing/webhook/route";
+import { createProject, createTask, deleteProject, deleteTask, fetchTaskComments, fetchWorkspaceProjects, fetchWorkspaceTasks, createTaskComment } from "@/features/workspace/project-service";
 
 describe("invite accept, integrations, and billing status route contracts", () => {
   it("returns readable validation error for short invite tokens", async () => {
@@ -47,5 +55,57 @@ describe("invite accept, integrations, and billing status route contracts", () =
       }),
     );
     expect(badPayload.status).toBe(400);
+  });
+
+  it("returns 503 for Stripe webhook when secret key is missing and clears state on OAuth denial", async () => {
+    const prevWebhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+    const prevStripeKey = process.env.STRIPE_SECRET_KEY;
+    process.env.STRIPE_WEBHOOK_SECRET = "whsec_test";
+    delete process.env.STRIPE_SECRET_KEY;
+    try {
+      const webhookRes = await billingWebhookPost(
+        new Request("http://localhost/api/billing/webhook", {
+          method: "POST",
+          headers: { "stripe-signature": "t=1,v1=deadbeef" },
+          body: "{}",
+        }),
+      );
+      expect(webhookRes.status).toBe(503);
+    } finally {
+      if (prevWebhookSecret === undefined) delete process.env.STRIPE_WEBHOOK_SECRET;
+      else process.env.STRIPE_WEBHOOK_SECRET = prevWebhookSecret;
+      if (prevStripeKey !== undefined) process.env.STRIPE_SECRET_KEY = prevStripeKey;
+    }
+
+    const deniedRes = await integrationsCallbackGet(
+      new Request("https://crewvilla.vercel.app/api/integrations/github/callback?error=access_denied"),
+      { params: Promise.resolve({ provider: "github" }) },
+    );
+    expect(deniedRes.status).toBe(307);
+    expect(deniedRes.headers.get("location")).toContain("integration_error=access_denied");
+    expect(deniedRes.headers.get("set-cookie")).toContain("crewvilla_oauth_state_github=");
+  });
+
+  it("handles local non-UUID workspaces in project-service even when Supabase is configured", async () => {
+    const localWorkspaceId = "ws-local-wave40";
+    const project = await createProject({ workspaceId: localWorkspaceId, name: "Wave 40 Launch" });
+    const task = await createTask({
+      workspaceId: localWorkspaceId,
+      projectId: project.id,
+      title: "Harden local fallback",
+    });
+    await createTaskComment({ workspaceId: localWorkspaceId, taskId: task.id, body: "Verified" });
+
+    expect((await fetchWorkspaceProjects(localWorkspaceId)).map((p) => p.id)).toContain(project.id);
+    expect((await fetchWorkspaceTasks(localWorkspaceId)).map((t) => t.id)).toContain(task.id);
+    expect((await fetchTaskComments(localWorkspaceId, task.id))).toHaveLength(1);
+
+    await deleteProject(localWorkspaceId, project.id);
+    const detachedTask = (await fetchWorkspaceTasks(localWorkspaceId)).find((t) => t.id === task.id);
+    expect(detachedTask?.projectId).toBeNull();
+
+    await deleteTask(localWorkspaceId, task.id);
+    expect(await fetchWorkspaceTasks(localWorkspaceId)).toHaveLength(0);
+    expect(await fetchTaskComments(localWorkspaceId, task.id)).toHaveLength(0);
   });
 });

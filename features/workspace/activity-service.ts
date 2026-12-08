@@ -20,7 +20,7 @@ const DEMO_ACTIVITY: ActivityEvent[] = [
 ];
 
 export async function fetchWorkspaceActivity(workspaceId: string, limit = 50): Promise<ActivityEvent[]> {
-  if (!hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id) {
+  if (!hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id || workspaceId.startsWith("ws-local-")) {
     return DEMO_ACTIVITY.filter((event) => event.workspaceId === workspaceId);
   }
 
@@ -62,6 +62,12 @@ export function describeActivity(event: ActivityEvent): string {
     objectives: "objective",
     key_results: "key result",
     meetings: "meeting",
+    meeting_notes: "meeting notes",
+    meeting_resources: "meeting resource",
+    whiteboard_documents: "whiteboard",
+    office_objects: "office object",
+    workspace_invitations: "invitation",
+    channels: "channel",
   } as Record<string, string>)[event.objectType] || event.objectType.replaceAll("_", " ");
   return `${action} ${object}${event.name ? ` “${event.name}”` : ""}`;
 }

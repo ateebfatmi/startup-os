@@ -983,80 +983,104 @@ function OfficeHud({
           </div>
 
           <div className="mt-2.5 flex flex-col gap-2 max-h-[34vh] overflow-y-auto pr-0.5">
-            {Object.values(remotePlayers).length === 0 ? (
-              // If no remote human peers, show active AI Teammates
-              Object.values(AI_TEAMMATES)
-                .filter((t) => {
-                  const q = peopleQuery.trim().toLowerCase();
-                  return !q || `${t.name} ${t.role} ${t.department}`.toLowerCase().includes(q);
-                })
-                .map((teammate) => (
-                <div
-                  key={teammate.id}
-                  className="rounded-2xl border border-black/[.06] bg-white/70 p-2.5 transition hover:bg-white hover:shadow-xs"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <div className="relative grid h-8 w-8 place-items-center rounded-full text-xs font-bold text-[#173f2b]" style={{ background: teammate.color }}>
-                      {teammate.name.slice(0, 2).toUpperCase()}
-                      <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border border-white bg-[#55ac74]" />
+            {(() => {
+              const q = peopleQuery.trim().toLowerCase();
+              const remoteList = Object.values(remotePlayers);
+              if (remoteList.length === 0) {
+                const filteredAi = Object.values(AI_TEAMMATES).filter(
+                  (t) => !q || `${t.name} ${t.role} ${t.department}`.toLowerCase().includes(q)
+                );
+                if (filteredAi.length === 0) {
+                  return (
+                    <div className="rounded-2xl border border-dashed border-black/10 p-3 text-center text-[11px] text-[#68736b]">
+                      <p>No teammates match &ldquo;{peopleQuery.trim()}&rdquo;.</p>
+                      <button type="button" onClick={() => setPeopleQuery("")} className="mt-1 font-semibold text-[#173f2b] underline cursor-pointer">
+                        Clear filter
+                      </button>
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-xs font-bold text-[#17211b]">{teammate.name}</div>
-                      <div className="text-[10px] text-[#68736b]">{teammate.role} · {teammate.department}</div>
+                  );
+                }
+                return filteredAi.map((teammate) => (
+                  <div
+                    key={teammate.id}
+                    className="rounded-2xl border border-black/[.06] bg-white/70 p-2.5 transition hover:bg-white hover:shadow-xs"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <div className="relative grid h-8 w-8 place-items-center rounded-full text-xs font-bold text-white" style={{ background: teammate.color }}>
+                        {teammate.name.slice(0, 2).toUpperCase()}
+                        <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border border-white bg-[#55ac74]" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-xs font-bold text-[#17211b]">{teammate.name}</div>
+                        <div className="text-[10px] text-[#68736b]">{teammate.role} · {teammate.department}</div>
+                      </div>
                     </div>
-                  </div>
 
-                  <div className="mt-2 flex items-center gap-1.5 border-t border-black/[.05] pt-1.5">
-                    <button
-                      onClick={() => {
-                        useOfficeStore.getState().setClickTarget({ x: teammate.position[0], z: teammate.position[2] });
-                        playChime();
-                      }}
-                      className="flex-1 flex items-center justify-center gap-1 rounded-lg bg-black/[.04] hover:bg-black/[.08] py-1 text-[10px] font-bold text-[#17211b] cursor-pointer"
-                      title="Walk to teammate"
-                    >
-                      <MapPin size={11} className="text-[#397455]" />
-                      <span>Walk</span>
-                    </button>
-                    <button
-                      onClick={() => {
-                        useOfficeStore.getState().setLocatedPlayerId(teammate.id);
-                        playChime();
-                      }}
-                      className="flex items-center justify-center gap-1 rounded-lg bg-sky-50 hover:bg-sky-100 px-2 py-1 text-[10px] font-bold text-sky-700 cursor-pointer"
-                      title="Locate with Map Beacon"
-                    >
-                      <Eye size={11} />
-                      <span>Locate</span>
-                    </button>
-                    <button
-                      onClick={() => {
-                        useOfficeStore.getState().ringTeammate(teammate.id);
-                        playChime();
-                      }}
-                      className="flex items-center justify-center gap-1 rounded-lg bg-amber-50 hover:bg-amber-100 px-2 py-1 text-[10px] font-bold text-amber-700 cursor-pointer"
-                      title="Ring Bell / Wave"
-                    >
-                      <Bell size={11} />
-                      <span>Ring</span>
-                    </button>
-                    <button
-                      onClick={() => onOpenDM({ id: teammate.id, name: teammate.name })}
-                      className="flex items-center justify-center gap-1 rounded-lg bg-[#173f2b]/10 hover:bg-[#173f2b]/15 px-2 py-1 text-[10px] font-bold text-[#173f2b] cursor-pointer"
-                      title="Direct Message"
-                    >
-                      <MessageSquare size={11} />
+                    <div className="mt-2 flex items-center gap-1.5 border-t border-black/[.05] pt-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          useOfficeStore.getState().setClickTarget({ x: teammate.position[0], z: teammate.position[2] });
+                          playChime();
+                        }}
+                        className="flex-1 flex items-center justify-center gap-1 rounded-lg bg-black/[.04] hover:bg-black/[.08] py-1 text-[10px] font-bold text-[#17211b] cursor-pointer"
+                        title="Walk to teammate"
+                      >
+                        <MapPin size={11} className="text-[#397455]" />
+                        <span>Walk</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          useOfficeStore.getState().setLocatedPlayerId(teammate.id);
+                          playChime();
+                        }}
+                        className="flex items-center justify-center gap-1 rounded-lg bg-sky-50 hover:bg-sky-100 px-2 py-1 text-[10px] font-bold text-sky-700 cursor-pointer"
+                        title="Locate with Map Beacon"
+                      >
+                        <Eye size={11} />
+                        <span>Locate</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          useOfficeStore.getState().ringTeammate(teammate.id);
+                          playChime();
+                        }}
+                        className="flex items-center justify-center gap-1 rounded-lg bg-amber-50 hover:bg-amber-100 px-2 py-1 text-[10px] font-bold text-amber-700 cursor-pointer"
+                        title="Ring Bell / Wave"
+                      >
+                        <Bell size={11} />
+                        <span>Ring</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onOpenDM({ id: teammate.id, name: teammate.name })}
+                        aria-label={`Direct message ${teammate.name}`}
+                        className="flex items-center justify-center gap-1 rounded-lg bg-[#173f2b]/10 hover:bg-[#173f2b]/15 px-2 py-1 text-[10px] font-bold text-[#173f2b] cursor-pointer"
+                        title="Direct Message"
+                      >
+                        <MessageSquare size={11} />
+                      </button>
+                    </div>
+                  </div>
+                ));
+              }
+
+              const filteredRemotes = remoteList.filter(
+                (r) => !q || `${r.name} ${r.status ?? ""} ${r.activeAppStatus ?? ""}`.toLowerCase().includes(q)
+              );
+              if (filteredRemotes.length === 0) {
+                return (
+                  <div className="rounded-2xl border border-dashed border-black/10 p-3 text-center text-[11px] text-[#68736b]">
+                    <p>No teammates match &ldquo;{peopleQuery.trim()}&rdquo;.</p>
+                    <button type="button" onClick={() => setPeopleQuery("")} className="mt-1 font-semibold text-[#173f2b] underline cursor-pointer">
+                      Clear filter
                     </button>
                   </div>
-                </div>
-              ))
-            ) : (
-              Object.values(remotePlayers)
-                .filter((r) => {
-                  const q = peopleQuery.trim().toLowerCase();
-                  return !q || `${r.name} ${r.status ?? ""} ${r.activeAppStatus ?? ""}`.toLowerCase().includes(q);
-                })
-                .map((remote) => (
+                );
+              }
+              return filteredRemotes.map((remote) => (
                 <div
                   key={remote.id}
                   className="rounded-2xl border border-black/[.06] bg-white/70 p-2.5 transition hover:bg-white hover:shadow-xs"
@@ -1077,6 +1101,7 @@ function OfficeHud({
 
                   <div className="mt-2 flex items-center gap-1.5 border-t border-black/[.05] pt-1.5">
                     <button
+                      type="button"
                       onClick={() => {
                         useOfficeStore.getState().setClickTarget({ x: remote.x, z: remote.z });
                         playChime();
@@ -1088,6 +1113,7 @@ function OfficeHud({
                       <span>Walk</span>
                     </button>
                     <button
+                      type="button"
                       onClick={() => {
                         useOfficeStore.getState().setFollowingPlayerId(remote.id);
                         playChime();
@@ -1099,6 +1125,7 @@ function OfficeHud({
                       <span>Follow</span>
                     </button>
                     <button
+                      type="button"
                       onClick={() => {
                         useOfficeStore.getState().setLocatedPlayerId(remote.id);
                         playChime();
@@ -1110,6 +1137,7 @@ function OfficeHud({
                       <span>Locate</span>
                     </button>
                     <button
+                      type="button"
                       onClick={() => {
                         useOfficeStore.getState().ringTeammate(remote.id);
                         playChime();
@@ -1121,7 +1149,9 @@ function OfficeHud({
                       <span>Ring</span>
                     </button>
                     <button
+                      type="button"
                       onClick={() => onOpenDM({ id: remote.id, name: remote.name })}
+                      aria-label={`Direct message ${remote.name}`}
                       className="flex items-center justify-center gap-1 rounded-lg bg-[#173f2b]/10 hover:bg-[#173f2b]/15 px-2 py-1 text-[10px] font-bold text-[#173f2b] cursor-pointer"
                       title="Direct Message"
                     >
@@ -1129,13 +1159,13 @@ function OfficeHud({
                     </button>
                   </div>
                 </div>
-              ))
-            )}
+              ));
+            })()}
           </div>
           <div className="my-4 h-px bg-black/[.07]" />
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-[#68736b]">Today</span>
-            <button aria-label="Open office task board" onClick={() => useOfficeStore.getState().openPanel("projects")} className="text-xs text-[#397455] underline underline-offset-2">{tasks.filter((task) => task.status !== "Done").length} open tasks</button>
+            <button type="button" aria-label="Open office task board" onClick={() => useOfficeStore.getState().openPanel("projects")} className="text-xs text-[#397455] underline underline-offset-2">{tasks.filter((task) => task.status !== "Done").length} open tasks</button>
           </div>
           {tasks.some((task) => task.status !== "Done" && task.title) && (
             <div className="mt-2 space-y-1">
@@ -1228,6 +1258,20 @@ function GatherBottomDock({
 
   const [showEmotePicker, setShowEmotePicker] = useState(false);
 
+  useEffect(() => {
+    if (!showEmotePicker && !isMapmakerOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (showEmotePicker) setShowEmotePicker(false);
+      else if (isMapmakerOpen) {
+        setSelectedCatalogAsset(null);
+        setIsMapmakerOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showEmotePicker, isMapmakerOpen, setIsMapmakerOpen, setSelectedCatalogAsset]);
+
   const localParticipant = Object.values(huddle.participants).find((p) => p.isLocal);
   const inCall = huddle.status === "connected";
 
@@ -1247,7 +1291,9 @@ function GatherBottomDock({
       <div className="absolute bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-2xl border border-white/40 bg-[#fffdf7]/95 p-1.5 shadow-2xl backdrop-blur-md select-none">
       {/* Microphone Toggle */}
       <button
+        type="button"
         onClick={() => (inCall ? huddle.toggleMicrophone() : onOpenMeeting())}
+        aria-label={localParticipant?.microphoneEnabled ? "Mute microphone" : "Unmute microphone"}
         className={`flex h-10 items-center gap-2 rounded-xl px-3 text-xs font-bold transition shadow-xs cursor-pointer ${
           localParticipant?.microphoneEnabled
             ? "bg-emerald-600 text-white hover:bg-emerald-700"
@@ -1261,7 +1307,9 @@ function GatherBottomDock({
 
       {/* Camera Toggle */}
       <button
+        type="button"
         onClick={() => (inCall ? huddle.toggleCamera() : onOpenMeeting())}
+        aria-label={localParticipant?.cameraEnabled ? "Turn off camera" : "Turn on camera"}
         className={`grid h-10 w-10 place-items-center rounded-xl text-xs font-bold transition shadow-xs cursor-pointer ${
           localParticipant?.cameraEnabled
             ? "bg-emerald-600 text-white hover:bg-emerald-700"
@@ -1274,7 +1322,9 @@ function GatherBottomDock({
 
       {/* Screen Share */}
       <button
+        type="button"
         onClick={isScreenSharing ? stopScreenShare : () => startScreenShare(displayName)}
+        aria-label={isScreenSharing ? "Stop screen share" : "Share screen"}
         className={`grid h-10 w-10 place-items-center rounded-xl text-xs font-bold transition shadow-xs cursor-pointer ${
           isScreenSharing
             ? "bg-amber-500 text-white hover:bg-amber-600 animate-pulse"
@@ -1287,6 +1337,7 @@ function GatherBottomDock({
 
       {/* Proximity Audio Control */}
       <button
+        type="button"
         onClick={proximity.toggle}
         aria-label={proximity.enabled ? "Disable proximity audio" : "Enable proximity audio"}
         className={`flex h-10 items-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition shadow-xs cursor-pointer ${
@@ -1317,6 +1368,7 @@ function GatherBottomDock({
 
       {/* Huddle / Call */}
       <button
+        type="button"
         onClick={onOpenMeeting}
         aria-label={inCall ? `${Object.keys(huddle.participants).length} in call` : "Start huddle"}
         className={`flex h-10 items-center gap-1.5 rounded-xl px-3 text-xs font-bold transition shadow-xs cursor-pointer ${
@@ -1333,7 +1385,10 @@ function GatherBottomDock({
       {/* React / Emote Picker */}
       <div className="relative">
         <button
+          type="button"
           onClick={() => setShowEmotePicker((v) => !v)}
+          aria-label="Quick reactions"
+          aria-expanded={showEmotePicker}
           className={`grid h-10 w-10 place-items-center rounded-xl border border-black/10 text-xs font-bold transition shadow-xs cursor-pointer ${
             showEmotePicker ? "bg-amber-100 text-amber-900 border-amber-300" : "bg-white/80 text-[#ff8a4c] hover:bg-black/5"
           }`}
@@ -1349,7 +1404,9 @@ function GatherBottomDock({
             <div className="grid grid-cols-4 gap-1.5">
               {emotes.map((item) => (
                 <button
+                  type="button"
                   key={item.emoji}
+                  aria-label={item.label}
                   onClick={() => {
                     triggerEmote(item.emoji);
                     playChime();
@@ -1363,6 +1420,7 @@ function GatherBottomDock({
               ))}
             </div>
             <button
+              type="button"
               onClick={() => {
                 setIsDancing(!isDancing);
                 if (!isDancing) triggerEmote("🎵");
@@ -1477,6 +1535,7 @@ function GatherBottomDock({
 
       {/* People Toggle */}
       <button
+        type="button"
         onClick={onToggleRail}
         aria-label={rightRail ? "Close people and tasks panel" : "Open people and tasks panel"}
         aria-expanded={rightRail}
@@ -1492,7 +1551,9 @@ function GatherBottomDock({
       {/* Zoom Controls */}
       <div className="hidden sm:flex items-center rounded-xl border border-black/10 bg-white/60 shadow-xs">
         <button
+          type="button"
           onClick={zoomOut}
+          aria-label="Zoom out"
           className="px-2 py-1.5 text-xs font-bold text-[#173f2b] hover:bg-black/5 transition rounded-l-xl cursor-pointer"
           title="Zoom Out"
         >
@@ -1502,7 +1563,9 @@ function GatherBottomDock({
           {Math.round(zoomLevel * 100)}%
         </span>
         <button
+          type="button"
           onClick={zoomIn}
+          aria-label="Zoom in"
           className="px-2 py-1.5 text-xs font-bold text-[#173f2b] hover:bg-black/5 transition rounded-r-xl cursor-pointer"
           title="Zoom In"
         >
@@ -1513,7 +1576,7 @@ function GatherBottomDock({
 
     {/* Mapmaker Asset Drawer Tray */}
     {isMapmakerOpen && (
-      <div className="absolute bottom-20 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 rounded-2xl border border-white/30 bg-[#121c17]/95 p-2 shadow-2xl backdrop-blur-md text-white animate-in slide-in-from-bottom-2 duration-150">
+      <div className="absolute bottom-20 left-1/2 -translate-x-1/2 z-30 flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-white/30 bg-[#121c17]/95 p-2 shadow-2xl backdrop-blur-md text-white animate-in slide-in-from-bottom-2 duration-150">
         <div className="flex items-center gap-2 px-2.5 border-r border-white/15">
           <span className="h-2 w-2 rounded-full bg-[#c8f560] animate-pulse" />
           <span className="text-xs font-bold text-[#c8f560]">Mapmaker</span>
@@ -1525,7 +1588,9 @@ function GatherBottomDock({
             const isSelected = selectedCatalogAsset === key;
             return (
               <button
+                type="button"
                 key={key}
+                aria-pressed={isSelected}
                 onClick={() => {
                   setSelectedCatalogAsset(isSelected ? null : key);
                   playSlideClick();
@@ -1544,7 +1609,12 @@ function GatherBottomDock({
           })}
         </div>
 
+        <span className="hidden lg:inline text-[11px] text-white/65 px-2 border-l border-white/15">
+          Click map to place · Click object to rotate · Shift+click to delete
+        </span>
+
         <button
+          type="button"
           onClick={() => {
             setSelectedCatalogAsset(null);
             setIsMapmakerOpen(false);
@@ -1598,6 +1668,7 @@ function OfficeMinimap({ open, onToggle }: { open: boolean; onToggle: () => void
         </div>
         <div className="flex items-center gap-1">
           <button
+            type="button"
             onClick={respawn}
             className="flex items-center gap-1 rounded-lg bg-black/5 px-2 py-1 text-[10px] font-bold text-[#173f2b] hover:bg-black/10 cursor-pointer"
             title="Respawn at Reception"
@@ -1606,7 +1677,7 @@ function OfficeMinimap({ open, onToggle }: { open: boolean; onToggle: () => void
             <RotateCcw size={11} />
             <span>Respawn</span>
           </button>
-          <button onClick={onToggle} className="rounded-lg p-1 text-[#68736b] hover:bg-black/5 cursor-pointer" aria-label="Close map">
+          <button type="button" onClick={onToggle} className="rounded-lg p-1 text-[#68736b] hover:bg-black/5 cursor-pointer" aria-label="Close map">
             <X size={14} />
           </button>
         </div>
@@ -1623,6 +1694,7 @@ function OfficeMinimap({ open, onToggle }: { open: boolean; onToggle: () => void
           const count = Object.values(remotePlayers).filter((remote) => remote.roomId === room.id).length + (player.roomId === room.id ? 1 : 0);
           return (
             <button
+              type="button"
               key={room.id}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={() => jump(room)}
