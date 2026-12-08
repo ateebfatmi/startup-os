@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { hasSupabaseConfig } from "@/lib/supabase/client";
 import { CreateCommentSchema } from "@/features/workspace/project-types";
@@ -32,8 +33,14 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  let body: unknown;
   try {
-    const body = await request.json();
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid request payload" }, { status: 400 });
+  }
+
+  try {
     const validated = CreateCommentSchema.parse(body);
 
     if (!hasSupabaseConfig) {
@@ -67,7 +74,9 @@ export async function POST(request: Request) {
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
     return NextResponse.json({ comment: data });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Failed to create comment";
+    const message = err instanceof z.ZodError
+      ? err.issues[0]?.message || "Invalid comment payload"
+      : err instanceof Error ? err.message : "Failed to create comment";
     return NextResponse.json({ error: message }, { status: 400 });
   }
 }

@@ -24,6 +24,8 @@ import { GET as acceptInviteGet } from "@/app/api/workspace/invitations/accept/r
 import { DELETE as integrationsDelete, GET as integrationsGet } from "@/app/api/integrations/route";
 import { GET as integrationsCallbackGet } from "@/app/api/integrations/[provider]/callback/route";
 import { GET as billingStatusGet } from "@/app/api/billing/status/route";
+import { POST as billingCheckoutPost } from "@/app/api/billing/checkout/route";
+import { POST as billingPortalPost } from "@/app/api/billing/portal/route";
 import { POST as billingWebhookPost } from "@/app/api/billing/webhook/route";
 import { createProject, createTask, deleteProject, deleteTask, fetchTaskComments, fetchWorkspaceProjects, fetchWorkspaceTasks, createTaskComment } from "@/features/workspace/project-service";
 import { describeActivity, fetchWorkspaceActivity } from "@/features/workspace/activity-service";
@@ -166,5 +168,48 @@ describe("invite accept, integrations, and billing status route contracts", () =
     expect(members.some((m) => m.email === "teammate@wave49.dev" && m.role === "admin")).toBe(true);
 
     await revokeWorkspaceInvitation({ workspaceId: localWsId, invitationId: invite.invitation.id });
+  });
+
+  it("returns 400 on malformed JSON and 503 when Stripe billing is unconfigured for checkout/portal", async () => {
+    const badCheckout = await billingCheckoutPost(
+      new Request("http://localhost/api/billing/checkout", { method: "POST", body: "{not-json" }),
+    );
+    expect(badCheckout.status).toBe(400);
+
+    const badPortal = await billingPortalPost(
+      new Request("http://localhost/api/billing/portal", { method: "POST", body: "{not-json" }),
+    );
+    expect(badPortal.status).toBe(400);
+
+    const validUuid = "11111111-1111-4111-8111-111111111111";
+    const invalidCheckout = await billingCheckoutPost(
+      new Request("http://localhost/api/billing/checkout", {
+        method: "POST",
+        body: JSON.stringify({ workspaceId: "not-a-uuid", plan: "pro", seats: 3 }),
+      }),
+    );
+    expect(invalidCheckout.status).toBe(400);
+
+    const prevStripeKey = process.env.STRIPE_SECRET_KEY;
+    delete process.env.STRIPE_SECRET_KEY;
+    try {
+      const checkoutUnconfigured = await billingCheckoutPost(
+        new Request("http://localhost/api/billing/checkout", {
+          method: "POST",
+          body: JSON.stringify({ workspaceId: validUuid, plan: "pro", seats: 3 }),
+        }),
+      );
+      expect(checkoutUnconfigured.status).toBe(503);
+
+      const portalNoKey = await billingPortalPost(
+        new Request("http://localhost/api/billing/portal", {
+          method: "POST",
+          body: JSON.stringify({ workspaceId: validUuid }),
+        }),
+      );
+      expect(portalNoKey.status).toBe(503);
+    } finally {
+      if (prevStripeKey !== undefined) process.env.STRIPE_SECRET_KEY = prevStripeKey;
+    }
   });
 });

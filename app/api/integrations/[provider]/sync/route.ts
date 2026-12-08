@@ -36,7 +36,13 @@ export async function POST(request: Request, context: { params: Promise<{ provid
       return NextResponse.json({ error: "Unknown integration" }, { status: 404 });
     }
     const provider = rawProvider as IntegrationProvider;
-    const { workspaceId } = syncInput.parse(await request.json());
+    let rawBody: unknown;
+    try {
+      rawBody = await request.json();
+    } catch {
+      return NextResponse.json({ error: "Invalid sync payload" }, { status: 400 });
+    }
+    const { workspaceId } = syncInput.parse(rawBody);
     const supabase = await createSupabaseServerClient();
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -113,9 +119,12 @@ async function usableAccessToken(provider: IntegrationProvider, workspaceId: str
   if (!connection.encrypted_refresh_token) throw new Error("Integration authorization expired");
 
   const config = providerConfig(provider);
+  if (!config.clientId || !config.clientSecret) {
+    throw new Error("Integration provider is not configured");
+  }
   const form = new URLSearchParams({
-    client_id: config.clientId!,
-    client_secret: config.clientSecret!,
+    client_id: config.clientId,
+    client_secret: config.clientSecret,
     refresh_token: decryptIntegrationToken(connection.encrypted_refresh_token),
     grant_type: "refresh_token",
   });
@@ -125,7 +134,7 @@ async function usableAccessToken(provider: IntegrationProvider, workspaceId: str
     body: form,
     cache: "no-store",
   });
-  const body = await response.json() as {
+  const body = (await response.json().catch(() => ({}))) as {
     access_token?: string;
     refresh_token?: string;
     expires_in?: number;

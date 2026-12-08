@@ -116,7 +116,7 @@ export function DocumentsView({ workspaceId }: { workspaceId: string }) {
           {documents.length > 0 && (
             <div className="flex items-center gap-2 rounded-xl border border-black/10 bg-white px-3 py-1.5">
               <Search size={14} className="text-[#68736b]" />
-              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search files…" className="w-36 bg-transparent text-xs outline-none" />
+              <input value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search files" placeholder="Search files…" className="w-36 bg-transparent text-xs outline-none" />
             </div>
           )}
           <Button variant="outline" size="sm" onClick={() => void reload()} disabled={loading}><RefreshCw size={15} className={loading ? "animate-spin" : ""} /> Refresh</Button>
@@ -147,6 +147,7 @@ export function DocumentsView({ workspaceId }: { workspaceId: string }) {
             <button
               key={tab.id}
               type="button"
+              aria-pressed={category === tab.id}
               onClick={() => setCategory(tab.id)}
               className={`rounded-xl px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
                 category === tab.id ? "bg-[#173f2b] text-[#c8f560]" : "bg-white border border-black/10 text-[#68736b] hover:bg-black/5"
@@ -163,7 +164,7 @@ export function DocumentsView({ workspaceId }: { workspaceId: string }) {
       {loading ? (
         <div className="flex justify-center p-16 text-[#68736b]"><Loader2 className="animate-spin" /></div>
       ) : documents.length === 0 ? (
-        <button onClick={() => input.current?.click()} className="w-full rounded-[24px] border-2 border-dashed border-black/10 bg-white/45 p-14 text-center hover:border-[#4b7a5e] transition">
+        <button type="button" onClick={() => input.current?.click()} className="w-full rounded-[24px] border-2 border-dashed border-black/10 bg-white/45 p-14 text-center hover:border-[#4b7a5e] transition">
           <UploadCloud className="mx-auto text-black/25" size={36} />
           <h3 className="mt-3 font-bold">Upload the first workspace file</h3>
           <p className="mt-1 text-sm text-[#68736b]">Product briefs, research, decks, and supporting assets belong here.</p>

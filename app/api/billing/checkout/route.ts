@@ -8,10 +8,23 @@ import { getSiteOrigin } from "@/lib/site-url";
 const Schema = z.object({ workspaceId: z.string().uuid(), plan: z.enum(["pro", "business"]), seats: z.number().int().min(1).max(500) });
 
 export async function POST(request: Request) {
+  let rawBody: unknown;
   try {
-    const input = Schema.parse(await request.json());
+    rawBody = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid request payload" }, { status: 400 });
+  }
+
+  try {
+    const input = Schema.parse(rawBody);
     const price = stripePriceIds[input.plan];
     if (!price) return NextResponse.json({ error: `${input.plan} billing is not configured` }, { status: 503 });
+    let stripe: ReturnType<typeof createStripeClient>;
+    try {
+      stripe = createStripeClient();
+    } catch {
+      return NextResponse.json({ error: "Billing is not configured" }, { status: 503 });
+    }
     const supabase = await createSupabaseServerClient();
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -20,7 +33,6 @@ export async function POST(request: Request) {
 
     const admin = createSupabaseAdminClient();
     const { data: billing } = await admin.from("workspace_billing").select("stripe_customer_id").eq("workspace_id", input.workspaceId).maybeSingle();
-    const stripe = createStripeClient();
     let customerId = billing?.stripe_customer_id as string | undefined;
     if (!customerId) {
       const customer = await stripe.customers.create({ email: user.email, metadata: { workspaceId: input.workspaceId } });

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { hasSupabaseConfig } from "@/lib/supabase/client";
 import {
@@ -35,8 +36,14 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  let body: unknown;
   try {
-    const body = await request.json();
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid request payload" }, { status: 400 });
+  }
+
+  try {
     const validated = CreateProjectSchema.parse(body);
 
     if (!hasSupabaseConfig) {
@@ -80,14 +87,22 @@ export async function POST(request: Request) {
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
     return NextResponse.json({ project: data });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Failed to create project";
+    const message = err instanceof z.ZodError
+      ? err.issues[0]?.message || "Invalid project payload"
+      : err instanceof Error ? err.message : "Failed to create project";
     return NextResponse.json({ error: message }, { status: 400 });
   }
 }
 
 export async function PATCH(request: Request) {
+  let body: unknown;
   try {
-    const body = await request.json();
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid request payload" }, { status: 400 });
+  }
+
+  try {
     const validated = UpdateProjectSchema.parse(body);
 
     if (!hasSupabaseConfig) {
@@ -117,7 +132,9 @@ export async function PATCH(request: Request) {
     if (!data) return NextResponse.json({ error: "Project is unavailable in this workspace" }, { status: 404 });
     return NextResponse.json({ success: true });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Failed to update project";
+    const message = err instanceof z.ZodError
+      ? err.issues[0]?.message || "Invalid project update payload"
+      : err instanceof Error ? err.message : "Failed to update project";
     return NextResponse.json({ error: message }, { status: 400 });
   }
 }

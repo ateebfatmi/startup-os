@@ -44,6 +44,7 @@ export function GoalsView({ workspaceId }: { workspaceId: string }) {
 
   const reload = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try { setObjectives(await fetchObjectives(workspaceId)); }
     catch (cause) { setError(cause instanceof Error ? cause.message : "Could not load goals"); }
     finally { setLoading(false); }
@@ -163,6 +164,7 @@ export function GoalsView({ workspaceId }: { workspaceId: string }) {
             <button
               key={tab}
               type="button"
+              aria-pressed={statusFilter === tab}
               onClick={() => setStatusFilter(tab)}
               className={`rounded-lg px-2.5 py-1 capitalize cursor-pointer ${
                 statusFilter === tab ? "bg-[#173f2b] text-[#c8f560]" : "text-[#526057]"

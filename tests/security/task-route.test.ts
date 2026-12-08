@@ -54,4 +54,20 @@ describe("task mutation HTTP result", () => {
     expect(query.eq.mock.calls).toEqual([["id", "task-missing"], ["workspace_id", "workspace-alpha"]]);
     expect(response.status).toBe(404);
   });
+
+  it("returns 400 with clean messages on malformed JSON or invalid task fields", async () => {
+    const malformed = await POST(new Request("http://localhost/api/workspace/tasks", { method: "POST", body: "{" }));
+    expect(malformed.status).toBe(400);
+    expect(await malformed.json()).toEqual({ error: "Invalid request payload" });
+
+    const invalid = await POST(
+      new Request("http://localhost/api/workspace/tasks", {
+        method: "POST",
+        body: JSON.stringify({ workspaceId: "workspace-alpha", title: "" }),
+      }),
+    );
+    expect(invalid.status).toBe(400);
+    const invalidJson = (await invalid.json()) as { error: string };
+    expect(invalidJson.error.startsWith("[")).toBe(false);
+  });
 });

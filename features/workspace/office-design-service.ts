@@ -34,8 +34,25 @@ export async function saveOfficeDesign(workspaceId: string, design: OfficeDesign
     return;
   }
   const supabase = createSupabaseBrowserClient();
-  const { data, error } = await supabase.from("office_layouts").select("id, layout, version").eq("workspace_id", workspaceId).order("version", { ascending: false }).limit(1).single();
+  const { data, error } = await supabase
+    .from("office_layouts")
+    .select("id, layout, version")
+    .eq("workspace_id", workspaceId)
+    .order("version", { ascending: false })
+    .limit(1)
+    .maybeSingle();
   if (error) throw new Error(error.message);
+  if (!data) {
+    const { error: insertError } = await supabase.from("office_layouts").insert({
+      workspace_id: workspaceId,
+      name: "CrewVilla HQ",
+      template_key: "remote-hq",
+      version: 1,
+      layout: { spawn: { x: 0, z: 1.6 }, design: validated },
+    });
+    if (insertError) throw new Error(insertError.message);
+    return;
+  }
   const layout = (data.layout || {}) as Record<string, unknown>;
   const { error: updateError } = await supabase.from("office_layouts").update({ layout: { ...layout, design: validated }, version: data.version + 1, updated_at: new Date().toISOString() }).eq("id", data.id);
   if (updateError) throw new Error(updateError.message);

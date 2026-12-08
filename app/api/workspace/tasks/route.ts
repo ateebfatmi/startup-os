@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { hasSupabaseConfig } from "@/lib/supabase/client";
 import {
@@ -44,8 +45,14 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  let body: unknown;
   try {
-    const body = await request.json();
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid request payload" }, { status: 400 });
+  }
+
+  try {
     const validated = CreateTaskSchema.parse(body);
 
     if (!hasSupabaseConfig) {
@@ -92,14 +99,22 @@ export async function POST(request: Request) {
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
     return NextResponse.json({ task: data });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Failed to create task";
+    const message = err instanceof z.ZodError
+      ? err.issues[0]?.message || "Invalid task payload"
+      : err instanceof Error ? err.message : "Failed to create task";
     return NextResponse.json({ error: message }, { status: 400 });
   }
 }
 
 export async function PATCH(request: Request) {
+  let body: unknown;
   try {
-    const body = await request.json();
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid request payload" }, { status: 400 });
+  }
+
+  try {
     const validated = UpdateTaskSchema.parse(body);
 
     if (!hasSupabaseConfig) {
@@ -132,7 +147,9 @@ export async function PATCH(request: Request) {
     if (!data) return NextResponse.json({ error: "Task is unavailable in this workspace" }, { status: 404 });
     return NextResponse.json({ success: true });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Failed to update task";
+    const message = err instanceof z.ZodError
+      ? err.issues[0]?.message || "Invalid task update payload"
+      : err instanceof Error ? err.message : "Failed to update task";
     return NextResponse.json({ error: message }, { status: 400 });
   }
 }

@@ -44,8 +44,32 @@ function localObjects(workspaceId: string): OfficeObject[] {
   }
 }
 
-async function latestLayoutId(workspaceId: string) {
-  const { data, error } = await createSupabaseBrowserClient().from("office_layouts").select("id").eq("workspace_id", workspaceId).order("version", { ascending: false }).limit(1).single();
+async function findLatestLayoutId(workspaceId: string): Promise<string | null> {
+  const { data, error } = await createSupabaseBrowserClient()
+    .from("office_layouts")
+    .select("id")
+    .eq("workspace_id", workspaceId)
+    .order("version", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data?.id ?? null;
+}
+
+async function ensureLayoutId(workspaceId: string): Promise<string> {
+  const existingId = await findLatestLayoutId(workspaceId);
+  if (existingId) return existingId;
+  const { data, error } = await createSupabaseBrowserClient()
+    .from("office_layouts")
+    .insert({
+      workspace_id: workspaceId,
+      name: "CrewVilla HQ",
+      template_key: "remote-hq",
+      version: 1,
+      layout: { spawn: { x: 0, z: 1.6 } },
+    })
+    .select("id")
+    .single();
   if (error) throw new Error(error.message);
   return data.id;
 }
@@ -64,7 +88,8 @@ export async function loadOfficeObjects(workspaceId: string): Promise<OfficeObje
   if (!(await canUseSupabase(workspaceId))) return localObjects(workspaceId);
   try {
     const supabase = createSupabaseBrowserClient();
-    const layoutId = await latestLayoutId(workspaceId);
+    const layoutId = await findLatestLayoutId(workspaceId);
+    if (!layoutId) return localObjects(workspaceId);
     const { data, error } = await supabase.from("office_objects").select("id, asset_key, transform, interaction").eq("office_layout_id", layoutId).order("created_at");
     if (error) throw new Error(error.message);
     return (data || []).flatMap((row) => {
@@ -88,7 +113,7 @@ export async function createOfficeObject(workspaceId: string, assetKey: string, 
     const next = [...current, { id: crypto.randomUUID(), assetKey: asset, transform: validated, interaction: OFFICE_OBJECT_CATALOG[asset].interaction || null }];
     window.localStorage.setItem(localKey(workspaceId), JSON.stringify(next)); return next;
   }
-  const layoutId = await latestLayoutId(workspaceId);
+  const layoutId = await ensureLayoutId(workspaceId);
   const { error } = await createSupabaseBrowserClient().from("office_objects").insert({ office_layout_id: layoutId, asset_key: asset, transform: validated, interaction: OFFICE_OBJECT_CATALOG[asset].interaction || null });
   if (error) throw new Error(error.message);
   return loadOfficeObjects(workspaceId);
@@ -101,7 +126,7 @@ export async function updateOfficeObjectTransform(workspaceId: string, objectId:
     window.localStorage.setItem(localKey(workspaceId), JSON.stringify(next));
     return next;
   }
-  const layoutId = await latestLayoutId(workspaceId);
+  const layoutId = await ensureLayoutId(workspaceId);
   const { error } = await createSupabaseBrowserClient().from("office_objects").update({ transform: validated }).eq("id", objectId).eq("office_layout_id", layoutId);
   if (error) throw new Error(error.message);
   return loadOfficeObjects(workspaceId);
@@ -119,7 +144,7 @@ export async function updateOfficeObjectEmbedUrl(workspaceId: string, objectId: 
     window.localStorage.setItem(localKey(workspaceId), JSON.stringify(next));
     return next;
   }
-  const layoutId = await latestLayoutId(workspaceId);
+  const layoutId = await ensureLayoutId(workspaceId);
   const { error } = await createSupabaseBrowserClient()
     .from("office_objects")
     .update({ interaction: nextInteraction })
@@ -134,7 +159,7 @@ export async function deleteOfficeObject(workspaceId: string, objectId: string):
     const next = localObjects(workspaceId).filter((object) => object.id !== objectId);
     window.localStorage.setItem(localKey(workspaceId), JSON.stringify(next)); return next;
   }
-  const layoutId = await latestLayoutId(workspaceId);
+  const layoutId = await ensureLayoutId(workspaceId);
   const { error } = await createSupabaseBrowserClient().from("office_objects").delete().eq("id", objectId).eq("office_layout_id", layoutId);
   if (error) throw new Error(error.message);
   return loadOfficeObjects(workspaceId);
