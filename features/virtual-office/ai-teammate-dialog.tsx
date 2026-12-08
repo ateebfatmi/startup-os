@@ -62,6 +62,13 @@ export function AITeammateDialog() {
   const [loading, setLoading] = useState(false);
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
+  const replyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (replyTimerRef.current !== null) window.clearTimeout(replyTimerRef.current);
+    };
+  }, []);
   const [messages, setMessages] = useState<Record<string, Message[]>>(() => {
     if (typeof window === "undefined") return DEFAULT_MESSAGES;
     try {
@@ -103,10 +110,11 @@ export function AITeammateDialog() {
     const query = (textToSend || input).trim();
     if (!query || loading) return;
 
+    const nowLabel = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     const userMsg: Message = {
       role: "user",
       content: query,
-      timestamp: "Just now",
+      timestamp: nowLabel,
     };
 
     setMessages((prev) => ({
@@ -117,7 +125,9 @@ export function AITeammateDialog() {
     setLoading(true);
 
     // Contextual responses tailored to each teammate's persona
-    setTimeout(() => {
+    if (replyTimerRef.current !== null) window.clearTimeout(replyTimerRef.current);
+    replyTimerRef.current = window.setTimeout(() => {
+      replyTimerRef.current = null;
       let reply = "";
       if (config.id === "dev") {
         if (query.toLowerCase().includes("pr") || query.toLowerCase().includes("pull request") || query.toLowerCase().includes("commit")) {
@@ -144,7 +154,7 @@ export function AITeammateDialog() {
       const aiMsg: Message = {
         role: "assistant",
         content: reply,
-        timestamp: "Just now",
+        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       };
 
       setMessages((prev) => ({

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import {
   createWorkspaceInvitation,
   fetchWorkspaceInvitations,
@@ -19,22 +19,29 @@ export function useWorkspaceMembers(workspaceId: string) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
+  const latestWorkspaceRef = useRef(workspaceId);
+  latestWorkspaceRef.current = workspaceId;
 
   const reload = useCallback(async () => {
+    const targetWorkspace = workspaceId;
     setLoading(true);
     setError(null);
     try {
       const [fetchedMembers, fetchedInvitations] = await Promise.all([
-        fetchWorkspaceMembers(workspaceId),
-        fetchWorkspaceInvitations(workspaceId),
+        fetchWorkspaceMembers(targetWorkspace),
+        fetchWorkspaceInvitations(targetWorkspace),
       ]);
+      if (latestWorkspaceRef.current !== targetWorkspace) return;
       setMembers(fetchedMembers);
       setInvitations(fetchedInvitations);
     } catch (err: unknown) {
+      if (latestWorkspaceRef.current !== targetWorkspace) return;
       const message = err instanceof Error ? err.message : "Failed to load team data";
       setError(message);
     } finally {
-      setLoading(false);
+      if (latestWorkspaceRef.current === targetWorkspace) {
+        setLoading(false);
+      }
     }
   }, [workspaceId]);
 

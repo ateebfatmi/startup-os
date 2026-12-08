@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { createSupabaseBrowserClient, hasSupabaseConfig } from "@/lib/supabase/client";
-import { DEMO_WORKSPACE } from "./workspace-service";
+import { isUuid } from "./workspace-service";
 
 export type MeetingResource = {
   id: string;
@@ -45,11 +45,16 @@ function readLocal(workspaceId: string, meetingId: string): MeetingCollaboration
 }
 
 function writeLocal(workspaceId: string, meetingId: string, value: MeetingCollaboration) {
-  window.localStorage.setItem(localKey(workspaceId, meetingId), JSON.stringify(value));
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(localKey(workspaceId, meetingId), JSON.stringify(value));
+  } catch {
+    // Ignore storage quota errors
+  }
 }
 
 export async function fetchMeetingCollaboration(workspaceId: string, meetingId: string): Promise<MeetingCollaboration> {
-  if (!hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id) return readLocal(workspaceId, meetingId);
+  if (!hasSupabaseConfig || !isUuid(workspaceId)) return readLocal(workspaceId, meetingId);
   const { data, error } = await createSupabaseBrowserClient().from("shared_documents")
     .select("id, title, kind, content, created_by, created_at")
     .eq("workspace_id", workspaceId)
@@ -77,7 +82,7 @@ export async function fetchMeetingCollaboration(workspaceId: string, meetingId: 
 
 export async function saveMeetingNotes(input: z.input<typeof NotesInput>): Promise<void> {
   const value = NotesInput.parse(input);
-  if (!hasSupabaseConfig || value.workspaceId === DEMO_WORKSPACE.id) {
+  if (!hasSupabaseConfig || !isUuid(value.workspaceId)) {
     const current = readLocal(value.workspaceId, value.meetingId);
     writeLocal(value.workspaceId, value.meetingId, { ...current, noteId: current.noteId || crypto.randomUUID(), notes: value.notes });
     return;
@@ -98,7 +103,7 @@ export async function saveMeetingNotes(input: z.input<typeof NotesInput>): Promi
 
 export async function addMeetingResource(input: z.input<typeof ResourceInput>): Promise<void> {
   const value = ResourceInput.parse(input);
-  if (!hasSupabaseConfig || value.workspaceId === DEMO_WORKSPACE.id) {
+  if (!hasSupabaseConfig || !isUuid(value.workspaceId)) {
     const current = readLocal(value.workspaceId, value.meetingId);
     const resource: MeetingResource = { id: crypto.randomUUID(), title: value.title, url: value.url, description: value.description, createdBy: "demo-user-1", createdAt: new Date().toISOString() };
     writeLocal(value.workspaceId, value.meetingId, { ...current, resources: [resource, ...current.resources] });
@@ -120,7 +125,7 @@ export async function addMeetingResource(input: z.input<typeof ResourceInput>): 
 }
 
 export async function deleteMeetingResource(workspaceId: string, meetingId: string, resourceId: string): Promise<void> {
-  if (!hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id) {
+  if (!hasSupabaseConfig || !isUuid(workspaceId)) {
     const current = readLocal(workspaceId, meetingId);
     writeLocal(workspaceId, meetingId, { ...current, resources: current.resources.filter((item) => item.id !== resourceId) });
     return;

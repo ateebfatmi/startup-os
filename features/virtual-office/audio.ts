@@ -38,7 +38,7 @@ function getAudioContext(): AudioContext | null {
     }
   }
   if (audioCtx && audioCtx.state === "suspended") {
-    void audioCtx.resume();
+    void audioCtx.resume().catch(() => {});
   }
   return audioCtx;
 }
@@ -87,7 +87,8 @@ export function playLofiMusic() {
       const lfoGain = audioCtx.createGain();
       lfo.frequency.setValueAtTime(4.2, now);
       lfoGain.gain.setValueAtTime(1.8, now);
-      lfo.connect(osc.frequency);
+      lfo.connect(lfoGain);
+      lfoGain.connect(osc.frequency);
       lfo.start(now);
       lfo.stop(now + 3.8);
 
@@ -116,9 +117,13 @@ export function stopLofiMusic() {
     lofiInterval = null;
   }
   if (lofiGainNode && audioCtx) {
+    const closingGain = lofiGainNode;
     try {
-      lofiGainNode.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.5);
+      closingGain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.5);
     } catch {}
+    window.setTimeout(() => {
+      try { closingGain.disconnect(); } catch {}
+    }, 550);
     lofiGainNode = null;
   }
 }

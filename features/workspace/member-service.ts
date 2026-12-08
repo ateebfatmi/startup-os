@@ -1,4 +1,4 @@
-import { DEMO_WORKSPACE, fetchMyWorkspaces } from "./workspace-service";
+import { DEMO_WORKSPACE, fetchMyWorkspaces, isUuid } from "./workspace-service";
 import { createSupabaseBrowserClient, hasSupabaseConfig } from "@/lib/supabase/client";
 import {
   AcceptInvitationSchema,
@@ -113,7 +113,11 @@ export function getStoredLocalMembers(): WorkspaceMember[] {
 export function saveStoredLocalMembers(members: WorkspaceMember[]) {
   memoryMembers = members;
   if (typeof window !== "undefined") {
-    window.localStorage.setItem(LOCAL_MEMBERS_KEY, JSON.stringify(members));
+    try {
+      window.localStorage.setItem(LOCAL_MEMBERS_KEY, JSON.stringify(members));
+    } catch {
+      // Ignore storage quota errors
+    }
   }
 }
 
@@ -134,12 +138,16 @@ export function getStoredLocalInvitations(): WorkspaceInvitation[] {
 export function saveStoredLocalInvitations(invites: WorkspaceInvitation[]) {
   memoryInvitations = invites;
   if (typeof window !== "undefined") {
-    window.localStorage.setItem(LOCAL_INVITES_KEY, JSON.stringify(invites));
+    try {
+      window.localStorage.setItem(LOCAL_INVITES_KEY, JSON.stringify(invites));
+    } catch {
+      // Ignore storage quota errors
+    }
   }
 }
 
 export async function fetchWorkspaceMembers(workspaceId: string): Promise<WorkspaceMember[]> {
-  if (!hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id) {
+  if (!hasSupabaseConfig || !isUuid(workspaceId)) {
     return getStoredLocalMembers().filter((member) => member.workspaceId === workspaceId);
   }
 
@@ -170,7 +178,7 @@ export async function fetchWorkspaceMembers(workspaceId: string): Promise<Worksp
 }
 
 export async function fetchWorkspaceInvitations(workspaceId: string): Promise<WorkspaceInvitation[]> {
-  if (!hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id) {
+  if (!hasSupabaseConfig || !isUuid(workspaceId)) {
     const invites = getStoredLocalInvitations();
     return invites.filter((inv) => inv.workspaceId === workspaceId).map((inv) => ({
       ...inv,
@@ -226,7 +234,7 @@ export async function createWorkspaceInvitation(input: {
   const tokenHash = hashToken(rawToken);
   const expiresAt = new Date(Date.now() + 7 * 86400 * 1000).toISOString();
 
-  if (!hasSupabaseConfig || validated.workspaceId === DEMO_WORKSPACE.id) {
+  if (!hasSupabaseConfig || !isUuid(validated.workspaceId)) {
     const localInvites = getStoredLocalInvitations();
     const newInvitation: WorkspaceInvitation = {
       id: `inv-local-${Date.now()}`,

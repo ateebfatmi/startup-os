@@ -96,8 +96,16 @@ export async function fetchMyWorkspaces(): Promise<WorkspaceSummary[]> {
 
 export async function createLocalWorkspace(name: string): Promise<WorkspaceSummary> {
   if (hasSupabaseConfig) throw new Error("Local workspaces are only available in demo mode");
-  const workspace: WorkspaceSummary = { id: `local-${crypto.randomUUID()}`, name, slug: name.toLowerCase().replace(/[^a-z0-9]+/g, "-"), role: "owner" };
+  const cleanName = name.trim() || "New Workspace";
+  const slug = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "workspace";
+  const workspace: WorkspaceSummary = { id: `local-${crypto.randomUUID()}`, name: cleanName, slug, role: "owner" };
   const workspaces = await fetchMyWorkspaces();
-  window.localStorage.setItem("crewvilla-local-workspaces", JSON.stringify([...workspaces.filter((item) => item.id !== DEMO_WORKSPACE.id), workspace]));
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem("crewvilla-local-workspaces", JSON.stringify([...workspaces.filter((item) => item.id !== DEMO_WORKSPACE.id), workspace]));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
   return workspace;
 }
