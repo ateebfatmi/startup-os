@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { createSupabaseBrowserClient, hasSupabaseConfig } from "@/lib/supabase/client";
-import { DEMO_WORKSPACE } from "./workspace-service";
+import { isLocalWorkspaceId } from "./workspace-service";
 
 export const MAX_WORKSPACE_FILE_BYTES = 25 * 1024 * 1024;
 export const ALLOWED_WORKSPACE_FILE_TYPES = new Set([
@@ -55,10 +55,27 @@ const DocumentMetadataSchema = z.object({
 
 const LOCAL_DOCUMENTS_KEY = "crewvilla-demo-documents";
 
+function isLocalDocWorkspace(workspaceId: string): boolean {
+  return !hasSupabaseConfig || isLocalWorkspaceId(workspaceId);
+}
+
 function localDocuments(): WorkspaceDocument[] {
   if (typeof window === "undefined") return [];
-  try { return JSON.parse(window.localStorage.getItem(LOCAL_DOCUMENTS_KEY) || "[]") as WorkspaceDocument[]; }
-  catch { return []; }
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(LOCAL_DOCUMENTS_KEY) || "[]") as unknown;
+    return Array.isArray(parsed) ? (parsed as WorkspaceDocument[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalDocuments(docs: WorkspaceDocument[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(LOCAL_DOCUMENTS_KEY, JSON.stringify(docs));
+  } catch {
+    // Ignore storage quota errors
+  }
 }
 
 export function validateWorkspaceFile(file: Pick<File, "size" | "type" | "name">): string {
@@ -69,7 +86,7 @@ export function validateWorkspaceFile(file: Pick<File, "size" | "type" | "name">
 }
 
 export async function fetchWorkspaceDocuments(workspaceId: string): Promise<WorkspaceDocument[]> {
-  if (!hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id) {
+  if (isLocalDocWorkspace(workspaceId)) {
     return localDocuments().filter((item) => item.workspaceId === workspaceId);
   }
   const supabase = createSupabaseBrowserClient();
@@ -90,9 +107,9 @@ export async function fetchWorkspaceDocuments(workspaceId: string): Promise<Work
 
 export async function uploadWorkspaceDocument(workspaceId: string, file: File): Promise<void> {
   const mimeType = validateWorkspaceFile(file);
-  if (!hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id) {
+  if (isLocalDocWorkspace(workspaceId)) {
     const next: WorkspaceDocument = { id: crypto.randomUUID(), workspaceId, title: file.name, fileName: file.name, mimeType, size: file.size, storagePath: null, createdBy: "demo-user-1", createdByName: "Ateeb Fatmi", createdAt: new Date().toISOString() };
-    window.localStorage.setItem(LOCAL_DOCUMENTS_KEY, JSON.stringify([next, ...localDocuments()]));
+    writeLocalDocuments([next, ...localDocuments()]);
     return;
   }
   const supabase = createSupabaseBrowserClient();
@@ -110,15 +127,15 @@ export async function uploadWorkspaceDocument(workspaceId: string, file: File): 
 }
 
 export async function getWorkspaceDocumentUrl(document: WorkspaceDocument): Promise<string | null> {
-  if (!document.storagePath || !hasSupabaseConfig || document.workspaceId === DEMO_WORKSPACE.id) return null;
+  if (!document.storagePath || isLocalDocWorkspace(document.workspaceId)) return null;
   const { data, error } = await createSupabaseBrowserClient().storage.from("workspace-files").createSignedUrl(document.storagePath, 60);
   if (error) throw new Error(error.message);
   return data.signedUrl;
 }
 
 export async function deleteWorkspaceDocument(document: WorkspaceDocument): Promise<void> {
-  if (!hasSupabaseConfig || document.workspaceId === DEMO_WORKSPACE.id) {
-    window.localStorage.setItem(LOCAL_DOCUMENTS_KEY, JSON.stringify(localDocuments().filter((item) => item.id !== document.id)));
+  if (isLocalDocWorkspace(document.workspaceId)) {
+    writeLocalDocuments(localDocuments().filter((item) => item.id !== document.id));
     return;
   }
   const supabase = createSupabaseBrowserClient();

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { createSupabaseBrowserClient, hasSupabaseConfig } from "@/lib/supabase/client";
-import { DEMO_WORKSPACE } from "./workspace-service";
+import { isLocalWorkspaceId } from "./workspace-service";
 
 const PointSchema = z.object({ x: z.number().finite(), y: z.number().finite() });
 const BaseElementSchema = z.object({
@@ -25,8 +25,7 @@ export type WhiteboardRecord = { id: string; document: WhiteboardDocument };
 
 const emptyDocument = (): WhiteboardDocument => ({ version: 2, elements: [] });
 const localKey = (workspaceId: string) => `crewvilla-whiteboard:${workspaceId}:main`;
-const isLocalWhiteboardWorkspace = (workspaceId: string) =>
-  !hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id || workspaceId.startsWith("ws-local-");
+const isLocalWhiteboardWorkspace = (workspaceId: string) => !hasSupabaseConfig || isLocalWorkspaceId(workspaceId);
 
 export function compareElementVersion(left: Pick<WhiteboardElement, "clock" | "clientId">, right: Pick<WhiteboardElement, "clock" | "clientId">) {
   if (left.clock !== right.clock) return left.clock - right.clock;

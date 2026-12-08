@@ -1,5 +1,5 @@
 import { mergeLegacyDemoTasks } from "./legacy-task-migration";
-import { DEMO_WORKSPACE, isUuid } from "./workspace-service";
+import { DEMO_WORKSPACE, isLocalWorkspaceId, isUuid } from "./workspace-service";
 import { notifyWorkspaceRecordsChanged } from "./workspace-record-events";
 import { createSupabaseBrowserClient, hasSupabaseConfig } from "@/lib/supabase/client";
 import {
@@ -227,8 +227,7 @@ export function saveStoredLocalComments(comments: TaskComment[]) {
 
 /* Projects Service API */
 
-const isLocalWorkspace = (workspaceId: string) =>
-  !hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id || workspaceId.startsWith("ws-local-");
+const isLocalWorkspace = (workspaceId: string) => !hasSupabaseConfig || isLocalWorkspaceId(workspaceId);
 
 export async function fetchWorkspaceProjects(workspaceId: string): Promise<Project[]> {
   if (isLocalWorkspace(workspaceId)) {

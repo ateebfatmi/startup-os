@@ -18,14 +18,26 @@ export function isUuid(id: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 }
 
+export function isLocalWorkspaceId(id: string): boolean {
+  return id === DEMO_WORKSPACE.id || id.startsWith("local-") || id.startsWith("ws-local-");
+}
+
+function readLocalWorkspaces(): WorkspaceSummary[] {
+  if (typeof window === "undefined") return [DEMO_WORKSPACE];
+  try {
+    const stored: unknown = JSON.parse(window.localStorage.getItem("crewvilla-local-workspaces") || "[]");
+    const workspaces = Array.isArray(stored)
+      ? stored.filter((value): value is WorkspaceSummary => Boolean(value) && typeof value.id === "string" && typeof value.name === "string" && typeof value.slug === "string" && value.role === "owner" && value.id !== DEMO_WORKSPACE.id)
+      : [];
+    return [DEMO_WORKSPACE, ...workspaces];
+  } catch {
+    return [DEMO_WORKSPACE];
+  }
+}
+
 export async function fetchMyWorkspaces(): Promise<WorkspaceSummary[]> {
   if (!hasSupabaseConfig) {
-    if (typeof window === "undefined") return [DEMO_WORKSPACE];
-    try {
-      const stored: unknown = JSON.parse(window.localStorage.getItem("crewvilla-local-workspaces") || "[]");
-      const workspaces = Array.isArray(stored) ? stored.filter((value): value is WorkspaceSummary => value && typeof value.id === "string" && typeof value.name === "string" && typeof value.slug === "string" && value.role === "owner" && value.id !== DEMO_WORKSPACE.id) : [];
-      return [DEMO_WORKSPACE, ...workspaces];
-    } catch { return [DEMO_WORKSPACE]; }
+    return readLocalWorkspaces();
   }
 
   const supabase = createSupabaseBrowserClient();
@@ -46,11 +58,7 @@ export async function fetchMyWorkspaces(): Promise<WorkspaceSummary[]> {
     }
 
     if (typeof window !== "undefined") {
-      try {
-        const stored: unknown = JSON.parse(window.localStorage.getItem("crewvilla-local-workspaces") || "[]");
-        const workspaces = Array.isArray(stored) ? stored.filter((value): value is WorkspaceSummary => value && typeof value.id === "string" && typeof value.name === "string" && typeof value.slug === "string" && value.role === "owner" && value.id !== DEMO_WORKSPACE.id) : [];
-        return [DEMO_WORKSPACE, ...workspaces];
-      } catch { return [DEMO_WORKSPACE]; }
+      return readLocalWorkspaces();
     }
     return [DEMO_WORKSPACE];
   }

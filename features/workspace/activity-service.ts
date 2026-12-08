@@ -1,4 +1,4 @@
-import { DEMO_WORKSPACE } from "./workspace-service";
+import { DEMO_WORKSPACE, isLocalWorkspaceId } from "./workspace-service";
 import { createSupabaseBrowserClient, hasSupabaseConfig } from "@/lib/supabase/client";
 
 export type ActivityEvent = {
@@ -20,7 +20,7 @@ const DEMO_ACTIVITY: ActivityEvent[] = [
 ];
 
 export async function fetchWorkspaceActivity(workspaceId: string, limit = 50): Promise<ActivityEvent[]> {
-  if (!hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id || workspaceId.startsWith("ws-local-")) {
+  if (!hasSupabaseConfig || isLocalWorkspaceId(workspaceId)) {
     return DEMO_ACTIVITY.filter((event) => event.workspaceId === workspaceId);
   }
 

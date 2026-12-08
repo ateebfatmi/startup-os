@@ -29,7 +29,9 @@ import { POST as billingPortalPost } from "@/app/api/billing/portal/route";
 import { POST as billingWebhookPost } from "@/app/api/billing/webhook/route";
 import { createProject, createTask, deleteProject, deleteTask, fetchTaskComments, fetchWorkspaceProjects, fetchWorkspaceTasks, createTaskComment } from "@/features/workspace/project-service";
 import { describeActivity, fetchWorkspaceActivity } from "@/features/workspace/activity-service";
-import { createLocalWorkspace } from "@/features/workspace/workspace-service";
+import { createLocalWorkspace, isLocalWorkspaceId } from "@/features/workspace/workspace-service";
+import { fetchMeetings, fetchObjectives } from "@/features/workspace/operating-system-service";
+import { fetchWorkspaceDocuments } from "@/features/workspace/document-service";
 import { acceptInvitationByToken, createWorkspaceInvitation, fetchWorkspaceMembers, getInvitationPreview, revokeWorkspaceInvitation } from "@/features/workspace/member-service";
 
 describe("invite accept, integrations, and billing status route contracts", () => {
@@ -211,5 +213,16 @@ describe("invite accept, integrations, and billing status route contracts", () =
     } finally {
       if (prevStripeKey !== undefined) process.env.STRIPE_SECRET_KEY = prevStripeKey;
     }
+  });
+
+  it("handles local-prefixed workspaces safely across OS, docs, and activity when Supabase is configured", async () => {
+    const localId = "local-wave53";
+    expect(isLocalWorkspaceId(localId)).toBe(true);
+    expect(isLocalWorkspaceId("ws-local-wave53")).toBe(true);
+    expect(isLocalWorkspaceId("11111111-1111-4111-8111-111111111111")).toBe(false);
+    expect(await fetchWorkspaceActivity(localId)).toEqual([]);
+    expect((await fetchMeetings(localId)).length).toBeGreaterThan(0);
+    expect((await fetchObjectives(localId)).length).toBeGreaterThan(0);
+    expect(await fetchWorkspaceDocuments(localId)).toEqual([]);
   });
 });

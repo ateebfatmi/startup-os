@@ -124,4 +124,16 @@ describe("operating-system-service demo lifecycle", () => {
     notes = await fetchNotifications();
     expect(notes[0].readAt).not.toBeNull();
   });
+
+  it("recovers safely when local storage contains non-array JSON payloads", async () => {
+    window.localStorage.setItem("crewvilla-meetings:local-corrupt", JSON.stringify({ broken: true }));
+    window.localStorage.setItem("crewvilla-objectives:local-corrupt", JSON.stringify("invalid"));
+
+    const meetings = await fetchMeetings("local-corrupt");
+    const objectives = await fetchObjectives("local-corrupt");
+    expect(Array.isArray(meetings)).toBe(true);
+    expect(meetings.length).toBeGreaterThan(0);
+    expect(Array.isArray(objectives)).toBe(true);
+    expect(objectives.length).toBeGreaterThan(0);
+  });
 });

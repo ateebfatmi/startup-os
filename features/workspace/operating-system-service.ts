@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { createSupabaseBrowserClient, hasSupabaseConfig } from "@/lib/supabase/client";
-import { DEMO_WORKSPACE } from "./workspace-service";
+import { isLocalWorkspaceId } from "./workspace-service";
 
 export type Meeting = { id: string; workspaceId: string; title: string; agenda: string; startsAt: string; endsAt: string; timezone: string; status: "scheduled" | "active" | "completed" | "cancelled"; createdBy: string };
 export type KeyResult = { id: string; objectiveId: string; title: string; unit: "number" | "percent" | "currency" | "boolean"; startValue: number; currentValue: number; targetValue: number };
@@ -14,7 +14,12 @@ const KeyResultInput = z.object({ workspaceId: z.string().min(1), objectiveId: z
 const meetingsKey = (workspaceId: string) => `crewvilla-meetings:${workspaceId}`;
 const objectivesKey = (workspaceId: string) => `crewvilla-objectives:${workspaceId}`;
 const readNotificationsKey = "crewvilla-read-notifications";
+const isLocalOsWorkspace = (workspaceId: string) => !hasSupabaseConfig || isLocalWorkspaceId(workspaceId);
 const readLocal = <T>(key: string, fallback: T): T => { if (typeof window === "undefined") return fallback; try { return JSON.parse(window.localStorage.getItem(key) || "") as T; } catch { return fallback; } };
+const readLocalList = <T>(key: string, fallback: T[]): T[] => {
+  const parsed = readLocal<unknown>(key, fallback);
+  return Array.isArray(parsed) ? (parsed as T[]) : fallback;
+};
 const writeLocal = (key: string, value: unknown) => {
   if (typeof window === "undefined") return;
   try { window.localStorage.setItem(key, JSON.stringify(value)); } catch { /* ignore storage errors */ }
@@ -24,7 +29,7 @@ const demoMeetings = (workspaceId: string): Meeting[] => [{ id: "meeting-weekly"
 const demoObjectives = (workspaceId: string): Objective[] => [{ id: "objective-launch", workspaceId, title: "Launch a lovable private beta", description: "Prove activation and weekly team engagement.", status: "active", ownerId: "demo-user-1", startsAt: new Date().toISOString().slice(0, 10), dueAt: new Date(Date.now() + 30 * 86400_000).toISOString().slice(0, 10), createdBy: "demo-user-1", keyResults: [{ id: "kr-teams", objectiveId: "objective-launch", title: "Activate 20 startup teams", unit: "number", startValue: 0, currentValue: 8, targetValue: 20 }] }];
 
 export async function fetchMeetings(workspaceId: string): Promise<Meeting[]> {
-  if (!hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id) return readLocal(meetingsKey(workspaceId), demoMeetings(workspaceId));
+  if (isLocalOsWorkspace(workspaceId)) return readLocalList(meetingsKey(workspaceId), demoMeetings(workspaceId));
   const { data, error } = await createSupabaseBrowserClient().from("meetings").select("id, workspace_id, title, agenda, starts_at, ends_at, timezone, status, created_by").eq("workspace_id", workspaceId).order("starts_at");
   if (error) throw new Error(error.message);
   return (data || []).map((row) => ({ id: row.id, workspaceId: row.workspace_id, title: row.title, agenda: row.agenda, startsAt: row.starts_at, endsAt: row.ends_at, timezone: row.timezone, status: row.status, createdBy: row.created_by }));
@@ -32,15 +37,15 @@ export async function fetchMeetings(workspaceId: string): Promise<Meeting[]> {
 
 export async function createMeeting(input: z.input<typeof MeetingInput>): Promise<void> {
   const value = MeetingInput.parse(input);
-  if (!hasSupabaseConfig || value.workspaceId === DEMO_WORKSPACE.id) { const current = readLocal(meetingsKey(value.workspaceId), demoMeetings(value.workspaceId)); writeLocal(meetingsKey(value.workspaceId), [...current, { id: crypto.randomUUID(), ...value, status: "scheduled", createdBy: "demo-user-1" }].sort((a, b) => a.startsAt.localeCompare(b.startsAt))); return; }
+  if (isLocalOsWorkspace(value.workspaceId)) { const current = readLocalList(meetingsKey(value.workspaceId), demoMeetings(value.workspaceId)); writeLocal(meetingsKey(value.workspaceId), [...current, { id: crypto.randomUUID(), ...value, status: "scheduled", createdBy: "demo-user-1" }].sort((a, b) => a.startsAt.localeCompare(b.startsAt))); return; }
   const supabase = createSupabaseBrowserClient(); const { data: { user } } = await supabase.auth.getUser(); if (!user) throw new Error("Authentication required");
   const { error } = await supabase.from("meetings").insert({ workspace_id: value.workspaceId, title: value.title, agenda: value.agenda, starts_at: value.startsAt, ends_at: value.endsAt, timezone: value.timezone, created_by: user.id });
   if (error) throw new Error(error.message);
 }
 
 export async function updateMeetingStatus(workspaceId: string, meetingId: string, status: Meeting["status"]): Promise<void> {
-  if (!hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id) {
-    const current = readLocal(meetingsKey(workspaceId), demoMeetings(workspaceId)).map((meeting) =>
+  if (isLocalOsWorkspace(workspaceId)) {
+    const current = readLocalList(meetingsKey(workspaceId), demoMeetings(workspaceId)).map((meeting) =>
       meeting.id === meetingId ? { ...meeting, status } : meeting
     );
     writeLocal(meetingsKey(workspaceId), current);
@@ -55,8 +60,8 @@ export async function updateMeetingStatus(workspaceId: string, meetingId: string
 }
 
 export async function deleteMeeting(workspaceId: string, meetingId: string): Promise<void> {
-  if (!hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id) {
-    const current = readLocal(meetingsKey(workspaceId), demoMeetings(workspaceId)).filter((meeting) => meeting.id !== meetingId);
+  if (isLocalOsWorkspace(workspaceId)) {
+    const current = readLocalList(meetingsKey(workspaceId), demoMeetings(workspaceId)).filter((meeting) => meeting.id !== meetingId);
     writeLocal(meetingsKey(workspaceId), current);
     return;
   }
@@ -69,7 +74,7 @@ export async function deleteMeeting(workspaceId: string, meetingId: string): Pro
 }
 
 export async function fetchObjectives(workspaceId: string): Promise<Objective[]> {
-  if (!hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id) return readLocal(objectivesKey(workspaceId), demoObjectives(workspaceId));
+  if (isLocalOsWorkspace(workspaceId)) return readLocalList(objectivesKey(workspaceId), demoObjectives(workspaceId));
   const { data, error } = await createSupabaseBrowserClient().from("objectives").select("id, workspace_id, title, description, status, owner_id, starts_at, due_at, created_by, key_results(id, objective_id, title, unit, start_value, current_value, target_value)").eq("workspace_id", workspaceId).order("created_at", { ascending: false });
   if (error) throw new Error(error.message);
   return (data || []).map((row) => ({ id: row.id, workspaceId: row.workspace_id, title: row.title, description: row.description, status: row.status, ownerId: row.owner_id, startsAt: row.starts_at, dueAt: row.due_at, createdBy: row.created_by, keyResults: (row.key_results || []).map((kr) => ({ id: kr.id, objectiveId: kr.objective_id, title: kr.title, unit: kr.unit, startValue: Number(kr.start_value), currentValue: Number(kr.current_value), targetValue: Number(kr.target_value) })) }));
@@ -77,7 +82,7 @@ export async function fetchObjectives(workspaceId: string): Promise<Objective[]>
 
 export async function createObjective(input: z.input<typeof ObjectiveInput>): Promise<void> {
   const value = ObjectiveInput.parse(input);
-  if (!hasSupabaseConfig || value.workspaceId === DEMO_WORKSPACE.id) { const current = readLocal(objectivesKey(value.workspaceId), demoObjectives(value.workspaceId)); const id = crypto.randomUUID(); const objective: Objective = { id, workspaceId: value.workspaceId, title: value.title, description: value.description, status: "active", ownerId: "demo-user-1", startsAt: new Date().toISOString().slice(0, 10), dueAt: value.dueAt, createdBy: "demo-user-1", keyResults: [{ id: crypto.randomUUID(), objectiveId: id, title: value.keyResultTitle, unit: "number", startValue: 0, currentValue: 0, targetValue: value.targetValue }] }; writeLocal(objectivesKey(value.workspaceId), [objective, ...current]); return; }
+  if (isLocalOsWorkspace(value.workspaceId)) { const current = readLocalList(objectivesKey(value.workspaceId), demoObjectives(value.workspaceId)); const id = crypto.randomUUID(); const objective: Objective = { id, workspaceId: value.workspaceId, title: value.title, description: value.description, status: "active", ownerId: "demo-user-1", startsAt: new Date().toISOString().slice(0, 10), dueAt: value.dueAt, createdBy: "demo-user-1", keyResults: [{ id: crypto.randomUUID(), objectiveId: id, title: value.keyResultTitle, unit: "number", startValue: 0, currentValue: 0, targetValue: value.targetValue }] }; writeLocal(objectivesKey(value.workspaceId), [objective, ...current]); return; }
   const { error } = await createSupabaseBrowserClient().rpc("create_workspace_objective", {
     target_workspace: value.workspaceId,
     objective_title: value.title,
@@ -90,8 +95,8 @@ export async function createObjective(input: z.input<typeof ObjectiveInput>): Pr
 }
 
 export async function updateObjectiveStatus(workspaceId: string, objectiveId: string, status: Objective["status"]): Promise<void> {
-  if (!hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id) {
-    const current = readLocal(objectivesKey(workspaceId), demoObjectives(workspaceId)).map((obj) =>
+  if (isLocalOsWorkspace(workspaceId)) {
+    const current = readLocalList(objectivesKey(workspaceId), demoObjectives(workspaceId)).map((obj) =>
       obj.id === objectiveId ? { ...obj, status } : obj
     );
     writeLocal(objectivesKey(workspaceId), current);
@@ -106,8 +111,8 @@ export async function updateObjectiveStatus(workspaceId: string, objectiveId: st
 }
 
 export async function deleteObjective(workspaceId: string, objectiveId: string): Promise<void> {
-  if (!hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id) {
-    const current = readLocal(objectivesKey(workspaceId), demoObjectives(workspaceId)).filter((obj) => obj.id !== objectiveId);
+  if (isLocalOsWorkspace(workspaceId)) {
+    const current = readLocalList(objectivesKey(workspaceId), demoObjectives(workspaceId)).filter((obj) => obj.id !== objectiveId);
     writeLocal(objectivesKey(workspaceId), current);
     return;
   }
@@ -121,7 +126,7 @@ export async function deleteObjective(workspaceId: string, objectiveId: string):
 
 export async function addKeyResult(input: z.input<typeof KeyResultInput>): Promise<void> {
   const value = KeyResultInput.parse(input);
-  if (!hasSupabaseConfig || value.workspaceId === DEMO_WORKSPACE.id) {
+  if (isLocalOsWorkspace(value.workspaceId)) {
     const nextKr: KeyResult = {
       id: crypto.randomUUID(),
       objectiveId: value.objectiveId,
@@ -131,7 +136,7 @@ export async function addKeyResult(input: z.input<typeof KeyResultInput>): Promi
       currentValue: 0,
       targetValue: value.targetValue,
     };
-    const current = readLocal(objectivesKey(value.workspaceId), demoObjectives(value.workspaceId)).map((obj) =>
+    const current = readLocalList(objectivesKey(value.workspaceId), demoObjectives(value.workspaceId)).map((obj) =>
       obj.id === value.objectiveId ? { ...obj, keyResults: [...obj.keyResults, nextKr] } : obj
     );
     writeLocal(objectivesKey(value.workspaceId), current);
@@ -150,8 +155,8 @@ export async function addKeyResult(input: z.input<typeof KeyResultInput>): Promi
 }
 
 export async function deleteKeyResult(workspaceId: string, objectiveId: string, keyResultId: string): Promise<void> {
-  if (!hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id) {
-    const current = readLocal(objectivesKey(workspaceId), demoObjectives(workspaceId)).map((obj) =>
+  if (isLocalOsWorkspace(workspaceId)) {
+    const current = readLocalList(objectivesKey(workspaceId), demoObjectives(workspaceId)).map((obj) =>
       obj.id === objectiveId ? { ...obj, keyResults: obj.keyResults.filter((kr) => kr.id !== keyResultId) } : obj
     );
     writeLocal(objectivesKey(workspaceId), current);
@@ -168,7 +173,7 @@ export async function deleteKeyResult(workspaceId: string, objectiveId: string, 
 
 export async function updateKeyResult(workspaceId: string, objectiveId: string, keyResultId: string, currentValue: number): Promise<void> {
   if (!Number.isFinite(currentValue)) throw new Error("Progress must be a number");
-  if (!hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id) { const current = readLocal(objectivesKey(workspaceId), demoObjectives(workspaceId)).map((objective) => objective.id === objectiveId ? { ...objective, keyResults: objective.keyResults.map((kr) => kr.id === keyResultId ? { ...kr, currentValue } : kr) } : objective); writeLocal(objectivesKey(workspaceId), current); return; }
+  if (isLocalOsWorkspace(workspaceId)) { const current = readLocalList(objectivesKey(workspaceId), demoObjectives(workspaceId)).map((objective) => objective.id === objectiveId ? { ...objective, keyResults: objective.keyResults.map((kr) => kr.id === keyResultId ? { ...kr, currentValue } : kr) } : objective); writeLocal(objectivesKey(workspaceId), current); return; }
   const { error } = await createSupabaseBrowserClient().from("key_results").update({ current_value: currentValue, updated_at: new Date().toISOString() }).eq("id", keyResultId).eq("workspace_id", workspaceId).eq("objective_id", objectiveId);
   if (error) throw new Error(error.message);
 }
