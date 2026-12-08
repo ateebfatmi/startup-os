@@ -186,31 +186,27 @@ const getSavedQualityMode = (): "high" | "reduced" => {
   return "high";
 };
 
+const DEFAULT_OFFICE_OBJECTS: OfficeObject[] = [
+  {
+    id: "breakroom-arcade-1",
+    assetKey: "arcade_machine",
+    transform: { x: 7.5, y: 0, z: -5.5, rotationY: 0, scale: 1 },
+    interaction: { kind: "arcade", label: "Play Breakroom Arcade (2048 & Snake)" },
+  },
+];
+
 const getSavedOfficeObjects = (): OfficeObject[] => {
-  if (typeof window === "undefined") {
-    return [
-      {
-        id: "breakroom-arcade-1",
-        assetKey: "arcade_machine",
-        transform: { x: 7.5, y: 0, z: -5.5, rotationY: 0, scale: 1 },
-        interaction: { kind: "arcade", label: "Play Breakroom Mini-Games (2048 / Snake)" },
-      },
-    ];
-  }
+  if (typeof window === "undefined") return DEFAULT_OFFICE_OBJECTS;
   try {
     const saved = window.localStorage.getItem("crewvilla-office-objects");
-    if (saved) return JSON.parse(saved);
+    if (saved) {
+      const parsed: unknown = JSON.parse(saved);
+      if (Array.isArray(parsed)) return parsed as OfficeObject[];
+    }
   } catch {
     // Ignore storage access errors
   }
-  return [
-    {
-      id: "breakroom-arcade-1",
-      assetKey: "arcade_machine",
-      transform: { x: 7.5, y: 0, z: -5.5, rotationY: 0, scale: 1 },
-      interaction: { kind: "arcade", label: "Play Breakroom Mini-Games (2048 / Snake)" },
-    },
-  ];
+  return DEFAULT_OFFICE_OBJECTS;
 };
 
 const DEFAULT_DEMO_CLAIMED_DESKS: Record<number, { odId: string; name: string }> = {
@@ -448,6 +444,9 @@ export const useOfficeStore = create<OfficeState>((set) => {
     player: { ...state.player, activeAppStatus, updatedAt: Date.now() }
   })),
   addOfficeObject: (object) => set((state) => {
+    if (state.officeObjects.some((item) => item.id === object.id) || state.officeObjects.length >= 25) {
+      return {};
+    }
     const next = [...state.officeObjects, object];
     if (typeof window !== "undefined") {
       try { window.localStorage.setItem("crewvilla-office-objects", JSON.stringify(next)); } catch { /* ignore */ }
@@ -484,6 +483,12 @@ export const useOfficeStore = create<OfficeState>((set) => {
     return {
       activeWorkspaceId,
       claimedDesks,
+      incomingRings: [],
+      recentEmotes: [],
+      locatedPlayerId: null,
+      followingPlayerId: null,
+      activeAITeammate: null,
+      nearbyAction: null,
       player: {
         ...state.player,
         claimedDeskIndex: ownedEntry ? Number(ownedEntry[0]) : null,
@@ -538,13 +543,16 @@ export const useOfficeStore = create<OfficeState>((set) => {
     };
   }),
   setAvatarStatus: (avatarStatus) => set((state) => ({ avatarStatus, player: { ...state.player, status: avatarStatus, updatedAt: Date.now() } })),
-  setFocusDuration: (minutes) => set({
-    focusDurationMinutes: minutes,
-    focusSecondsLeft: minutes * 60,
-    focusRunning: false,
-    focusEndsAt: null,
-    avatarStatus: "available",
-  }),
+  setFocusDuration: (minutes) => {
+    const safeMinutes = Number.isFinite(minutes) ? Math.max(1, Math.min(120, Math.round(minutes))) : 25;
+    set({
+      focusDurationMinutes: safeMinutes,
+      focusSecondsLeft: safeMinutes * 60,
+      focusRunning: false,
+      focusEndsAt: null,
+      avatarStatus: "available",
+    });
+  },
   setFocusStatusMode: (focusStatusMode) => set((state) => ({
     focusStatusMode,
     avatarStatus: state.focusRunning ? focusStatusMode : state.avatarStatus,

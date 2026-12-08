@@ -115,7 +115,11 @@ export class BrowserChannelTransport implements MultiplayerTransport {
   private post(message: BrowserMessage) {
     this.channel?.postMessage(message);
     if (message.type === "leave") {
-      window.localStorage.setItem(this.storageKey, JSON.stringify({ nonce: crypto.randomUUID(), message }));
+      try {
+        window.localStorage.setItem(this.storageKey, JSON.stringify({ nonce: crypto.randomUUID(), message }));
+      } catch {
+        // Ignore storage errors in sandboxed/private contexts
+      }
     }
   }
 }
@@ -206,7 +210,10 @@ export class SupabaseRealtimeTransport implements MultiplayerTransport {
             this.fallbackTimer = null;
           }
           events.onState("connected", "Supabase Realtime");
-          if (this.latest) await this.channel?.track(this.latest);
+          const currentChannel = this.channel;
+          if (this.latest && currentChannel && !this.fallback) {
+            await currentChannel.track(this.latest);
+          }
         } else if ((status === "CHANNEL_ERROR" || status === "TIMED_OUT") && !hasConnectedOnce) {
           await this.activateFallback(events);
         } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {

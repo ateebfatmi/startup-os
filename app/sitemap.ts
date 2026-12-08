@@ -6,5 +6,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
   return [
     { url: origin, changeFrequency: "monthly", priority: 1 },
     { url: `${origin}/login`, changeFrequency: "monthly", priority: 0.6 },
+    { url: `${origin}/sign-up`, changeFrequency: "monthly", priority: 0.6 },
   ];
 }
