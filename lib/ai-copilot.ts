@@ -341,9 +341,10 @@ export async function generateGeminiCopilotResult(request: CopilotRequest, apiKe
     });
     if (!response.ok) throw new Error(`Gemini request failed with ${response.status}`);
     const payload = await response.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
-    const text = payload.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join("").trim();
-    if (!text) throw new Error("Gemini returned an empty response");
-    return CopilotResultSchema.parse(JSON.parse(text));
+    const rawText = payload.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join("").trim();
+    if (!rawText) throw new Error("Gemini returned an empty response");
+    const jsonText = rawText.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+    return CopilotResultSchema.parse(JSON.parse(jsonText));
   } finally {
     clearTimeout(timeout);
   }

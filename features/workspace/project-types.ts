@@ -47,29 +47,29 @@ export type TaskComment = {
 };
 
 export const CreateProjectSchema = z.object({
-  workspaceId: z.string().min(1, "Workspace ID is required"),
-  name: z.string().min(1, "Project name is required").max(140),
-  description: z.string().max(2000).default(""),
+  workspaceId: z.string().trim().min(1, "Workspace ID is required"),
+  name: z.string().trim().min(1, "Project name is required").max(140),
+  description: z.string().trim().max(2000).default(""),
   status: z.enum(["planned", "active", "paused", "completed", "archived"]).default("active"),
   priority: z.enum(["low", "medium", "high", "urgent"]).default("medium"),
   dueAt: z.string().nullable().optional(),
 });
 
 export const UpdateProjectSchema = z.object({
-  workspaceId: z.string().min(1, "Workspace ID is required"),
-  projectId: z.string().min(1, "Project ID is required"),
-  name: z.string().min(1).max(140).optional(),
-  description: z.string().max(2000).optional(),
+  workspaceId: z.string().trim().min(1, "Workspace ID is required"),
+  projectId: z.string().trim().min(1, "Project ID is required"),
+  name: z.string().trim().min(1).max(140).optional(),
+  description: z.string().trim().max(2000).optional(),
   status: z.enum(["planned", "active", "paused", "completed", "archived"]).optional(),
   priority: z.enum(["low", "medium", "high", "urgent"]).optional(),
   dueAt: z.string().nullable().optional(),
 });
 
 export const CreateTaskSchema = z.object({
-  workspaceId: z.string().min(1, "Workspace ID is required"),
+  workspaceId: z.string().trim().min(1, "Workspace ID is required"),
   projectId: z.string().nullable().optional(),
-  title: z.string().min(1, "Task title is required").max(240),
-  description: z.string().max(5000).default(""),
+  title: z.string().trim().min(1, "Task title is required").max(240),
+  description: z.string().trim().max(5000).default(""),
   status: z.enum(["todo", "in_progress", "in_review", "done"]).default("todo"),
   priority: z.enum(["low", "medium", "high", "urgent"]).default("medium"),
   assigneeId: z.string().nullable().optional(),
@@ -77,10 +77,10 @@ export const CreateTaskSchema = z.object({
 });
 
 export const UpdateTaskSchema = z.object({
-  workspaceId: z.string().min(1, "Workspace ID is required"),
-  taskId: z.string().min(1, "Task ID is required"),
-  title: z.string().min(1).max(240).optional(),
-  description: z.string().max(5000).optional(),
+  workspaceId: z.string().trim().min(1, "Workspace ID is required"),
+  taskId: z.string().trim().min(1, "Task ID is required"),
+  title: z.string().trim().min(1).max(240).optional(),
+  description: z.string().trim().max(5000).optional(),
   status: z.enum(["todo", "in_progress", "in_review", "done"]).optional(),
   priority: z.enum(["low", "medium", "high", "urgent"]).optional(),
   assigneeId: z.string().nullable().optional(),
@@ -90,7 +90,7 @@ export const UpdateTaskSchema = z.object({
 });
 
 export const CreateCommentSchema = z.object({
-  workspaceId: z.string().min(1, "Workspace ID is required"),
-  taskId: z.string().min(1, "Task ID is required"),
-  body: z.string().min(1, "Comment text is required").max(10000),
+  workspaceId: z.string().trim().min(1, "Workspace ID is required"),
+  taskId: z.string().trim().min(1, "Task ID is required"),
+  body: z.string().trim().min(1, "Comment text is required").max(10000),
 });

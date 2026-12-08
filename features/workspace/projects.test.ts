@@ -44,6 +44,12 @@ describe("Workspace Project & Task CRUD, Comments, and Filtering", () => {
           name: "",
         }),
       ).toThrow();
+      expect(() =>
+        CreateProjectSchema.parse({
+          workspaceId: "ws-1",
+          name: "   ",
+        }),
+      ).toThrow();
 
       const valid = CreateProjectSchema.parse({
         workspaceId: "ws-1",
@@ -68,6 +74,12 @@ describe("Workspace Project & Task CRUD, Comments, and Filtering", () => {
         CreateTaskSchema.parse({
           workspaceId: "ws-1",
           title: "",
+        }),
+      ).toThrow();
+      expect(() =>
+        CreateTaskSchema.parse({
+          workspaceId: "ws-1",
+          title: "   ",
         }),
       ).toThrow();
 

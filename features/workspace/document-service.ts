@@ -4,12 +4,35 @@ import { DEMO_WORKSPACE } from "./workspace-service";
 
 export const MAX_WORKSPACE_FILE_BYTES = 25 * 1024 * 1024;
 export const ALLOWED_WORKSPACE_FILE_TYPES = new Set([
-  "application/pdf", "image/png", "image/jpeg", "image/webp", "text/plain", "text/csv",
-  "application/json", "application/zip",
+  "application/pdf", "image/png", "image/jpeg", "image/webp", "image/svg+xml",
+  "text/plain", "text/csv", "text/markdown", "application/json", "application/zip",
+  "application/vnd.ms-excel",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 ]);
+
+const EXTENSION_MIME_FALLBACK: Record<string, string> = {
+  pdf: "application/pdf",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  svg: "image/svg+xml",
+  txt: "text/plain",
+  md: "text/markdown",
+  markdown: "text/markdown",
+  csv: "text/csv",
+  json: "application/json",
+  zip: "application/zip",
+};
+
+export function resolveWorkspaceMimeType(file: Pick<File, "type" | "name">): string {
+  const raw = (file.type || "").trim().toLowerCase();
+  if (raw) return raw;
+  const ext = file.name.split(".").pop()?.toLowerCase() || "";
+  return EXTENSION_MIME_FALLBACK[ext] || "";
+}
 
 export type WorkspaceDocument = {
   id: string;
@@ -38,9 +61,11 @@ function localDocuments(): WorkspaceDocument[] {
   catch { return []; }
 }
 
-export function validateWorkspaceFile(file: Pick<File, "size" | "type" | "name">) {
+export function validateWorkspaceFile(file: Pick<File, "size" | "type" | "name">): string {
   if (file.size > MAX_WORKSPACE_FILE_BYTES) throw new Error("Files must be 25 MB or smaller");
-  if (!ALLOWED_WORKSPACE_FILE_TYPES.has(file.type)) throw new Error(`Unsupported file type for ${file.name}`);
+  const mimeType = resolveWorkspaceMimeType(file);
+  if (!ALLOWED_WORKSPACE_FILE_TYPES.has(mimeType)) throw new Error(`Unsupported file type for ${file.name}`);
+  return mimeType;
 }
 
 export async function fetchWorkspaceDocuments(workspaceId: string): Promise<WorkspaceDocument[]> {
@@ -64,9 +89,9 @@ export async function fetchWorkspaceDocuments(workspaceId: string): Promise<Work
 }
 
 export async function uploadWorkspaceDocument(workspaceId: string, file: File): Promise<void> {
-  validateWorkspaceFile(file);
+  const mimeType = validateWorkspaceFile(file);
   if (!hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id) {
-    const next: WorkspaceDocument = { id: crypto.randomUUID(), workspaceId, title: file.name, fileName: file.name, mimeType: file.type, size: file.size, storagePath: null, createdBy: "demo-user-1", createdByName: "Ateeb Fatmi", createdAt: new Date().toISOString() };
+    const next: WorkspaceDocument = { id: crypto.randomUUID(), workspaceId, title: file.name, fileName: file.name, mimeType, size: file.size, storagePath: null, createdBy: "demo-user-1", createdByName: "Ateeb Fatmi", createdAt: new Date().toISOString() };
     window.localStorage.setItem(LOCAL_DOCUMENTS_KEY, JSON.stringify([next, ...localDocuments()]));
     return;
   }
@@ -75,9 +100,9 @@ export async function uploadWorkspaceDocument(workspaceId: string, file: File): 
   if (!user) throw new Error("Authentication required");
   const safeName = file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "file";
   const storagePath = `${workspaceId}/${user.id}/${crypto.randomUUID()}-${safeName}`;
-  const { error: uploadError } = await supabase.storage.from("workspace-files").upload(storagePath, file, { contentType: file.type, upsert: false });
+  const { error: uploadError } = await supabase.storage.from("workspace-files").upload(storagePath, file, { contentType: mimeType, upsert: false });
   if (uploadError) throw new Error(uploadError.message);
-  const { error: recordError } = await supabase.from("shared_documents").insert({ workspace_id: workspaceId, title: file.name, kind: "file", content: { fileName: file.name, mimeType: file.type, size: file.size }, storage_path: storagePath, created_by: user.id });
+  const { error: recordError } = await supabase.from("shared_documents").insert({ workspace_id: workspaceId, title: file.name, kind: "file", content: { fileName: file.name, mimeType, size: file.size }, storage_path: storagePath, created_by: user.id });
   if (recordError) {
     await supabase.storage.from("workspace-files").remove([storagePath]);
     throw new Error(recordError.message);

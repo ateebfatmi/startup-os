@@ -9,11 +9,14 @@ describe("office object catalog & web embed sanitization", () => {
   it("allows safe HTTPS URLs and converts YouTube links into privacy-enhanced embeds", () => {
     expect(sanitizeEmbedUrl("https://www.figma.com/file/abc123")).toBe("https://www.figma.com/file/abc123");
     expect(sanitizeEmbedUrl("https://www.youtube.com/watch?v=dQw4w9WgXcQ")).toBe("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ");
+    expect(sanitizeEmbedUrl("https://m.youtube.com/watch?v=dQw4w9WgXcQ")).toBe("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ");
+    expect(sanitizeEmbedUrl("https://www.youtube.com/shorts/dQw4w9WgXcQ")).toBe("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ");
     expect(sanitizeEmbedUrl("https://youtu.be/dQw4w9WgXcQ")).toBe("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ");
   });
 
   it("rejects insecure or malformed embed URLs", () => {
     expect(sanitizeEmbedUrl("javascript:alert(1)")).toBeNull();
+    expect(sanitizeEmbedUrl("data:text/html,<script>alert(1)</script>")).toBeNull();
     expect(sanitizeEmbedUrl("http://example.com/unencrypted")).toBeNull();
     expect(sanitizeEmbedUrl("not a url")).toBeNull();
     expect(sanitizeEmbedUrl("")).toBeNull();

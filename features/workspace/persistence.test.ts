@@ -20,10 +20,13 @@ describe("workspace persistence", () => {
 
   it("accepts supported files within the private upload limit", () => {
     expect(() => validateWorkspaceFile({ name: "brief.pdf", type: "application/pdf", size: 1024 })).not.toThrow();
+    expect(validateWorkspaceFile({ name: "notes.md", type: "", size: 512 })).toBe("text/markdown");
+    expect(validateWorkspaceFile({ name: "logo.svg", type: "image/svg+xml", size: 512 })).toBe("image/svg+xml");
   });
 
   it("rejects oversized and executable uploads", () => {
     expect(() => validateWorkspaceFile({ name: "huge.pdf", type: "application/pdf", size: MAX_WORKSPACE_FILE_BYTES + 1 })).toThrow("25 MB");
     expect(() => validateWorkspaceFile({ name: "script.exe", type: "application/x-msdownload", size: 1024 })).toThrow("Unsupported");
+    expect(() => validateWorkspaceFile({ name: "index.html", type: "", size: 256 })).toThrow("Unsupported");
   });
 });

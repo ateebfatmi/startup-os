@@ -30,7 +30,7 @@ export const OFFICE_OBJECT_CATALOG: Record<OfficeAssetKey, { label: string; widt
   conference_table: { label: "Executive conference table", width: 3.2, depth: 1.4, interaction: { kind: "meeting", label: "Join conference meeting" } },
   coffee_machine: { label: "Espresso coffee station", width: 1.1, depth: 0.8 },
   bookshelf: { label: "Walnut design library", width: 2.0, depth: 0.6 },
-  arcade_machine: { label: "Retro arcade station", width: 1.2, depth: 1.1, interaction: { kind: "arcade", label: "Play Breakroom Mini-Games (Tetris / 2048)" } },
+  arcade_machine: { label: "Retro arcade station", width: 1.2, depth: 1.1, interaction: { kind: "arcade", label: "Play Breakroom Arcade (2048 & Snake)" } },
   custom_embed: { label: "Interactive Web Screen", width: 2.0, depth: 0.2, interaction: { kind: "embed", label: "Open Interactive Web Screen" } },
 };
 
@@ -40,8 +40,10 @@ export function sanitizeEmbedUrl(rawUrl: string): string | null {
   try {
     const parsed = new URL(trimmed);
     if (parsed.protocol !== "https:") return null;
-    if (parsed.hostname === "www.youtube.com" || parsed.hostname === "youtube.com") {
-      const videoId = parsed.searchParams.get("v");
+    if (parsed.hostname === "www.youtube.com" || parsed.hostname === "youtube.com" || parsed.hostname === "m.youtube.com") {
+      const watchId = parsed.searchParams.get("v");
+      const pathMatch = parsed.pathname.match(/^\/(?:shorts|live|embed)\/([a-zA-Z0-9_-]{6,20})/);
+      const videoId = watchId || pathMatch?.[1] || null;
       if (videoId && /^[a-zA-Z0-9_-]{6,20}$/.test(videoId)) {
         return `https://www.youtube-nocookie.com/embed/${videoId}`;
       }

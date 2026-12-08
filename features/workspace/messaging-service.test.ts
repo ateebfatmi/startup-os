@@ -42,6 +42,11 @@ describe("messaging-service local fallback & reaction state", () => {
     const ch = await createWorkspaceChannel(ws, { name: "Launch Ops!", description: "Release prep", isPrivate: true });
     expect(ch.name).toBe("launch-ops");
 
+    const duplicate = await createWorkspaceChannel(ws, { name: "Launch Ops!", description: "Duplicate", isPrivate: false });
+    expect(duplicate.id).toBe(ch.id);
+
+    await expect(createWorkspaceChannel(ws, { name: "!!!", isPrivate: false })).rejects.toThrow("Channel name");
+
     const msg = await sendWorkspaceMessage(ws, { channelId: ch.id, content: "Ready to ship", senderName: "Ateeb" });
     expect(msg.content).toBe("Ready to ship");
 

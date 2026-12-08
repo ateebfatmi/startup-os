@@ -9,6 +9,10 @@ export async function startScreenShare(presenterName = "You") {
     return false;
   }
   useOfficeStore.getState().setScreenShareError(null);
+  const existing = useOfficeStore.getState().screenStream;
+  if (existing) {
+    existing.getTracks().forEach((track) => track.stop());
+  }
 
   try {
     const stream = await navigator.mediaDevices.getDisplayMedia({
@@ -32,7 +36,8 @@ export async function startScreenShare(presenterName = "You") {
     return true;
   } catch (err: unknown) {
     if ((err as Error)?.name !== "NotAllowedError") {
-      console.warn("Screen share request failed:", err);
+      const message = err instanceof Error ? err.message : "Screen sharing could not start in this browser.";
+      useOfficeStore.getState().setScreenShareError(message);
     }
     return false;
   }

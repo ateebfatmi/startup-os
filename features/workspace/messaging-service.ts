@@ -124,7 +124,11 @@ export async function loadDirectMessageContacts(
   try {
     const members = await fetchWorkspaceMembers(workspaceId);
     const peers = members
-      .filter((m) => m.userId !== currentUserId && m.displayName !== currentDisplayName)
+      .filter((m) =>
+        hasSupabaseConfig && isUuid(workspaceId)
+          ? m.userId !== currentUserId
+          : m.userId !== currentUserId && m.displayName !== currentDisplayName
+      )
       .map((m) => ({ id: m.userId, name: m.displayName, role: m.role }));
     if (peers.length > 0 || (hasSupabaseConfig && isUuid(workspaceId))) {
       return peers;
@@ -230,6 +234,7 @@ export async function createWorkspaceChannel(
   input: { name: string; description?: string; isPrivate: boolean }
 ): Promise<ChatChannel> {
   const slug = input.name.trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-|-$/g, "");
+  if (!slug) throw new Error("Channel name must contain letters or numbers.");
   const authCtx = await getAuthenticatedSupabase(workspaceId);
   if (authCtx) {
     const { supabase, user } = authCtx;
@@ -244,7 +249,8 @@ export async function createWorkspaceChannel(
       })
       .select("id, workspace_id, name, description, is_private")
       .single();
-    if (!error && data) {
+    if (error) throw new Error(error.message);
+    if (data) {
       return {
         id: data.id,
         workspaceId: data.workspace_id,
@@ -255,6 +261,9 @@ export async function createWorkspaceChannel(
     }
   }
 
+  const current = readLocalJson(channelsStorageKey(workspaceId), createDefaultChannels(workspaceId));
+  const existing = current.find((c) => c.name === slug);
+  if (existing) return existing;
   const channel: ChatChannel = {
     id: `c-${slug}-${Date.now().toString(36)}`,
     workspaceId,
@@ -262,7 +271,6 @@ export async function createWorkspaceChannel(
     description: input.description?.trim() || "Team discussion channel",
     isPrivate: input.isPrivate,
   };
-  const current = readLocalJson(channelsStorageKey(workspaceId), createDefaultChannels(workspaceId));
   writeLocalJson(channelsStorageKey(workspaceId), [...current, channel]);
   return channel;
 }
@@ -271,6 +279,8 @@ export async function sendWorkspaceMessage(
   workspaceId: string,
   input: { channelId: string; content: string; senderName: string }
 ): Promise<ChatMessage> {
+  const content = input.content.trim();
+  if (!content) throw new Error("Message cannot be empty.");
   const authCtx = await getAuthenticatedSupabase(workspaceId);
   if (authCtx && isUuid(input.channelId)) {
     const { supabase, user } = authCtx;
@@ -280,12 +290,13 @@ export async function sendWorkspaceMessage(
         workspace_id: workspaceId,
         channel_id: input.channelId,
         sender_id: user.id,
-        content: input.content.trim(),
+        content,
         reactions: {},
       })
       .select("id, workspace_id, channel_id, sender_id, content, reactions, created_at")
       .single();
-    if (!error && data) {
+    if (error) throw new Error(error.message);
+    if (data) {
       return {
         id: data.id,
         workspaceId: data.workspace_id,
@@ -318,6 +329,8 @@ export async function sendWorkspaceDirectMessage(
   workspaceId: string,
   input: { recipientId: string; content: string; senderName: string; currentUserId?: string }
 ): Promise<ChatMessage> {
+  const content = input.content.trim();
+  if (!content) throw new Error("Message cannot be empty.");
   const authCtx = await getAuthenticatedSupabase(workspaceId);
   if (authCtx && isUuid(input.recipientId)) {
     const { supabase, user } = authCtx;
@@ -328,12 +341,13 @@ export async function sendWorkspaceDirectMessage(
         channel_id: null,
         recipient_id: input.recipientId,
         sender_id: user.id,
-        content: input.content.trim(),
+        content,
         reactions: {},
       })
       .select("id, workspace_id, channel_id, recipient_id, sender_id, content, reactions, created_at")
       .single();
-    if (!error && data) {
+    if (error) throw new Error(error.message);
+    if (data) {
       return {
         id: data.id,
         workspaceId: data.workspace_id,

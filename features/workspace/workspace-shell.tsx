@@ -283,7 +283,10 @@ function WorkspaceContent({ identity, workspaces, selectWorkspace }: { identity:
       {!fullOfficeView && (
         <Sidebar
           view={view}
-          setView={setView}
+          setView={(nextView) => {
+            if (nextView !== "chat") setSelectedDmPeer(null);
+            setView(nextView);
+          }}
           mobileNav={mobileNav}
           onClose={() => setMobileNav(false)}
           taskCount={data.tasks.filter((task) => task.status !== "Done").length}
@@ -364,15 +367,6 @@ function WorkspaceContent({ identity, workspaces, selectWorkspace }: { identity:
                 <ProximityAudioMixer participants={Object.values(huddle.participants)} />
               )}
               {(!hasSupabaseConfig || identity.workspaceId === DEMO_WORKSPACE.id) && <AITeammateDialog />}
-              <AvatarCustomizationDialog
-                open={avatarDialogOpen}
-                onClose={() => setAvatarDialogOpen(false)}
-                displayName={identity.displayName}
-              />
-              <MediaDeviceSettingsDialog
-                open={deviceDialogOpen}
-                onClose={() => setDeviceDialogOpen(false)}
-              />
               <SpatialChatDrawer
                 open={showQuickChat}
                 onClose={() => setShowQuickChat(false)}
@@ -417,6 +411,15 @@ function WorkspaceContent({ identity, workspaces, selectWorkspace }: { identity:
           )}
         </div>
       </div>
+      <AvatarCustomizationDialog
+        open={avatarDialogOpen}
+        onClose={() => setAvatarDialogOpen(false)}
+        displayName={identity.displayName}
+      />
+      <MediaDeviceSettingsDialog
+        open={deviceDialogOpen}
+        onClose={() => setDeviceDialogOpen(false)}
+      />
       <FeatureDialog key={identity.workspaceId} kind={activePanel} onClose={closePanel} tasks={data.tasks} moveTask={data.moveTask} addTask={data.addTask} huddle={huddle} workspaceId={identity.workspaceId} workspaceName={identity.workspaceName} />
       <QuickStartDialog open={helpOpen} onClose={() => setHelpOpen(false)} onNavigate={(destination) => { setView(destination); setHelpOpen(false); }} />
     </main>
