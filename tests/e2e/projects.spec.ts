@@ -131,4 +131,34 @@ test.describe("Projects & Task Management E2E", () => {
     await page.getByRole("button", { name: "Start focus session" }).click();
     await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
   });
+
+  test("deletes a Kanban task with keyboard, interacts with 2D zone rings, and validates /reset-password", async ({ page }) => {
+    await page.goto("/office");
+    await page.getByTestId("map-zone-reception").dispatchEvent("pointerdown");
+    await expect(page.getByRole("dialog", { name: "Focus pod" })).toBeVisible();
+    await page.getByRole("button", { name: "Close dialog" }).click();
+
+    await page.getByRole("button", { name: /^My tasks/ }).click();
+    await page.getByRole("button", { name: "Add Task", exact: true }).click();
+    const deleteTitle = `Delete Target ${Date.now()}`;
+    await page.getByPlaceholder("e.g. Implement WebRTC signaling candidate buffer").fill(deleteTitle);
+    await page.getByRole("button", { name: "Create Task", exact: true }).click();
+
+    const card = page.locator("article", { hasText: deleteTitle });
+    await card.focus();
+    await card.press("Enter");
+    await page.getByRole("button", { name: "Delete Task" }).click();
+    await page.getByRole("button", { name: "Confirm delete" }).click();
+    await expect(page.getByText(deleteTitle)).toHaveCount(0);
+
+    await page.goto("/reset-password");
+    await page.getByLabel("New password").fill("supersecret123");
+    await page.getByLabel("Confirm password").fill("mismatch123");
+    await page.getByRole("button", { name: "Save new password" }).click();
+    await expect(page.getByText("Passwords do not match")).toBeVisible();
+
+    await page.getByLabel("Confirm password").fill("supersecret123");
+    await page.getByRole("button", { name: "Save new password" }).click();
+    await expect(page.getByText(/Password reset requires hosted authentication/)).toBeVisible();
+  });
 });

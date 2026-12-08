@@ -33,6 +33,18 @@ const activeDemoTeammates = (workspaceId: string | null) =>
   !hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id ? Object.values(AI_TEAMMATES) : [];
 export const localAvatarPosition = new THREE.Vector2(0, 4.8);
 
+function sitOnSeat(event: { stopPropagation: () => void }, setIsSitting: (sitting: boolean) => void) {
+  event.stopPropagation();
+  setIsSitting(true);
+  playChime();
+}
+
+function drawRoundedRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath();
+  if (typeof ctx.roundRect === "function") ctx.roundRect(x, y, w, h, r);
+  else ctx.rect(x, y, w, h);
+}
+
 function PlayerPositionOutput() {
   const x = useOfficeStore((state) => state.player.x);
   const z = useOfficeStore((state) => state.player.z);
@@ -348,7 +360,7 @@ function FloorClickSurface() {
           }
         }}
         onPointerLeave={() => setHoverPos(null)}
-        onPointerDown={(e) => {
+        onClick={(e) => {
           e.stopPropagation();
           if (isMapmakerOpen && selectedCatalogAsset) {
             const asset = OFFICE_OBJECT_CATALOG[selectedCatalogAsset];
@@ -1532,7 +1544,7 @@ function PenthouseTerrace() {
 
       {/* Outdoor Patio Chaise Loungers */}
       {[-7.2, -4.8, -2.4].map((x) => (
-        <group key={`lounger-${x}`} position={[x, 0, 0.2]} onClick={() => { setIsSitting(true); playChime(); }}>
+        <group key={`lounger-${x}`} position={[x, 0, 0.2]} onClick={(e) => sitOnSeat(e, setIsSitting)}>
           <mesh castShadow position={[0, 0.18, 0]}>
             <boxGeometry args={[0.72, 0.12, 1.7]} />
             <meshStandardMaterial color="#6e4d36" roughness={0.6} />
@@ -1576,7 +1588,7 @@ function PenthouseTerrace() {
         </mesh>
         {/* 2 Bistro Chairs */}
         {[-0.68, 0.68].map((cx) => (
-          <group key={cx} position={[cx, 0, 0]} onClick={() => { setIsSitting(true); playChime(); }}>
+          <group key={cx} position={[cx, 0, 0]} onClick={(e) => sitOnSeat(e, setIsSitting)}>
             <mesh castShadow position={[0, 0.32, 0]}>
               <cylinderGeometry args={[0.2, 0.2, 0.04, 16]} />
               <meshStandardMaterial color="#6a4a35" roughness={0.6} />
@@ -1884,7 +1896,7 @@ function MeetingTable() {
         [-1.55, -0.75], [-0.5, -0.75], [0.5, -0.75], [1.55, -0.75],
         [-1.55, 0.75], [-0.5, 0.75], [0.5, 0.75], [1.55, 0.75],
       ].map(([x, z], i) => (
-        <group key={i} onClick={() => { setIsSitting(true); playChime(); }}>
+        <group key={i} onClick={(e) => sitOnSeat(e, setIsSitting)}>
           <Chair position={[x, 0, z]} />
         </group>
       ))}
@@ -2001,8 +2013,7 @@ function BoardroomScreen() {
 
     // Slide pill
     ctx.fillStyle = "rgba(200, 245, 96, 0.18)";
-    ctx.beginPath();
-    ctx.roundRect(870, 12, 124, 32, 8);
+    drawRoundedRectPath(ctx, 870, 12, 124, 32, 8);
     ctx.fill();
     ctx.font = "bold 15px -apple-system, BlinkMacSystemFont, sans-serif";
     ctx.fillStyle = "#c8f560";
@@ -2021,8 +2032,7 @@ function BoardroomScreen() {
       const occupancyPct = Math.min(1, Math.max(0.18, claimedCount / 8));
       // Progress bar background
       ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
-      ctx.beginPath();
-      ctx.roundRect(48, 220, 928, 24, 12);
+      drawRoundedRectPath(ctx, 48, 220, 928, 24, 12);
       ctx.fill();
 
       // Progress bar fill
@@ -2030,8 +2040,7 @@ function BoardroomScreen() {
       grad.addColorStop(0, "#489e67");
       grad.addColorStop(1, "#c8f560");
       ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.roundRect(48, 220, 928 * occupancyPct, 24, 12);
+      drawRoundedRectPath(ctx, 48, 220, 928 * occupancyPct, 24, 12);
       ctx.fill();
 
       const kpis = [
@@ -2044,8 +2053,7 @@ function BoardroomScreen() {
         ctx.fillStyle = "rgba(255, 255, 255, 0.04)";
         ctx.strokeStyle = "rgba(255, 255, 255, 0.1)";
         ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.roundRect(x, 275, 288, 140, 16);
+        drawRoundedRectPath(ctx, x, 275, 288, 140, 16);
         ctx.fill();
         ctx.stroke();
 
@@ -2080,8 +2088,7 @@ function BoardroomScreen() {
         ctx.fillStyle = "rgba(255, 255, 255, 0.04)";
         ctx.strokeStyle = "rgba(92, 208, 255, 0.2)";
         ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.roundRect(x, 275, 288, 140, 16);
+        drawRoundedRectPath(ctx, x, 275, 288, 140, 16);
         ctx.fill();
         ctx.stroke();
 
@@ -2116,8 +2123,7 @@ function BoardroomScreen() {
         ctx.fillStyle = "rgba(255, 255, 255, 0.04)";
         ctx.strokeStyle = "rgba(255, 170, 85, 0.2)";
         ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.roundRect(x, 275, 288, 140, 16);
+        drawRoundedRectPath(ctx, x, 275, 288, 140, 16);
         ctx.fill();
         ctx.stroke();
 
@@ -2241,12 +2247,12 @@ function FounderCabin() {
         <meshStandardMaterial color="#c8a555" metalness={0.85} roughness={0.2} />
       </mesh>
       {/* Founder Executive Chair */}
-      <group position={[0, 0, -0.8]} onClick={() => { setIsSitting(true); playChime(); }}>
+      <group position={[0, 0, -0.8]} onClick={(e) => sitOnSeat(e, setIsSitting)}>
         <Chair position={[0, 0, 0]} />
       </group>
       {/* 2 Visitor Chairs in front of desk */}
       {[-0.65, 0.65].map((vx) => (
-        <group key={vx} position={[vx, 0, 0.8]} rotation-y={Math.PI} onClick={() => { setIsSitting(true); playChime(); }}>
+        <group key={vx} position={[vx, 0, 0.8]} rotation-y={Math.PI} onClick={(e) => sitOnSeat(e, setIsSitting)}>
           <Chair position={[0, 0, 0]} />
         </group>
       ))}
@@ -2299,12 +2305,12 @@ function ManagerCabin() {
         </mesh>
       </group>
       {/* Manager Task Chair */}
-      <group position={[0, 0, -0.75]} onClick={() => { setIsSitting(true); playChime(); }}>
+      <group position={[0, 0, -0.75]} onClick={(e) => sitOnSeat(e, setIsSitting)}>
         <Chair position={[0, 0, 0]} />
       </group>
       {/* 2 Visitor Chairs */}
       {[-0.6, 0.6].map((vx) => (
-        <group key={vx} position={[vx, 0, 0.75]} rotation-y={Math.PI} onClick={() => { setIsSitting(true); playChime(); }}>
+        <group key={vx} position={[vx, 0, 0.75]} rotation-y={Math.PI} onClick={(e) => sitOnSeat(e, setIsSitting)}>
           <Chair position={[0, 0, 0]} />
         </group>
       ))}
@@ -2375,7 +2381,7 @@ function PantryArea() {
           const cx = Math.sin(angle) * 1.15;
           const cz = Math.cos(angle) * 1.15;
           return (
-            <group key={`bistro-${ci}`} position={[cx, 0, cz]} rotation-y={angle + Math.PI} onClick={() => { setIsSitting(true); playChime(); }}>
+            <group key={`bistro-${ci}`} position={[cx, 0, cz]} rotation-y={angle + Math.PI} onClick={(e) => sitOnSeat(e, setIsSitting)}>
               <mesh castShadow position={[0, 0.42, 0]}>
                 <cylinderGeometry args={[0.22, 0.22, 0.04, 16]} />
                 <meshStandardMaterial color="#7a4223" roughness={0.6} />
@@ -2467,7 +2473,7 @@ function CollaborationArea() {
         const cx = Math.sin(angle) * 1.7;
         const cz = Math.cos(angle) * 1.7;
         return (
-          <group key={`collab-chair-${i}`} position={[cx, 0, cz]} rotation-y={angle + Math.PI} onClick={() => { setIsSitting(true); playChime(); }}>
+          <group key={`collab-chair-${i}`} position={[cx, 0, cz]} rotation-y={angle + Math.PI} onClick={(e) => sitOnSeat(e, setIsSitting)}>
             <RoundedBox castShadow position={[0, 0.32, 0]} args={[0.75, 0.24, 0.7]} radius={0.08}>
               <meshStandardMaterial color="#563b2a" roughness={0.65} />
             </RoundedBox>
@@ -2530,12 +2536,12 @@ function ProductRoom() {
       </group>
       {/* 6 Chairs: 3 north, 3 south */}
       {[-1.2, 0, 1.2].map((x, i) => (
-        <group key={`product-n-${i}`} position={[x, 0, -1.15]} onClick={() => { setIsSitting(true); playChime(); }}>
+        <group key={`product-n-${i}`} position={[x, 0, -1.15]} onClick={(e) => sitOnSeat(e, setIsSitting)}>
           <Chair position={[0, 0, 0]} />
         </group>
       ))}
       {[-1.2, 0, 1.2].map((x, i) => (
-        <group key={`product-s-${i}`} position={[x, 0, 1.15]} rotation-y={Math.PI} onClick={() => { setIsSitting(true); playChime(); }}>
+        <group key={`product-s-${i}`} position={[x, 0, 1.15]} rotation-y={Math.PI} onClick={(e) => sitOnSeat(e, setIsSitting)}>
           <Chair position={[0, 0, 0]} />
         </group>
       ))}
@@ -2617,7 +2623,7 @@ function WaitingArea() {
   return (
     <group position={[7.75, 0, 6.0]}>
       {/* 3-Seater Sofa along North Wall */}
-      <group position={[0, 0, -1.8]} onClick={() => { setIsSitting(true); playChime(); }}>
+      <group position={[0, 0, -1.8]} onClick={(e) => sitOnSeat(e, setIsSitting)}>
         <RoundedBox castShadow position={[0, 0.28, 0]} args={[2.8, 0.36, 0.95]} radius={0.08}>
           <meshStandardMaterial color="#3b4d42" roughness={0.7} />
         </RoundedBox>
@@ -2632,7 +2638,7 @@ function WaitingArea() {
       </group>
 
       {/* 2-Seater Loveseat along South Wall */}
-      <group position={[0, 0, 1.8]} rotation-y={Math.PI} onClick={() => { setIsSitting(true); playChime(); }}>
+      <group position={[0, 0, 1.8]} rotation-y={Math.PI} onClick={(e) => sitOnSeat(e, setIsSitting)}>
         <RoundedBox castShadow position={[0, 0.28, 0]} args={[2.0, 0.36, 0.9]} radius={0.08}>
           <meshStandardMaterial color="#3b4d42" roughness={0.7} />
         </RoundedBox>
@@ -2658,7 +2664,7 @@ function WaitingArea() {
       </group>
 
       {/* 2 Modern Accent Club Chairs */}
-      <group position={[-2.4, 0, 0.8]} rotation-y={Math.PI / 4} onClick={() => { setIsSitting(true); playChime(); }}>
+      <group position={[-2.4, 0, 0.8]} rotation-y={Math.PI / 4} onClick={(e) => sitOnSeat(e, setIsSitting)}>
         <RoundedBox castShadow position={[0, 0.3, 0]} args={[0.75, 0.26, 0.7]} radius={0.06}>
           <meshStandardMaterial color="#6a4c37" roughness={0.65} />
         </RoundedBox>
@@ -2666,7 +2672,7 @@ function WaitingArea() {
           <meshStandardMaterial color="#553d2c" roughness={0.65} />
         </RoundedBox>
       </group>
-      <group position={[2.4, 0, 0.8]} rotation-y={-Math.PI / 4} onClick={() => { setIsSitting(true); playChime(); }}>
+      <group position={[2.4, 0, 0.8]} rotation-y={-Math.PI / 4} onClick={(e) => sitOnSeat(e, setIsSitting)}>
         <RoundedBox castShadow position={[0, 0.3, 0]} args={[0.75, 0.26, 0.7]} radius={0.06}>
           <meshStandardMaterial color="#6a4c37" roughness={0.65} />
         </RoundedBox>
@@ -2741,7 +2747,7 @@ function ProjectTable() {
 
       {/* 6 Studio Cantilever Chairs */}
       {[[-1.4, -0.75], [0, -0.75], [1.4, -0.75], [-1.4, 0.75], [0, 0.75], [1.4, 0.75]].map(([x, z], i) => (
-        <group key={i} onClick={() => { setIsSitting(true); playChime(); }}>
+        <group key={i} onClick={(e) => sitOnSeat(e, setIsSitting)}>
           <Chair position={[x, 0, z]} />
         </group>
       ))}
@@ -3030,7 +3036,7 @@ function Desk({ position, deskIndex }: { position: readonly [number, number, num
       </mesh>
 
       {/* Matching Ergonomic Task Chair */}
-      <group position={[0, 0, 0.6]} onClick={() => { setIsSitting(true); playChime(); }}>
+      <group position={[0, 0, 0.6]} onClick={(e) => sitOnSeat(e, setIsSitting)}>
         <Chair position={[0, 0, 0]} />
       </group>
 
@@ -3073,7 +3079,7 @@ function Lounge() {
   return (
     <group position={[5.8, 0, 3.6]}>
       {/* Mid-Century Modern Tailored Cognac Leather Sectional Sofa */}
-      <group onClick={() => { setIsSitting(true); playChime(); }}>
+      <group onClick={(e) => sitOnSeat(e, setIsSitting)}>
         {/* Solid Walnut Plinth Base Frame */}
         <mesh castShadow position={[0, 0.12, 0]}>
           <boxGeometry args={[3.7, 0.1, 1.2]} />
@@ -3548,8 +3554,7 @@ function Whiteboard() {
       ctx.fillStyle = note.bg;
       ctx.strokeStyle = note.border;
       ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.roundRect(nx, note.y, 105, 68, 6);
+      drawRoundedRectPath(ctx, nx, note.y, 105, 68, 6);
       ctx.fill();
       ctx.stroke();
 

@@ -1128,7 +1128,32 @@ export function OfficeMap2D() {
           {INTERACTION_ZONES.map((zone) => {
             const isNear = Math.hypot(zone.x - player.x, zone.z - player.z) <= zone.radius;
             return (
-              <g key={zone.id}>
+              <g
+                key={zone.id}
+                onPointerDown={(event) => {
+                  if (isMapmakerOpen && selectedCatalogAsset) return;
+                  event.stopPropagation();
+                  if (isNear) {
+                    openPanel(zone.kind);
+                    playSlideClick();
+                  } else {
+                    useOfficeStore.getState().setClickTarget({ x: zone.x, z: zone.z });
+                    playSlideClick();
+                  }
+                }}
+                className={!isMapmakerOpen ? "cursor-pointer" : undefined}
+              >
+                {!isMapmakerOpen && (
+                  <circle
+                    data-testid={`map-zone-${zone.id}`}
+                    cx={mapX(zone.x)}
+                    cy={mapY(zone.z)}
+                    r={zone.radius * 34}
+                    fill="transparent"
+                  >
+                    <title>{isNear ? `Open ${zone.label}` : `Walk to ${zone.label}`}</title>
+                  </circle>
+                )}
                 <circle
                   cx={mapX(zone.x)}
                   cy={mapY(zone.z)}

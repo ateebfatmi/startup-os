@@ -786,6 +786,7 @@ export function KanbanView({
               {confirmDelete ? (
                 <div className="flex items-center gap-1.5">
                   <Button
+                    type="button"
                     variant="ghost"
                     size="sm"
                     onClick={() => setConfirmDelete(false)}
@@ -793,6 +794,7 @@ export function KanbanView({
                     Cancel
                   </Button>
                   <Button
+                    type="button"
                     size="sm"
                     onClick={() => void handleDeleteTask(activeTask.id)}
                     className="bg-[#b64b3e] text-white hover:bg-[#9f3f34]"
@@ -802,6 +804,7 @@ export function KanbanView({
                 </div>
               ) : (
                 <Button
+                  type="button"
                   variant="ghost"
                   size="sm"
                   onClick={() => setConfirmDelete(true)}

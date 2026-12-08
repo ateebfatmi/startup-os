@@ -1,10 +1,9 @@
 "use client";
 
-import { zodResolver } from "@hookform/resolvers/zod";
 import { KeyRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, type Resolver } from "react-hook-form";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { createSupabaseBrowserClient, hasSupabaseConfig } from "@/lib/supabase/client";
@@ -16,10 +15,25 @@ const schema = z.object({
 
 type Values = z.infer<typeof schema>;
 
+const resetPasswordResolver: Resolver<Values> = async (values) => {
+  const parsed = await schema.safeParseAsync(values);
+  if (parsed.success) {
+    return { values: parsed.data, errors: {} };
+  }
+  const fieldErrors: Partial<Record<keyof Values, { type: string; message: string }>> = {};
+  for (const issue of parsed.error.issues) {
+    const field = issue.path[0] as keyof Values | undefined;
+    if (field && !fieldErrors[field]) {
+      fieldErrors[field] = { type: "validation", message: issue.message };
+    }
+  }
+  return { values: {}, errors: fieldErrors };
+};
+
 export default function ResetPasswordPage() {
   const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
-  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<Values>({ resolver: zodResolver(schema) });
+  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<Values>({ resolver: resetPasswordResolver });
 
   const submit = async ({ password }: Values) => {
     setMessage(null);
