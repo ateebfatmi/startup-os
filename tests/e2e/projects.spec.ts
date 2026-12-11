@@ -65,6 +65,15 @@ test.describe("Projects & Task Management E2E", () => {
   test("opens device settings from Command Palette outside Office and navigates mobile drawer", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/office");
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 2)).toBe(true);
+
+    for (const tab of ["Overview", "Messages", "Team", "Goals", "Projects"] as const) {
+      await page.getByRole("button", { name: "Open navigation" }).click();
+      await page.getByRole("button", { name: tab, exact: true }).click();
+      await expect(page.getByRole("heading", { name: tab, exact: true }).first()).toBeVisible();
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 2)).toBe(true);
+    }
+
     await page.getByRole("button", { name: "Open navigation" }).click();
     await page.getByRole("button", { name: "Overview", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
