@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { INTERACTION_ZONES, OFFICE_ROOMS, getOfficeRoomAt } from "./office-data";
-import { BLUEPRINT_BOUNDS, resolveMovement } from "./collision";
+import { BLUEPRINT_BOUNDS, COLLIDERS, OFFICE_BOUNDS, resolveMovement } from "./collision";
 import { useOfficeStore } from "./store";
-import { OFFICE_OBJECT_CATALOG, type OfficeObject } from "./office-object-catalog";
+import { OFFICE_OBJECT_CATALOG, officeObjectCollider, type OfficeObject } from "./office-object-catalog";
 import { createOfficeObject, deleteOfficeObject, updateOfficeObjectTransform } from "@/features/workspace/office-object-service";
 import { playChime, playCoffeeSound, playSlideClick } from "./audio";
 import type { PlayerSnapshot } from "./types";
@@ -98,7 +98,7 @@ function useOfficeMovement() {
         const next = resolveMovement(state.player, {
           x: state.player.x + (dx / length) * speed * delta,
           z: state.player.z + (dz / length) * speed * delta,
-        }, undefined, state.isGhost);
+        }, state.officeObjects.length ? [...COLLIDERS, ...state.officeObjects.map(officeObjectCollider)] : COLLIDERS, state.isGhost);
         if (next.x === state.player.x && next.z === state.player.z && target) state.setClickTarget(null);
         state.setPlayerTransform(next.x, next.z, Math.atan2(dx, -dz));
       }
@@ -834,6 +834,7 @@ export function OfficeMap2D() {
     const wz = worldZ(mapped.y);
 
     if (isMapmakerOpen && selectedCatalogAsset) {
+      if (officeObjects.length >= 25) return;
       const asset = OFFICE_OBJECT_CATALOG[selectedCatalogAsset];
       const clampedX = Math.max(BLUEPRINT_BOUNDS.minX + 1, Math.min(BLUEPRINT_BOUNDS.maxX - 1, Math.round(wx * 2) / 2));
       const clampedZ = Math.max(BLUEPRINT_BOUNDS.minZ + 1, Math.min(BLUEPRINT_BOUNDS.maxZ - 1, Math.round(wz * 2) / 2));
@@ -849,12 +850,15 @@ export function OfficeMap2D() {
       if (activeWorkspaceId) {
         void createOfficeObject(activeWorkspaceId, selectedCatalogAsset, transform)
           .then((persisted) => setOfficeObjects(persisted))
-          .catch(() => {});
+          .catch(() => removeOfficeObject(newObj.id));
       }
       return;
     }
 
-    useOfficeStore.getState().setClickTarget({ x: wx, z: wz });
+    useOfficeStore.getState().setClickTarget({
+      x: Math.max(OFFICE_BOUNDS.minX, Math.min(OFFICE_BOUNDS.maxX, wx)),
+      z: Math.max(OFFICE_BOUNDS.minZ, Math.min(OFFICE_BOUNDS.maxZ, wz)),
+    });
   };
 
   return (
@@ -870,9 +874,11 @@ export function OfficeMap2D() {
         <span aria-hidden="true">·</span>
         <span>
           {isMapmakerOpen
-            ? selectedCatalogAsset
-              ? `Click floor to place ${OFFICE_OBJECT_CATALOG[selectedCatalogAsset].label} · Shift+click object to delete`
-              : "Pick an item below · Click placed item to rotate, Shift+click to delete"
+            ? officeObjects.length >= 25
+              ? "Map limit reached (25/25) · Shift+click object to delete"
+              : selectedCatalogAsset
+                ? `Click floor to place ${OFFICE_OBJECT_CATALOG[selectedCatalogAsset].label} · Shift+click object to delete`
+                : "Pick an item below · Click placed item to rotate, Shift+click to delete"
             : "WASD or click to walk"}
         </span>
         {nearbyAction && (
@@ -1266,6 +1272,7 @@ export function OfficeMap2D() {
         {OFFICE_ROOMS.filter((item) => !["washrooms", "storage-utility"].includes(item.id)).map((item) => (
           <button
             key={item.id}
+            type="button"
             onClick={() => {
               playSlideClick();
               useOfficeStore.getState().setClickTarget(item.destination);

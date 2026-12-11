@@ -104,7 +104,8 @@ export function getStoredLocalMembers(): WorkspaceMember[] {
   const data = window.localStorage.getItem(LOCAL_MEMBERS_KEY);
   if (!data) return INITIAL_DEMO_MEMBERS;
   try {
-    return JSON.parse(data) as WorkspaceMember[];
+    const parsed = JSON.parse(data) as unknown;
+    return Array.isArray(parsed) ? (parsed as WorkspaceMember[]) : INITIAL_DEMO_MEMBERS;
   } catch {
     return INITIAL_DEMO_MEMBERS;
   }
@@ -129,7 +130,8 @@ export function getStoredLocalInvitations(): WorkspaceInvitation[] {
   const data = window.localStorage.getItem(LOCAL_INVITES_KEY);
   if (!data) return INITIAL_DEMO_INVITATIONS;
   try {
-    return JSON.parse(data) as WorkspaceInvitation[];
+    const parsed = JSON.parse(data) as unknown;
+    return Array.isArray(parsed) ? (parsed as WorkspaceInvitation[]) : INITIAL_DEMO_INVITATIONS;
   } catch {
     return INITIAL_DEMO_INVITATIONS;
   }

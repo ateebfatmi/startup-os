@@ -23,6 +23,7 @@ vi.mock("next/headers", () => ({
 import { GET as acceptInviteGet } from "@/app/api/workspace/invitations/accept/route";
 import { DELETE as integrationsDelete, GET as integrationsGet } from "@/app/api/integrations/route";
 import { GET as integrationsCallbackGet } from "@/app/api/integrations/[provider]/callback/route";
+import { GET as integrationsConnectGet } from "@/app/api/integrations/[provider]/connect/route";
 import { GET as billingStatusGet } from "@/app/api/billing/status/route";
 import { POST as billingCheckoutPost } from "@/app/api/billing/checkout/route";
 import { POST as billingPortalPost } from "@/app/api/billing/portal/route";
@@ -224,5 +225,11 @@ describe("invite accept, integrations, and billing status route contracts", () =
     expect((await fetchMeetings(localId)).length).toBeGreaterThan(0);
     expect((await fetchObjectives(localId)).length).toBeGreaterThan(0);
     expect(await fetchWorkspaceDocuments(localId)).toEqual([]);
+
+    const missingConnectWs = await integrationsConnectGet(
+      new Request("https://crewvilla.vercel.app/api/integrations/github/connect?workspaceId=northstar-demo"),
+      { params: Promise.resolve({ provider: "github" }) },
+    );
+    expect(missingConnectWs.status).toBe(400);
   });
 });

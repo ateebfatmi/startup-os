@@ -131,7 +131,7 @@ export function AnalyticsView({ workspaceId }: { workspaceId: string }) {
     link.href = url;
     link.download = `crewvilla-pulse-${new Date().toISOString().slice(0, 10)}.csv`;
     link.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   return <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-7">
@@ -154,11 +154,11 @@ export function AnalyticsView({ workspaceId }: { workspaceId: string }) {
     <div className="grid gap-4 lg:grid-cols-3">
       <section className="rounded-[24px] border border-black/[.07] bg-[#fffdf7] p-5">
         <h3 className="font-bold">Workflow distribution</h3>
-        <div className="mt-6 space-y-4">{statuses.map(([label, count, color]) => <div key={label}><div className="mb-1.5 flex justify-between text-xs"><span>{label}</span><strong>{count}</strong></div><div className="h-2 rounded-full bg-black/5"><div className="h-full rounded-full transition-all" style={{ width: `${metrics.tasks ? Math.max(4, count / metrics.tasks * 100) : 0}%`, background: color }} /></div></div>)}</div>
+        <div className="mt-6 space-y-4">{statuses.map(([label, count, color]) => <div key={label}><div className="mb-1.5 flex justify-between text-xs"><span>{label}</span><strong>{count}</strong></div><div className="h-2 rounded-full bg-black/5"><div className="h-full rounded-full transition-all" style={{ width: `${metrics.tasks && count > 0 ? Math.max(4, count / metrics.tasks * 100) : 0}%`, background: color }} /></div></div>)}</div>
       </section>
       <section className="rounded-[24px] border border-black/[.07] bg-[#fffdf7] p-5">
         <h3 className="font-bold">Priority mix</h3>
-        <div className="mt-6 space-y-4">{priorities.map(([label, count, color]) => <div key={label}><div className="mb-1.5 flex justify-between text-xs"><span>{label}</span><strong>{count}</strong></div><div className="h-2 rounded-full bg-black/5"><div className="h-full rounded-full transition-all" style={{ width: `${metrics.tasks ? Math.max(4, count / metrics.tasks * 100) : 0}%`, background: color }} /></div></div>)}</div>
+        <div className="mt-6 space-y-4">{priorities.map(([label, count, color]) => <div key={label}><div className="mb-1.5 flex justify-between text-xs"><span>{label}</span><strong>{count}</strong></div><div className="h-2 rounded-full bg-black/5"><div className="h-full rounded-full transition-all" style={{ width: `${metrics.tasks && count > 0 ? Math.max(4, count / metrics.tasks * 100) : 0}%`, background: color }} /></div></div>)}</div>
       </section>
       <section className="rounded-[24px] bg-[#173f2b] p-5 text-white flex flex-col justify-between">
         <div>

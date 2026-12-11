@@ -27,5 +27,6 @@ describe("auth utilities", () => {
   it("builds readable initials", () => {
     expect(initialsFor("Ateeb Fatmi")).toBe("AF");
     expect(initialsFor("CrewVilla")).toBe("C");
+    expect(initialsFor("   ")).toBe("CV");
   });
 });

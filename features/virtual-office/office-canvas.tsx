@@ -341,6 +341,7 @@ function FloorClickSurface() {
   const isMapmakerOpen = useOfficeStore((state) => state.isMapmakerOpen);
   const selectedCatalogAsset = useOfficeStore((state) => state.selectedCatalogAsset);
   const addOfficeObject = useOfficeStore((state) => state.addOfficeObject);
+  const removeOfficeObject = useOfficeStore((state) => state.removeOfficeObject);
   const setOfficeObjects = useOfficeStore((state) => state.setOfficeObjects);
   const activeWorkspaceId = useOfficeStore((state) => state.activeWorkspaceId);
   const [hoverPos, setHoverPos] = useState<{ x: number; z: number } | null>(null);
@@ -363,6 +364,7 @@ function FloorClickSurface() {
         onClick={(e) => {
           e.stopPropagation();
           if (isMapmakerOpen && selectedCatalogAsset) {
+            if (useOfficeStore.getState().officeObjects.length >= 25) return;
             const asset = OFFICE_OBJECT_CATALOG[selectedCatalogAsset];
             const id = `obj-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
             const transform = {
@@ -383,7 +385,7 @@ function FloorClickSurface() {
             if (activeWorkspaceId) {
               void createOfficeObject(activeWorkspaceId, selectedCatalogAsset, transform)
                 .then((persisted) => setOfficeObjects(persisted))
-                .catch(() => {});
+                .catch(() => removeOfficeObject(id));
             }
             return;
           }

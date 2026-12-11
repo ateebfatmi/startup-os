@@ -587,6 +587,7 @@ function Topbar({ view, onMenu, onHelp, displayName, onNavigate, onOpenAvatarCus
                 {matches.map((item, idx) => (
                   <button
                     key={item.id}
+                    type="button"
                     onClick={() => { onNavigate(item.id); setSearchOpen(false); setQuery(""); }}
                     className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm ${activeIndex === idx ? "bg-[#edf3e7]" : "hover:bg-[#edf3e7]"}`}
                   >
@@ -605,6 +606,7 @@ function Topbar({ view, onMenu, onHelp, displayName, onNavigate, onOpenAvatarCus
                   return (
                     <button
                       key={room.id}
+                      type="button"
                       onClick={() => flatActions[flatIdx]?.()}
                       className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm ${activeIndex === flatIdx ? "bg-[#edf3e7]" : "hover:bg-[#edf3e7]"}`}
                     >
@@ -624,6 +626,7 @@ function Topbar({ view, onMenu, onHelp, displayName, onNavigate, onOpenAvatarCus
                   return (
                     <button
                       key={task.id}
+                      type="button"
                       onClick={() => flatActions[flatIdx]?.()}
                       className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm ${activeIndex === flatIdx ? "bg-[#edf3e7]" : "hover:bg-[#edf3e7]"}`}
                     >
@@ -643,6 +646,7 @@ function Topbar({ view, onMenu, onHelp, displayName, onNavigate, onOpenAvatarCus
                   return (
                     <button
                       key={cmd.id}
+                      type="button"
                       onClick={() => flatActions[flatIdx]?.()}
                       className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm ${activeIndex === flatIdx ? "bg-[#edf3e7]" : "hover:bg-[#edf3e7]"}`}
                     >
@@ -895,6 +899,8 @@ function OfficeHud({
             <button
               type="button"
               onClick={toggleViewMode}
+              aria-pressed={viewMode === "3d"}
+              aria-label={viewMode === "3d" ? "Switch to 2D Blueprint" : "Switch to 3D Office"}
               className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition cursor-pointer ${
                 viewMode === "3d" ? "bg-[#173f2b] text-[#c8f560]" : "bg-black/5 text-[#173f2b] hover:bg-black/10"
               }`}
@@ -906,6 +912,7 @@ function OfficeHud({
             {viewMode === "3d" && (
               <button
                 type="button"
+                aria-pressed={qualityMode === "high"}
                 onClick={() => {
                   setQualityMode(qualityMode === "high" ? "reduced" : "high");
                   playSlideClick();
@@ -1533,6 +1540,7 @@ function GatherBottomDock({
 
       {/* Quick Chat Drawer Toggle */}
       <button
+        type="button"
         onClick={onToggleQuickChat}
         aria-label={showQuickChat ? "Close office chat" : "Open office chat"}
         aria-expanded={showQuickChat}
@@ -1794,7 +1802,11 @@ function Overview({ view, tasks, moveTask, addTask, displayName, workspaceName, 
   const [quickPriority, setQuickPriority] = useState<"High" | "Medium" | "Low">("Medium");
   const [creating, setCreating] = useState(false);
 
-  const dueThisWeek = tasks.filter((task) => task.status !== "Done" && /^\d{4}-\d{2}-\d{2}$/.test(task.due) && new Date(task.due).getTime() >= Date.now() && new Date(task.due).getTime() <= Date.now() + 7 * 86400000).length;
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const weekEndIso = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+  const dueThisWeek = tasks.filter(
+    (task) => task.status !== "Done" && /^\d{4}-\d{2}-\d{2}$/.test(task.due) && task.due >= todayIso && task.due <= weekEndIso
+  ).length;
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   const firstName = displayName.trim().split(/\s+/)[0] || "there";
@@ -2000,6 +2012,7 @@ function EmbedPanel({ workspaceId }: { workspaceId: string }) {
       <form onSubmit={(e) => void handleSave(e)} className="flex flex-wrap items-center gap-2 rounded-2xl border border-black/10 bg-[#f7f5ee] p-3">
         <input
           type="url"
+          aria-label="Embed screen URL"
           value={urlInput}
           onChange={(e) => setUrlInput(e.target.value)}
           placeholder="https://www.youtube.com/watch?v=... or Figma / Notion / doc link"

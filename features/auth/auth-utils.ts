@@ -28,5 +28,5 @@ export function initialsFor(value: string) {
     .split(/\s+/)
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("") || "OR";
+    .join("") || "CV";
 }

@@ -146,12 +146,15 @@ const getSavedAvatarOutfit = () => {
     const raw = window.localStorage.getItem("crewvilla-avatar-outfit");
     const savedColor = window.localStorage.getItem("crewvilla-avatar-color");
     if (raw) {
-      const parsed = JSON.parse(raw) as Partial<typeof defaults>;
-      return {
-        ...defaults,
-        ...parsed,
-        jacketColor: parsed.jacketColor || savedColor || defaults.jacketColor,
-      };
+      const parsed = JSON.parse(raw) as unknown;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        const obj = parsed as Partial<typeof defaults>;
+        return {
+          ...defaults,
+          ...obj,
+          jacketColor: obj.jacketColor || savedColor || defaults.jacketColor,
+        };
+      }
     }
     if (savedColor && /^#[0-9a-f]{6}$/i.test(savedColor)) {
       return { ...defaults, jacketColor: savedColor };
@@ -223,7 +226,10 @@ const loadClaimedDesks = (workspaceId: string | null): Record<number, { odId: st
   if (typeof window === "undefined") return fallback;
   try {
     const saved = window.localStorage.getItem(deskClaimsKey(workspaceId));
-    return saved ? (JSON.parse(saved) as Record<number, { odId: string; name: string }>) : fallback;
+    const parsed = saved ? (JSON.parse(saved) as unknown) : null;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<number, { odId: string; name: string }>)
+      : fallback;
   } catch {
     return fallback;
   }

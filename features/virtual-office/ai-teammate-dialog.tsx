@@ -73,6 +73,15 @@ export function AITeammateDialog() {
   }, []);
 
   useEffect(() => {
+    if (replyTimerRef.current !== null) {
+      window.clearTimeout(replyTimerRef.current);
+      replyTimerRef.current = null;
+    }
+    setLoading(false);
+    setInput("");
+  }, [activeTeammate]);
+
+  useEffect(() => {
     if (!config) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") closeAITeammate();
@@ -84,7 +93,12 @@ export function AITeammateDialog() {
     if (typeof window === "undefined") return DEFAULT_MESSAGES;
     try {
       const saved = window.sessionStorage.getItem("crewvilla-ai-teammate-chat");
-      if (saved) return JSON.parse(saved) as Record<string, Message[]>;
+      if (saved) {
+        const parsed = JSON.parse(saved) as unknown;
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          return { ...DEFAULT_MESSAGES, ...(parsed as Record<string, Message[]>) };
+        }
+      }
     } catch {
       // Ignore storage errors
     }
@@ -103,15 +117,6 @@ export function AITeammateDialog() {
     if (!config) return;
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [config, messages, loading]);
-
-  useEffect(() => {
-    if (!config) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") closeAITeammate();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [closeAITeammate, config]);
 
   if (!config) return null;
 

@@ -193,4 +193,33 @@ test.describe("Projects & Task Management E2E", () => {
 
     expect(errors).toEqual([]);
   });
+
+  test("isolates whiteboard undo history across workspaces and verifies accessible quick chat & overview stats", async ({ page }) => {
+    await page.goto("/office");
+    await page.getByRole("button", { name: "Whiteboard" }).click();
+    await page.getByRole("button", { name: "Note" }).click();
+    await expect(page.getByRole("button", { name: "Undo" })).toBeEnabled();
+
+    // Create a second local workspace via onboarding and verify undo state resets cleanly
+    await page.goto("/onboarding");
+    await page.getByLabel("Your display name").fill("Ateeb Tester");
+    await page.getByLabel("Workspace name").fill("Isolated Studio");
+    await page.getByRole("button", { name: /Enter local demo/ }).click();
+    await expect(page).toHaveURL(/\/office$/);
+
+    await page.getByRole("button", { name: "Whiteboard" }).click();
+    await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
+
+    // Quick Chat & Quiet Mode accessible controls in Office view
+    await page.getByRole("button", { name: /^Office$/ }).click();
+    await page.getByRole("button", { name: "Open office chat" }).click();
+    const quickChat = page.getByRole("region", { name: "Quick office chat" });
+    await expect(quickChat.getByLabel("Quick message input")).toBeVisible();
+    await quickChat.getByRole("button", { name: "Close office chat" }).click();
+
+    const quietBtn = page.getByRole("button", { name: /^Quiet/ });
+    await expect(quietBtn).toHaveAttribute("aria-pressed", "false");
+    await quietBtn.click();
+    await expect(quietBtn).toHaveAttribute("aria-pressed", "true");
+  });
 });

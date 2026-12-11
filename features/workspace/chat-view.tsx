@@ -52,6 +52,7 @@ export function ChatView({
 
   useEffect(() => {
     let active = true;
+    setChatError(null);
     void loadWorkspaceMessaging(workspaceId).then((loaded) => {
       if (!active) return;
       setChannels(loaded.channels);
@@ -71,7 +72,9 @@ export function ChatView({
         } else {
           setContacts(peers);
         }
-      });
+      }).catch(() => {});
+    }).catch((err: unknown) => {
+      if (active) setChatError(err instanceof Error ? err.message : "Could not load workspace messages");
     });
     const unsubscribe = subscribeToWorkspaceMessages(workspaceId, {
       onChannelsUpdated: (nextChannels) => {
@@ -450,6 +453,7 @@ export function ChatView({
           </button>
           <input
             type="text"
+            aria-label={activeContact ? `Message ${activeContact.name}` : `Message #${activeChannel?.name ?? "general"}`}
             value={inputContent}
             onChange={(e) => setInputContent(e.target.value)}
             placeholder={activeContact ? `Message @${activeContact.name}…` : `Message #${activeChannel?.name ?? "general"}…`}

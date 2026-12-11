@@ -106,25 +106,26 @@ export function MediaDeviceSettingsDialog({
   }, []);
 
   useEffect(() => {
-    if (open) {
-      void loadDevices();
-      const onDeviceChange = () => void loadDevices();
-      navigator.mediaDevices?.addEventListener?.("devicechange", onDeviceChange);
-      return () => {
-        navigator.mediaDevices?.removeEventListener?.("devicechange", onDeviceChange);
-        stopPreview();
-      };
-    } else {
+    if (!open) {
       stopPreview();
+      return;
     }
+    void loadDevices();
+    const onDeviceChange = () => void loadDevices();
+    navigator.mediaDevices?.addEventListener?.("devicechange", onDeviceChange);
     return () => {
+      navigator.mediaDevices?.removeEventListener?.("devicechange", onDeviceChange);
       stopPreview();
-      if (saveTimerRef.current !== null) {
-        window.clearTimeout(saveTimerRef.current);
-        saveTimerRef.current = null;
-      }
     };
   }, [open, loadDevices, stopPreview]);
+
+  useEffect(() => () => {
+    stopPreview();
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+  }, [stopPreview]);
 
   useEffect(() => {
     if (testing && previewVideoRef.current && testStreamRef.current) {

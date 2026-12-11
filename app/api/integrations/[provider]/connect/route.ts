@@ -3,13 +3,15 @@ import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getSiteOrigin } from "@/lib/site-url";
 import { integrationProviders, isProviderConfigured, providerConfig, signOAuthState, type IntegrationProvider } from "@/lib/integrations";
+import { isUuid } from "@/features/workspace/workspace-service";
 
 export async function GET(request: Request, context: { params: Promise<{ provider: string }> }) {
   const { provider: rawProvider } = await context.params;
   if (!integrationProviders.includes(rawProvider as IntegrationProvider)) return NextResponse.json({ error: "Unknown integration" }, { status: 404 });
   const provider = rawProvider as IntegrationProvider;
   const workspaceId = new URL(request.url).searchParams.get("workspaceId");
-  if (!workspaceId || !isProviderConfigured(provider)) return NextResponse.json({ error: "Integration is not configured" }, { status: 503 });
+  if (!workspaceId || !isUuid(workspaceId)) return NextResponse.json({ error: "Valid workspaceId is required" }, { status: 400 });
+  if (!isProviderConfigured(provider)) return NextResponse.json({ error: "Integration is not configured" }, { status: 503 });
   const supabase = await createSupabaseServerClient(); const { data: { user } } = await supabase.auth.getUser(); if (!user) return NextResponse.redirect(new URL("/login", getSiteOrigin(request.url)));
   const { data: membership } = await supabase.from("workspace_members").select("role").eq("workspace_id", workspaceId).eq("user_id", user.id).maybeSingle();
   if (!membership || !["owner", "admin"].includes(membership.role)) return NextResponse.json({ error: "Owner or admin access required" }, { status: 403 });

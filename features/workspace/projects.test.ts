@@ -186,5 +186,31 @@ describe("Workspace Project & Task CRUD, Comments, and Filtering", () => {
       const remainingComments = await fetchTaskComments("northstar-demo", "task-1");
       expect(remainingComments.some((c) => c.id === comment.id)).toBe(false);
     });
+
+    it("falls back safely on corrupt JSON reads and surfaces write failures explicitly", async () => {
+      const store = new Map<string, string>([
+        ["crewvilla-demo-projects", JSON.stringify({ broken: true })],
+        ["crewvilla-demo-tasks", "not-valid-json"],
+        ["crewvilla-demo-tasks-migrated-v3", "1"],
+        ["crewvilla-demo-comments", JSON.stringify("invalid")],
+      ]);
+      Object.defineProperty(globalThis, "window", {
+        value: {
+          localStorage: {
+            getItem: (k: string) => store.get(k) ?? null,
+            setItem: () => {
+              throw new Error("QuotaExceededError");
+            },
+          },
+        },
+        configurable: true,
+        writable: true,
+      });
+
+      expect(Array.isArray(getStoredLocalProjects())).toBe(true);
+      expect(Array.isArray(getStoredLocalTasks())).toBe(true);
+      expect(Array.isArray(getStoredLocalComments())).toBe(true);
+      expect(() => saveStoredLocalTasks([...INITIAL_DEMO_TASKS])).toThrow("QuotaExceededError");
+    });
   });
 });
