@@ -61,4 +61,36 @@ test.describe("Workspace Invitations & Member Administration E2E", () => {
     await expect(page.getByRole("link", { name: "Go to Login" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Explore Demo Office" })).toBeVisible();
   });
+
+  test("filters teammates, updates member role, and revokes a pending invitation", async ({ page }) => {
+    await page.goto("/office");
+    await expect(page.getByRole("heading", { name: "Office", exact: true })).toBeVisible({ timeout: 10000 });
+
+    await page.getByRole("button", { name: "Team" }).click();
+    await page.getByLabel("Search teammates").fill("no-such-person");
+    await expect(page.getByText("No teammates match your search.")).toBeVisible();
+    await page.getByRole("button", { name: "Clear search" }).click();
+
+    const soleOwnerSelect = page.getByLabel(/Change role for /).first();
+    await expect(soleOwnerSelect).toBeVisible();
+    await soleOwnerSelect.selectOption("admin");
+    await expect(page.getByText(/Cannot demote the final owner/i)).toBeVisible();
+    await expect(soleOwnerSelect).toHaveValue("owner");
+
+    const peerRoleSelect = page.getByLabel(/Change role for /).last();
+    await peerRoleSelect.selectOption("admin");
+    await expect(peerRoleSelect).toHaveValue("admin");
+
+    await page.getByRole("button", { name: "Invite teammate" }).click();
+    const revokeTarget = `revoke-${Date.now()}@company.com`;
+    await page.getByPlaceholder("colleague@company.com").fill(revokeTarget);
+    await page.getByRole("button", { name: "Create Invitation" }).click();
+    await expect(page.getByText("Invitation Link Generated!")).toBeVisible();
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+
+    await page.getByRole("button", { name: /Workspace Invitations/i }).click();
+    await expect(page.getByText(revokeTarget)).toBeVisible();
+    await page.getByRole("button", { name: "Revoke" }).first().click();
+    await expect(page.getByText(revokeTarget)).toHaveCount(0);
+  });
 });

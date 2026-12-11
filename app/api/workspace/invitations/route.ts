@@ -8,6 +8,7 @@ import {
   generateRawToken,
   hashToken,
 } from "@/features/workspace/invitations";
+import { isLocalWorkspaceId } from "@/features/workspace/workspace-service";
 import { getSiteOrigin } from "@/lib/site-url";
 
 export async function GET(request: Request) {
@@ -15,7 +16,7 @@ export async function GET(request: Request) {
   const workspaceId = searchParams.get("workspaceId");
   if (!workspaceId) return NextResponse.json({ error: "Missing workspaceId" }, { status: 400 });
 
-  if (!hasSupabaseConfig) {
+  if (!hasSupabaseConfig || isLocalWorkspaceId(workspaceId)) {
     return NextResponse.json({ invitations: [], isLocalDemo: true });
   }
 
@@ -26,7 +27,7 @@ export async function GET(request: Request) {
 
     const { data, error } = await supabase
       .from("workspace_invitations")
-      .select("id, workspace_id, email, role, token_hash, invited_by, expires_at, accepted_at, created_at, profiles:invited_by(display_name)")
+      .select("id, workspace_id, email, role, invited_by, expires_at, accepted_at, created_at, profiles:invited_by(display_name)")
       .eq("workspace_id", workspaceId)
       .order("created_at", { ascending: false });
 
@@ -40,14 +41,19 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: "Malformed JSON request" }, { status: 400 });
+    }
     const validated = CreateInvitationSchema.parse(body);
 
     const rawToken = generateRawToken();
     const tokenHash = hashToken(rawToken);
     const expiresAt = new Date(Date.now() + 7 * 86400 * 1000).toISOString();
 
-    if (!hasSupabaseConfig) {
+    if (!hasSupabaseConfig || isLocalWorkspaceId(validated.workspaceId)) {
       const origin = getSiteOrigin(request.url);
       return NextResponse.json({
         invitation: {
@@ -119,7 +125,7 @@ export async function DELETE(request: Request) {
 
     const validated = RevokeInvitationSchema.parse({ workspaceId, invitationId });
 
-    if (!hasSupabaseConfig) {
+    if (!hasSupabaseConfig || isLocalWorkspaceId(validated.workspaceId)) {
       return NextResponse.json({ success: true, isLocalDemo: true });
     }
 
@@ -138,13 +144,16 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: "Unauthorized: Only owners and admins can revoke invitations" }, { status: 403 });
     }
 
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("workspace_invitations")
       .delete()
       .eq("id", validated.invitationId)
-      .eq("workspace_id", validated.workspaceId);
+      .eq("workspace_id", validated.workspaceId)
+      .select("id")
+      .maybeSingle();
 
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (!data) return NextResponse.json({ error: "Invitation not found" }, { status: 404 });
     return NextResponse.json({ success: true });
   } catch (err: unknown) {
     const message = err instanceof z.ZodError

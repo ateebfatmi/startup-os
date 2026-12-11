@@ -53,16 +53,21 @@ export function AvatarCustomizationDialog({
   const [selectedHair, setSelectedHair] = useState(avatarOutfit.hairColor || "#36271e");
   const [selectedSkin, setSelectedSkin] = useState(avatarOutfit.skinTone || "#cda077");
   const [hasGlasses, setHasGlasses] = useState(avatarOutfit.glasses ?? true);
+  const [selectedStatus, setSelectedStatus] = useState(avatarStatus);
   const [saved, setSaved] = useState(false);
   const saveTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
+    if (!open && saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
     return () => {
       if (saveTimerRef.current !== null) {
         window.clearTimeout(saveTimerRef.current);
       }
     };
-  }, []);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -71,8 +76,9 @@ export function AvatarCustomizationDialog({
     setSelectedHair(avatarOutfit.hairColor || "#36271e");
     setSelectedSkin(avatarOutfit.skinTone || "#cda077");
     setHasGlasses(avatarOutfit.glasses ?? true);
+    setSelectedStatus(avatarStatus);
     setSaved(false);
-  }, [open, avatarOutfit.jacketColor, avatarOutfit.hairColor, avatarOutfit.skinTone, avatarOutfit.glasses, player.color, player.name, displayName]);
+  }, [open, avatarOutfit.jacketColor, avatarOutfit.hairColor, avatarOutfit.skinTone, avatarOutfit.glasses, avatarStatus, player.color, player.name, displayName]);
 
   if (!open) return null;
 
@@ -95,6 +101,7 @@ export function AvatarCustomizationDialog({
       skinTone: selectedSkin,
       glasses: hasGlasses,
     });
+    setAvatarStatus(selectedStatus);
     setSaved(true);
     if (saveTimerRef.current !== null) {
       window.clearTimeout(saveTimerRef.current);
@@ -119,7 +126,7 @@ export function AvatarCustomizationDialog({
             <div className="flex items-center gap-2">
               <span className="font-bold text-base truncate">{cleanName}</span>
               <span className="rounded-full bg-[#c8f560] px-2 py-0.5 text-[10px] font-bold text-[#173f2b] shrink-0">
-                {avatarStatus.toUpperCase()}
+                {selectedStatus.toUpperCase()}
               </span>
             </div>
             <p className="mt-1 text-xs text-white/70">
@@ -284,10 +291,10 @@ export function AvatarCustomizationDialog({
               <button
                 key={status}
                 type="button"
-                aria-pressed={avatarStatus === status}
-                onClick={() => setAvatarStatus(status)}
+                aria-pressed={selectedStatus === status}
+                onClick={() => setSelectedStatus(status)}
                 className={`rounded-xl border p-2 text-xs font-bold capitalize transition cursor-pointer ${
-                  avatarStatus === status
+                  selectedStatus === status
                     ? "border-[#173f2b] bg-[#173f2b] text-[#c8f560]"
                     : "border-black/10 bg-white/70 text-[#17211b] hover:bg-black/5"
                 }`}

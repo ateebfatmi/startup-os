@@ -130,6 +130,7 @@ export class SupabaseRealtimeTransport implements MultiplayerTransport {
   private fallbackTimer: ReturnType<typeof setTimeout> | null = null;
   private events: MultiplayerEvents | null = null;
   private latest: PlayerSnapshot | null = null;
+  private disconnected = false;
   private supabase = createSupabaseBrowserClient();
 
   constructor(private readonly workspaceId: string, private readonly playerId: string) {}
@@ -152,18 +153,21 @@ export class SupabaseRealtimeTransport implements MultiplayerTransport {
   }
 
   private async activateFallback(events: MultiplayerEvents) {
-    if (this.fallback) return;
+    if (this.fallback || this.disconnected) return;
     await this.teardownChannel();
+    if (this.disconnected) return;
     this.fallback = new BrowserChannelTransport(this.workspaceId);
     await this.fallback.connect(events);
-    if (this.latest) await this.fallback.publish(this.latest);
+    if (this.latest && !this.disconnected) await this.fallback.publish(this.latest);
   }
 
   async connect(events: MultiplayerEvents) {
+    this.disconnected = false;
     this.events = events;
     events.onState("connecting", "Supabase Realtime");
 
     const { data } = await this.supabase.auth.getSession();
+    if (this.disconnected) return;
     if (!data.session) {
       await this.activateFallback(events);
       return;
@@ -172,6 +176,7 @@ export class SupabaseRealtimeTransport implements MultiplayerTransport {
     // Clean up any existing channel with the same topic before subscribing
     const topic = `workspace:${this.workspaceId}`;
     await this.teardownChannel();
+    if (this.disconnected) return;
 
     // Also remove any existing channel on the client with the same topic
     const existingChannels = this.supabase.getChannels();
@@ -182,6 +187,7 @@ export class SupabaseRealtimeTransport implements MultiplayerTransport {
         await this.supabase.removeChannel(c);
       }
     }
+    if (this.disconnected) return;
 
     let hasConnectedOnce = false;
     this.fallbackTimer = setTimeout(() => {
@@ -247,6 +253,7 @@ export class SupabaseRealtimeTransport implements MultiplayerTransport {
   }
 
   async disconnect() {
+    this.disconnected = true;
     await this.teardownChannel();
     if (this.fallback) {
       await this.fallback.disconnect();

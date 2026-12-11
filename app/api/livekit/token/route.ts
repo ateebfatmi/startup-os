@@ -1,6 +1,8 @@
 import { AccessToken } from "livekit-server-sdk";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { hasSupabaseConfig } from "@/lib/supabase/client";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const TokenRequestSchema = z.object({
   roomName: z.string().min(1).max(128),
@@ -34,6 +36,14 @@ export async function POST(req: Request) {
         configured: false,
         message: "LiveKit credentials not configured. Running in mesh WebRTC fallback mode.",
       }, { status: 200 });
+    }
+
+    if (hasSupabaseConfig) {
+      const supabase = await createSupabaseServerClient();
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
     }
 
     const at = new AccessToken(apiKey, apiSecret, {

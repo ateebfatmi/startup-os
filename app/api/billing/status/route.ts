@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { hasSupabaseConfig } from "@/lib/supabase/client";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { DEMO_WORKSPACE } from "@/features/workspace/workspace-service";
+import { isLocalWorkspaceId } from "@/features/workspace/workspace-service";
 
 export async function GET(request: Request) {
   const workspaceId = new URL(request.url).searchParams.get("workspaceId");
   if (!workspaceId) return NextResponse.json({ error: "Missing workspaceId" }, { status: 400 });
-  if (!hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id) {
+  if (!hasSupabaseConfig || isLocalWorkspaceId(workspaceId)) {
     return NextResponse.json(
       { billing: { plan: "free", status: "inactive", seats: 1, current_period_end: null, cancel_at_period_end: false } },
       { headers: { "Cache-Control": "private, no-store" } },

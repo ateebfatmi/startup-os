@@ -179,6 +179,37 @@ begin
   exception when raise_exception then
     if sqlerrm <> 'Cannot remove the final owner of the workspace' then raise; end if;
   end;
+
+  -- Direct messages and private channels stay isolated within the workspace
+  declare
+    private_channel_id uuid;
+    dm_id uuid;
+    channel_msg_id uuid;
+  begin
+    insert into public.channels (workspace_id, name, is_private, created_by)
+      values (workspace_a, 'founders-private', true, owner_id)
+      returning id into private_channel_id;
+    insert into public.messages (workspace_id, channel_id, sender_id, content)
+      values (workspace_a, private_channel_id, owner_id, 'Confidential strategy')
+      returning id into channel_msg_id;
+    insert into public.messages (workspace_id, recipient_id, sender_id, content)
+      values (workspace_a, invitee_id, owner_id, 'Direct private note')
+      returning id into dm_id;
+
+    perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000005', true);
+    if exists (select 1 from public.channels where id = private_channel_id) then
+      raise exception 'Guest read a private channel';
+    end if;
+    if exists (select 1 from public.messages where id = dm_id or id = channel_msg_id) then
+      raise exception 'Guest read private DM or channel message';
+    end if;
+    begin
+      insert into public.messages (workspace_id, channel_id, sender_id, content)
+        values (workspace_a, private_channel_id, owner_id, 'Spoofed message');
+      raise exception 'Guest spoofed or posted into private channel';
+    exception when insufficient_privilege then null;
+    end;
+  end;
 end;
 $$;
 

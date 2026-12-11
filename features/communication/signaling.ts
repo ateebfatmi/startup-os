@@ -23,17 +23,26 @@ class BrowserSignalingTransport implements SignalingTransport {
     this.channel = new BroadcastChannel(`crewvilla-call:${this.workspaceId}:${this.roomId}`);
     this.channel.onmessage = (event: MessageEvent<unknown>) => { if (isSignalMessage(event.data)) onMessage(event.data); };
   }
-  async send(message: SignalMessage) { this.channel?.postMessage(message); }
+  async send(message: SignalMessage) {
+    try {
+      this.channel?.postMessage(message);
+    } catch {
+      // Ignore postMessage errors if BroadcastChannel was already closed during disconnect
+    }
+  }
   async disconnect() { this.channel?.close(); this.channel = null; }
 }
 
 class SupabaseSignalingTransport implements SignalingTransport {
   private channel: RealtimeChannel | null = null;
   private fallback: BrowserSignalingTransport | null = null;
+  private closed = false;
   constructor(private readonly workspaceId: string, private readonly roomId: string) {}
   async connect(onMessage: (message: SignalMessage) => void) {
+    this.closed = false;
     const supabase = createSupabaseBrowserClient();
     const { data } = await supabase.auth.getSession();
+    if (this.closed) return;
     if (!data.session) {
       this.fallback = new BrowserSignalingTransport(this.workspaceId, this.roomId);
       await this.fallback.connect(onMessage);
@@ -44,6 +53,11 @@ class SupabaseSignalingTransport implements SignalingTransport {
     await new Promise<void>((resolve, reject) => {
       const timeout = setTimeout(() => reject(new Error("Signaling timed out")), 5000);
       this.channel?.subscribe((status) => {
+        if (this.closed) {
+          clearTimeout(timeout);
+          resolve();
+          return;
+        }
         if (status === "SUBSCRIBED") {
           clearTimeout(timeout);
           resolve();
@@ -56,6 +70,7 @@ class SupabaseSignalingTransport implements SignalingTransport {
     }).catch(async () => {
       await this.channel?.unsubscribe();
       this.channel = null;
+      if (this.closed) return;
       this.fallback = new BrowserSignalingTransport(this.workspaceId, this.roomId);
       await this.fallback.connect(onMessage);
     });
@@ -68,6 +83,7 @@ class SupabaseSignalingTransport implements SignalingTransport {
     await this.channel?.send({ type: "broadcast", event: "signal", payload: message });
   }
   async disconnect() {
+    this.closed = true;
     if (this.fallback) {
       await this.fallback.disconnect();
       this.fallback = null;

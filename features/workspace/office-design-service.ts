@@ -14,6 +14,7 @@ const localKey = (workspaceId: string) => `crewvilla-office-design:${workspaceId
 
 export async function loadOfficeDesign(workspaceId: string): Promise<OfficeDesignSettings> {
   if (!hasSupabaseConfig || !isUuid(workspaceId)) {
+    if (typeof window === "undefined") return DEFAULT_OFFICE_DESIGN;
     try { return DesignSchema.parse(JSON.parse(window.localStorage.getItem(localKey(workspaceId)) || "null")); }
     catch { return DEFAULT_OFFICE_DESIGN; }
   }
@@ -30,7 +31,12 @@ export async function loadOfficeDesign(workspaceId: string): Promise<OfficeDesig
 export async function saveOfficeDesign(workspaceId: string, design: OfficeDesignSettings): Promise<void> {
   const validated = DesignSchema.parse(design);
   if (!hasSupabaseConfig || !isUuid(workspaceId)) {
-    window.localStorage.setItem(localKey(workspaceId), JSON.stringify(validated));
+    if (typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(localKey(workspaceId), JSON.stringify(validated));
+    } catch {
+      // Ignore storage quota errors
+    }
     return;
   }
   const supabase = createSupabaseBrowserClient();

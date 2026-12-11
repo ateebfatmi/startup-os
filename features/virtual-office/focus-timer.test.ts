@@ -47,6 +47,15 @@ describe("persistent focus timer & SFX preferences", () => {
     expect(current.focusRunning).toBe(false);
     expect(current.focusSecondsLeft).toBe(0);
     expect(current.avatarStatus).toBe("available");
+    expect(current.player.status).toBe("available");
+
+    // Changing duration mid-focus resets running state and restores available status on both avatarStatus and player.status
+    current.startFocusTimer(now + 1_000_000);
+    current.setFocusDuration(10);
+    current = useOfficeStore.getState();
+    expect(current.focusRunning).toBe(false);
+    expect(current.avatarStatus).toBe("available");
+    expect(current.player.status).toBe("available");
   });
 
   it("toggles SFX mute cleanly without throwing in headless test environment", () => {
@@ -88,11 +97,17 @@ describe("persistent focus timer & SFX preferences", () => {
 
     store.triggerEmote("🚀");
     store.setFollowingPlayerId("peer-1");
+    store.setActiveEmbedObjectId("obj-embed-1");
+    store.setIsMapmakerOpen(true);
+    store.setSelectedCatalogAsset("planter");
     store.setActiveWorkspaceId("ws-wave45-next");
     const afterReset = useOfficeStore.getState();
     expect(afterReset.recentEmotes).toHaveLength(0);
     expect(afterReset.followingPlayerId).toBeNull();
     expect(afterReset.activeAITeammate).toBeNull();
+    expect(afterReset.activeEmbedObjectId).toBeNull();
+    expect(afterReset.isMapmakerOpen).toBe(false);
+    expect(afterReset.selectedCatalogAsset).toBeNull();
     afterReset.setOfficeObjects([]);
     afterReset.setActiveWorkspaceId(null);
   });

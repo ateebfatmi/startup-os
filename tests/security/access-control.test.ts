@@ -48,4 +48,11 @@ describe("access-control audit", () => {
     const source = [...sourceFiles("app"), ...sourceFiles("features"), ...sourceFiles("lib")].map(read).join("\n");
     expect(source).not.toContain("NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY");
   });
+
+  it("isolates private channels and direct messages behind channel_members and participant RLS", () => {
+    expect(migrations).toMatch(/create or replace function public\.can_access_channel/i);
+    expect(migrations).toMatch(/create policy "Channel members can view membership"\s+on public\.channel_members/i);
+    expect(migrations).toMatch(/create or replace function public\.guard_message_mutation/i);
+    expect(migrations).toMatch(/sender_id = \(select auth\.uid\(\)\)/i);
+  });
 });

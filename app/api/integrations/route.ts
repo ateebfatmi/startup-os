@@ -4,11 +4,11 @@ import { hasSupabaseConfig } from "@/lib/supabase/client";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { integrationProviders, isProviderConfigured } from "@/lib/integrations";
-import { DEMO_WORKSPACE } from "@/features/workspace/workspace-service";
+import { isLocalWorkspaceId } from "@/features/workspace/workspace-service";
 
 export async function GET(request: Request) {
   const workspaceId = new URL(request.url).searchParams.get("workspaceId"); if (!workspaceId) return NextResponse.json({ error: "Missing workspaceId" }, { status: 400 });
-  if (!hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id) return NextResponse.json({ providers: integrationProviders.map((provider) => ({ provider, configured: false, connection: null })) });
+  if (!hasSupabaseConfig || isLocalWorkspaceId(workspaceId)) return NextResponse.json({ providers: integrationProviders.map((provider) => ({ provider, configured: false, connection: null })) });
   const supabase = await createSupabaseServerClient(); const { data: { user } } = await supabase.auth.getUser(); if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { data: membership } = await supabase.from("workspace_members").select("role").eq("workspace_id", workspaceId).eq("user_id", user.id).maybeSingle(); if (!membership || !["owner", "admin"].includes(membership.role)) return NextResponse.json({ error: "Owner or admin access required" }, { status: 403 });
   const { data, error } = await createSupabaseAdminClient().from("integration_connections").select("provider, external_account_id, external_account_name, scopes, expires_at, updated_at").eq("workspace_id", workspaceId); if (error) return NextResponse.json({ error: "Could not load integrations" }, { status: 400 });

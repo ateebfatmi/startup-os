@@ -58,7 +58,10 @@ function readLocalJson<T>(key: string, fallback: T): T {
   if (typeof window === "undefined") return fallback;
   try {
     const raw = window.localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as unknown;
+    if (Array.isArray(fallback) && !Array.isArray(parsed)) return fallback;
+    return parsed as T;
   } catch {
     return fallback;
   }
@@ -190,13 +193,19 @@ export async function loadWorkspaceMessaging(workspaceId: string): Promise<{
     channelRows = seeded ?? [];
   }
 
-  const channels: ChatChannel[] = (channelRows || []).map((row) => ({
-    id: row.id,
-    workspaceId: row.workspace_id,
-    name: row.name,
-    description: row.description ?? undefined,
-    isPrivate: Boolean(row.is_private),
-  }));
+  const dedupedChannelsMap = new Map<string, ChatChannel>();
+  for (const row of channelRows || []) {
+    if (!dedupedChannelsMap.has(row.name)) {
+      dedupedChannelsMap.set(row.name, {
+        id: row.id,
+        workspaceId: row.workspace_id,
+        name: row.name,
+        description: row.description ?? undefined,
+        isPrivate: Boolean(row.is_private),
+      });
+    }
+  }
+  const channels = Array.from(dedupedChannelsMap.values());
 
   const { data: messageRows } = await supabase
     .from("messages")
@@ -419,14 +428,16 @@ export function subscribeToWorkspaceMessages(
   const handleStorage = (event: StorageEvent) => {
     if (event.key === channelsStorageKey(workspaceId) && event.newValue) {
       try {
-        callbacks.onChannelsUpdated(JSON.parse(event.newValue) as ChatChannel[]);
+        const parsed = JSON.parse(event.newValue) as unknown;
+        if (Array.isArray(parsed)) callbacks.onChannelsUpdated(parsed as ChatChannel[]);
       } catch {
         // Ignore storage parse error
       }
     }
     if (event.key === messagesStorageKey(workspaceId) && event.newValue) {
       try {
-        callbacks.onMessagesUpdated(JSON.parse(event.newValue) as ChatMessage[]);
+        const parsed = JSON.parse(event.newValue) as unknown;
+        if (Array.isArray(parsed)) callbacks.onMessagesUpdated(parsed as ChatMessage[]);
       } catch {
         // Ignore storage parse error
       }

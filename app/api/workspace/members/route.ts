@@ -6,13 +6,14 @@ import {
   RemoveMemberSchema,
   UpdateMemberRoleSchema,
 } from "@/features/workspace/invitations";
+import { isLocalWorkspaceId } from "@/features/workspace/workspace-service";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const workspaceId = searchParams.get("workspaceId");
   if (!workspaceId) return NextResponse.json({ error: "Missing workspaceId" }, { status: 400 });
 
-  if (!hasSupabaseConfig) {
+  if (!hasSupabaseConfig || isLocalWorkspaceId(workspaceId)) {
     return NextResponse.json({ members: [], isLocalDemo: true });
   }
 
@@ -48,11 +49,16 @@ export async function GET(request: Request) {
 }
 
 export async function PATCH(request: Request) {
+  let body: unknown;
   try {
-    const body = await request.json();
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid request payload" }, { status: 400 });
+  }
+  try {
     const validated = UpdateMemberRoleSchema.parse(body);
 
-    if (!hasSupabaseConfig) {
+    if (!hasSupabaseConfig || isLocalWorkspaceId(validated.workspaceId)) {
       return NextResponse.json({ success: true, isLocalDemo: true });
     }
 
@@ -84,7 +90,7 @@ export async function DELETE(request: Request) {
 
     const validated = RemoveMemberSchema.parse({ workspaceId, userId });
 
-    if (!hasSupabaseConfig) {
+    if (!hasSupabaseConfig || isLocalWorkspaceId(validated.workspaceId)) {
       return NextResponse.json({ success: true, isLocalDemo: true });
     }
 

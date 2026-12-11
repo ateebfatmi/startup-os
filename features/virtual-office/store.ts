@@ -494,6 +494,9 @@ export const useOfficeStore = create<OfficeState>((set) => {
       locatedPlayerId: null,
       followingPlayerId: null,
       activeAITeammate: null,
+      activeEmbedObjectId: null,
+      isMapmakerOpen: false,
+      selectedCatalogAsset: null,
       nearbyAction: null,
       player: {
         ...state.player,
@@ -551,13 +554,14 @@ export const useOfficeStore = create<OfficeState>((set) => {
   setAvatarStatus: (avatarStatus) => set((state) => ({ avatarStatus, player: { ...state.player, status: avatarStatus, updatedAt: Date.now() } })),
   setFocusDuration: (minutes) => {
     const safeMinutes = Number.isFinite(minutes) ? Math.max(1, Math.min(120, Math.round(minutes))) : 25;
-    set({
+    set((state) => ({
       focusDurationMinutes: safeMinutes,
       focusSecondsLeft: safeMinutes * 60,
       focusRunning: false,
       focusEndsAt: null,
       avatarStatus: "available",
-    });
+      player: { ...state.player, status: "available", updatedAt: Date.now() },
+    }));
   },
   setFocusStatusMode: (focusStatusMode) => set((state) => ({
     focusStatusMode,

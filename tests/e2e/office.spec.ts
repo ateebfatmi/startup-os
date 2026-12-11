@@ -221,13 +221,22 @@ test("joins a real permission-gated huddle across two tabs", async ({ context })
   ]);
 });
 
-test("persists avatar nameplate customization and filters teammates in People rail", async ({ page }) => {
+test("persists avatar nameplate customization, discards canceled status edits, and filters teammates in People rail", async ({ page }) => {
   await page.goto("/office");
   await page.getByRole("button", { name: "Customize Avatar" }).click();
   const dialog = page.getByRole("dialog", { name: "Customize Your 3D Avatar" });
-  await dialog.locator("#avatar-display-name").fill("Ava Product");
-  await dialog.getByRole("button", { name: "Save Changes" }).click();
+  await dialog.getByRole("button", { name: "do not disturb" }).click();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toHaveCount(0);
+  await expect(page.getByLabel("Availability")).toHaveValue("available");
+
+  await page.getByRole("button", { name: "Customize Avatar" }).click();
+  const reopened = page.getByRole("dialog", { name: "Customize Your 3D Avatar" });
+  await reopened.locator("#avatar-display-name").fill("Ava Product");
+  await reopened.getByRole("button", { name: "focus" }).click();
+  await reopened.getByRole("button", { name: "Save Changes" }).click();
+  await expect(reopened).toHaveCount(0);
+  await expect(page.getByLabel("Availability")).toHaveValue("focus");
 
   await page.reload();
   await page.getByRole("button", { name: "Open people and tasks panel" }).click();

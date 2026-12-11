@@ -121,7 +121,15 @@ export function TeamView({ workspaceId }: { workspaceId: string }) {
           <Button variant="outline" size="sm" onClick={() => void reload()} disabled={loading}>
             <RefreshCw size={15} className={loading ? "animate-spin" : ""} /> Refresh
           </Button>
-          <Button onClick={() => setInviteModalOpen(true)}>
+          <Button
+            onClick={() => {
+              clearMessages();
+              setCreatedInviteUrl(null);
+              setInviteEmail("");
+              setCopied(false);
+              setInviteModalOpen(true);
+            }}
+          >
             <UserPlus size={17} /> Invite teammate
           </Button>
         </div>

@@ -20,7 +20,7 @@ vi.mock("next/headers", () => ({
   }),
 }));
 
-import { GET as acceptInviteGet } from "@/app/api/workspace/invitations/accept/route";
+import { GET as acceptInviteGet, POST as acceptInvitePost } from "@/app/api/workspace/invitations/accept/route";
 import { DELETE as integrationsDelete, GET as integrationsGet } from "@/app/api/integrations/route";
 import { GET as integrationsCallbackGet } from "@/app/api/integrations/[provider]/callback/route";
 import { GET as integrationsConnectGet } from "@/app/api/integrations/[provider]/connect/route";
@@ -28,6 +28,9 @@ import { GET as billingStatusGet } from "@/app/api/billing/status/route";
 import { POST as billingCheckoutPost } from "@/app/api/billing/checkout/route";
 import { POST as billingPortalPost } from "@/app/api/billing/portal/route";
 import { POST as billingWebhookPost } from "@/app/api/billing/webhook/route";
+import { POST as livekitTokenPost } from "@/app/api/livekit/token/route";
+import { POST as invitationsPost } from "@/app/api/workspace/invitations/route";
+import { PATCH as membersPatch } from "@/app/api/workspace/members/route";
 import { createProject, createTask, deleteProject, deleteTask, fetchTaskComments, fetchWorkspaceProjects, fetchWorkspaceTasks, createTaskComment } from "@/features/workspace/project-service";
 import { describeActivity, fetchWorkspaceActivity } from "@/features/workspace/activity-service";
 import { createLocalWorkspace, isLocalWorkspaceId } from "@/features/workspace/workspace-service";
@@ -231,5 +234,56 @@ describe("invite accept, integrations, and billing status route contracts", () =
       { params: Promise.resolve({ provider: "github" }) },
     );
     expect(missingConnectWs.status).toBe(400);
+
+    const localIntegrations = await integrationsGet(new Request("http://localhost/api/integrations?workspaceId=ws-local-wave65"));
+    expect(localIntegrations.status).toBe(200);
+    const localBilling = await billingStatusGet(new Request("http://localhost/api/billing/status?workspaceId=ws-local-wave65"));
+    expect(localBilling.status).toBe(200);
+
+    const malformedInvite = await invitationsPost(
+      new Request("http://localhost/api/workspace/invitations", { method: "POST", body: "{not-json" }),
+    );
+    expect(malformedInvite.status).toBe(400);
+
+    const malformedAccept = await acceptInvitePost(
+      new Request("http://localhost/api/workspace/invitations/accept", { method: "POST", body: "{not-json" }),
+    );
+    expect(malformedAccept.status).toBe(400);
+
+    const malformedMemberPatch = await membersPatch(
+      new Request("http://localhost/api/workspace/members", { method: "PATCH", body: "{not-json" }),
+    );
+    expect(malformedMemberPatch.status).toBe(400);
+
+    const localMemberPatch = await membersPatch(
+      new Request("http://localhost/api/workspace/members", {
+        method: "PATCH",
+        body: JSON.stringify({ workspaceId: "ws-local-wave65", userId: "u1", role: "admin" }),
+      }),
+    );
+    expect(localMemberPatch.status).toBe(200);
+
+    const prevLkKey = process.env.LIVEKIT_API_KEY;
+    const prevLkSecret = process.env.LIVEKIT_API_SECRET;
+    const prevLkUrl = process.env.NEXT_PUBLIC_LIVEKIT_URL;
+    process.env.LIVEKIT_API_KEY = "test_key";
+    process.env.LIVEKIT_API_SECRET = "test_secret_123456789012345678901234";
+    process.env.NEXT_PUBLIC_LIVEKIT_URL = "wss://test.livekit.cloud";
+    try {
+      const unauthLivekit = await livekitTokenPost(
+        new Request("http://localhost/api/livekit/token", {
+          method: "POST",
+          body: JSON.stringify({ roomName: "boardroom", identity: "user_1" }),
+        }),
+      );
+      expect(unauthLivekit.status).toBe(401);
+    } finally {
+      if (prevLkKey === undefined) delete process.env.LIVEKIT_API_KEY;
+      else process.env.LIVEKIT_API_KEY = prevLkKey;
+      if (prevLkSecret === undefined) delete process.env.LIVEKIT_API_SECRET;
+      else process.env.LIVEKIT_API_SECRET = prevLkSecret;
+      if (prevLkUrl === undefined) delete process.env.NEXT_PUBLIC_LIVEKIT_URL;
+      else process.env.NEXT_PUBLIC_LIVEKIT_URL = prevLkUrl;
+    }
   });
 });
