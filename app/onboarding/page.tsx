@@ -19,6 +19,14 @@ const templates = [
 const workspaceTypes = ["Startup", "Agency", "Remote team", "Community"] as const;
 const avatarColors = ["#ff8a4c", "#58a77b", "#6c86d9", "#d06fa9", "#7863c6"] as const;
 
+function safeStorageGet(key: string): string | null {
+  try { return window.localStorage.getItem(key); } catch { return null; }
+}
+
+function safeStorageSet(key: string, value: string): void {
+  try { window.localStorage.setItem(key, value); } catch { /* Ignore storage quota/private mode errors */ }
+}
+
 export default function OnboardingPage() {
   const router = useRouter();
   const [displayName, setDisplayName] = useState("");
@@ -30,13 +38,16 @@ export default function OnboardingPage() {
   const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    const storedName = window.localStorage.getItem("crewvilla-display-name");
+    let active = true;
+    const storedName = safeStorageGet("crewvilla-display-name");
     if (storedName) setDisplayName(storedName);
     if (!hasSupabaseConfig) return;
     void createSupabaseBrowserClient().auth.getUser().then(({ data }) => {
+      if (!active) return;
       const fallback = data.user?.user_metadata.display_name as string | undefined;
       if (fallback) setDisplayName((current) => current || fallback);
-    });
+    }).catch(() => {});
+    return () => { active = false; };
   }, []);
 
   const createWorkspace = async () => {
@@ -50,12 +61,12 @@ export default function OnboardingPage() {
     try {
       if (!hasSupabaseConfig) {
         const workspace = await createLocalWorkspace(workspaceName);
-        window.localStorage.setItem("crewvilla-workspace-id", workspace.id);
-        window.localStorage.setItem("crewvilla-display-name", profileName);
-        window.localStorage.setItem("crewvilla-workspace-name", workspaceName);
-        window.localStorage.setItem("crewvilla-workspace-type", workspaceType);
-        window.localStorage.setItem("crewvilla-office-template", template);
-        window.localStorage.setItem("crewvilla-avatar-color", avatarColor);
+        safeStorageSet("crewvilla-workspace-id", workspace.id);
+        safeStorageSet("crewvilla-display-name", profileName);
+        safeStorageSet("crewvilla-workspace-name", workspaceName);
+        safeStorageSet("crewvilla-workspace-type", workspaceType);
+        safeStorageSet("crewvilla-office-template", template);
+        safeStorageSet("crewvilla-avatar-color", avatarColor);
         useOfficeStore.getState().setAvatarOutfit({ jacketColor: avatarColor });
         router.push("/office");
         return;
@@ -71,13 +82,13 @@ export default function OnboardingPage() {
       const { data: workspaceId, error } = await supabase.rpc("create_workspace", { workspace_name: workspaceName, workspace_slug: slug, template_key: template, workspace_type: workspaceType });
       if (error || !workspaceId) { setMessage(error?.message ?? "The workspace could not be created."); return; }
 
-      window.localStorage.setItem("crewvilla-display-name", profileName);
-      window.localStorage.setItem("crewvilla-workspace-name", workspaceName);
-      window.localStorage.setItem("crewvilla-workspace-type", workspaceType);
-      window.localStorage.setItem("crewvilla-office-template", template);
-      window.localStorage.setItem("crewvilla-avatar-color", avatarColor);
+      safeStorageSet("crewvilla-display-name", profileName);
+      safeStorageSet("crewvilla-workspace-name", workspaceName);
+      safeStorageSet("crewvilla-workspace-type", workspaceType);
+      safeStorageSet("crewvilla-office-template", template);
+      safeStorageSet("crewvilla-avatar-color", avatarColor);
       useOfficeStore.getState().setAvatarOutfit({ jacketColor: avatarColor });
-      window.localStorage.setItem("crewvilla-workspace-id", String(workspaceId));
+      safeStorageSet("crewvilla-workspace-id", String(workspaceId));
       router.push("/office");
       router.refresh();
     } catch (cause) {
@@ -90,9 +101,9 @@ export default function OnboardingPage() {
   return <main className="ambient-auth min-h-screen bg-[#f4f1e8] p-5 md:p-10"><div className="mx-auto max-w-5xl"><div className="flex items-center gap-2.5 font-extrabold tracking-tight"><div className="grid h-9 w-9 place-items-center rounded-xl bg-[#173f2b] text-[#c8f560]"><Command size={19} /></div>CrewVilla</div><div className="mt-10 grid gap-8 lg:grid-cols-[.68fr_1.32fr]"><aside><span className="eyebrow">Workspace setup</span><h1 className="mt-3 text-4xl font-extrabold tracking-[-.05em]">Give your team a place to meet.</h1><p className="mt-4 leading-7 text-[#68736b]">Set your identity, choose a workspace style, and enter a ready-to-use 3D office.</p><div className="mt-7 space-y-3 text-sm"><CheckLine>Persistent member profile</CheckLine><CheckLine>Private workspace membership</CheckLine><CheckLine>Keyboard-ready 3D office</CheckLine><CheckLine>Project and meeting spaces</CheckLine></div></aside>
     <form onSubmit={(e) => { e.preventDefault(); void createWorkspace(); }} className="surface-card rounded-[28px] p-5 shadow-panel md:p-7">
       <div className="grid gap-5 sm:grid-cols-2"><Field label="Your display name" icon={<UserRound size={18} />}><input value={displayName} onChange={(event) => setDisplayName(event.target.value)} autoComplete="name" className="h-12 w-full bg-transparent pl-11 pr-4 outline-none" placeholder="Ateeb Fatmi" /></Field><Field label="Workspace name" icon={<Building2 size={18} />}><input value={name} onChange={(event) => setName(event.target.value)} className="h-12 w-full bg-transparent pl-11 pr-4 outline-none" /></Field></div>
-      <fieldset className="mt-7"><legend className="text-sm font-bold">What kind of team is this?</legend><div className="mt-3 flex flex-wrap gap-2">{workspaceTypes.map((item) => <button type="button" key={item} onClick={() => setWorkspaceType(item)} className={`rounded-full border px-4 py-2 text-sm font-semibold transition ${workspaceType === item ? "border-[#315e45] bg-[#173f2b] text-white" : "border-black/10 bg-white text-[#68736b] hover:border-black/25"}`}>{item}</button>)}</div></fieldset>
+      <fieldset className="mt-7"><legend className="text-sm font-bold">What kind of team is this?</legend><div className="mt-3 flex flex-wrap gap-2">{workspaceTypes.map((item) => <button type="button" key={item} aria-pressed={workspaceType === item} onClick={() => setWorkspaceType(item)} className={`rounded-full border px-4 py-2 text-sm font-semibold transition ${workspaceType === item ? "border-[#315e45] bg-[#173f2b] text-white" : "border-black/10 bg-white text-[#68736b] hover:border-black/25"}`}>{item}</button>)}</div></fieldset>
       <fieldset className="mt-7"><legend className="text-sm font-bold">Choose your avatar jacket</legend><div className="mt-3 flex gap-3">{avatarColors.map((color) => <button type="button" key={color} aria-label={`Avatar color ${color}`} aria-pressed={avatarColor === color} onClick={() => setAvatarColor(color)} className={`grid h-12 w-12 place-items-center rounded-2xl border-4 border-white shadow-md ${avatarColor === color ? "ring-2 ring-[#173f2b]" : ""}`} style={{ background: color }}>{avatarColor === color && <Check size={17} className="text-white" />}</button>)}</div></fieldset>
-      <fieldset className="mt-7"><legend className="text-sm font-bold">Choose an office layout</legend><div className="mt-3 grid gap-3">{templates.map((item) => <button type="button" key={item.id} onClick={() => setTemplate(item.id)} className={`flex items-center gap-4 rounded-2xl border p-4 text-left transition ${template === item.id ? "border-[#315e45] bg-[#eef6e6]" : "border-black/[.08] bg-white hover:border-black/20"}`}><span className={`grid h-11 w-11 place-items-center rounded-xl ${template === item.id ? "bg-[#173f2b] text-[#c8f560]" : "bg-black/5 text-[#68736b]"}`}><Users size={19} /></span><span className="flex-1"><strong className="block text-sm">{item.title}</strong><span className="mt-1 block text-xs leading-5 text-[#68736b]">{item.note}</span></span>{template === item.id && <Check size={18} className="text-[#315e45]" />}</button>)}</div></fieldset>
+      <fieldset className="mt-7"><legend className="text-sm font-bold">Choose an office layout</legend><div className="mt-3 grid gap-3">{templates.map((item) => <button type="button" key={item.id} aria-pressed={template === item.id} onClick={() => setTemplate(item.id)} className={`flex items-center gap-4 rounded-2xl border p-4 text-left transition ${template === item.id ? "border-[#315e45] bg-[#eef6e6]" : "border-black/[.08] bg-white hover:border-black/20"}`}><span className={`grid h-11 w-11 place-items-center rounded-xl ${template === item.id ? "bg-[#173f2b] text-[#c8f560]" : "bg-black/5 text-[#68736b]"}`}><Users size={19} /></span><span className="flex-1"><strong className="block text-sm">{item.title}</strong><span className="mt-1 block text-xs leading-5 text-[#68736b]">{item.note}</span></span>{template === item.id && <Check size={18} className="text-[#315e45]" />}</button>)}</div></fieldset>
       {message && <p className="mt-5 rounded-xl bg-red-50 p-3 text-sm text-red-800">{message}</p>}
       <Button type="submit" className="mt-7 w-full" disabled={submitting || !name.trim() || !displayName.trim()}>{submitting ? <><Loader2 className="animate-spin" size={17} /> Creating your office…</> : hasSupabaseConfig ? "Create workspace" : "Enter local demo"}</Button>
       <button type="button" className="mt-3 w-full py-2 text-sm text-[#68736b] hover:underline" onClick={() => router.push("/login")}>{hasSupabaseConfig ? "Use another account" : "Back to sign in"}</button>

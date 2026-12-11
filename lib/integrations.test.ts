@@ -19,4 +19,19 @@ describe("integration security", () => {
     expect(verifyOAuthState(value).provider).toBe("github");
     expect(() => verifyOAuthState(`${value}tampered`)).toThrow("Invalid OAuth state");
   });
+
+  it("rejects malformed encrypted tokens and expired OAuth states cleanly", () => {
+    const encrypted = encryptIntegrationToken("secret");
+    const parts = encrypted.split(".");
+    expect(() => decryptIntegrationToken(`v1.${parts[1]}.bad.${parts[3]}`)).toThrow("Invalid encrypted token");
+
+    const expired = signOAuthState({
+      provider: "github",
+      workspaceId: "workspace",
+      userId: "user",
+      nonce: "nonce",
+      expiresAt: Date.now() - 10_000,
+    });
+    expect(() => verifyOAuthState(expired)).toThrow("OAuth state expired");
+  });
 });

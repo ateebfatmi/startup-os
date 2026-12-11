@@ -10,6 +10,7 @@ import { loadIceServers } from "./ice";
 export function useHuddle(workspaceId: string, roomId: string) {
   const engine = useRef<CallEngine | null>(null);
   const currentRoom = useRef<string | null>(null);
+  const joinSeq = useRef(0);
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
   const [screenShareError, setScreenShareError] = useState<string | null>(null);
   const status = useCallStore((state) => state.status);
@@ -19,14 +20,16 @@ export function useHuddle(workspaceId: string, roomId: string) {
   const join = useCallback(async (withVideo: boolean, targetRoomId = roomId) => {
     if (engine.current && currentRoom.current === targetRoomId) return;
     if (!navigator.mediaDevices?.getUserMedia) {
-      if (!navigator.mediaDevices?.getUserMedia) useCallStore.getState().setStatus("error", "Camera and microphone access are unavailable in this browser.");
+      useCallStore.getState().setStatus("error", "Camera and microphone access are unavailable in this browser.");
       return;
     }
+    const seq = ++joinSeq.current;
     if (engine.current) { await engine.current.leave(); engine.current = null; currentRoom.current = null; setActiveRoomId(null); useCallStore.getState().reset(); }
     setScreenShareError(null);
     const identity = useOfficeStore.getState().player;
     useCallStore.getState().setStatus("requesting_permission");
     const iceServers = await loadIceServers();
+    if (joinSeq.current !== seq) return;
     const nextEngine = new CallEngine(targetRoomId, { id: identity.id, name: identity.name }, createSignalingTransport(workspaceId, targetRoomId), {
       onParticipant: (participant) => useCallStore.getState().upsertParticipant(participant),
       onParticipantChange: (id, patch) => useCallStore.getState().updateParticipant(id, patch),
@@ -36,10 +39,15 @@ export function useHuddle(workspaceId: string, roomId: string) {
     currentRoom.current = targetRoomId;
     try {
       await nextEngine.join(withVideo);
+      if (joinSeq.current !== seq) {
+        await nextEngine.leave();
+        return;
+      }
       setActiveRoomId(targetRoomId);
       useCallStore.getState().setStatus("connected");
     } catch (reason) {
       await nextEngine.leave();
+      if (joinSeq.current !== seq) return;
       engine.current = null;
       currentRoom.current = null;
       setActiveRoomId(null);
@@ -49,6 +57,7 @@ export function useHuddle(workspaceId: string, roomId: string) {
   }, [roomId, workspaceId]);
 
   const leave = useCallback(async () => {
+    joinSeq.current += 1;
     await engine.current?.leave();
     engine.current = null;
     currentRoom.current = null;
@@ -83,7 +92,7 @@ export function useHuddle(workspaceId: string, roomId: string) {
   }, []);
 
   useEffect(() => {
-    const cleanup = () => { void engine.current?.leave(); engine.current = null; currentRoom.current = null; useCallStore.getState().reset(); };
+    const cleanup = () => { joinSeq.current += 1; void engine.current?.leave(); engine.current = null; currentRoom.current = null; useCallStore.getState().reset(); };
     window.addEventListener("pagehide", cleanup);
     return () => { window.removeEventListener("pagehide", cleanup); cleanup(); };
   }, []);

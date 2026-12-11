@@ -1,11 +1,21 @@
 "use client";
 
-import { Activity, FileText, FolderKanban, Loader2, MessageSquare, RefreshCw, Search, UserRound, CheckSquare2 } from "lucide-react";
+import { Activity, Box, CalendarDays, CheckSquare2, FileText, FolderKanban, Loader2, Mail, MessageSquare, PenTool, RefreshCw, Search, UserRound } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { fetchWorkspaceActivity, describeActivity, type ActivityEvent } from "./activity-service";
 
-const TYPE_ICONS = { projects: FolderKanban, tasks: CheckSquare2, task_comments: MessageSquare, shared_documents: FileText, workspace_members: UserRound };
+const TYPE_ICONS = {
+  projects: FolderKanban,
+  tasks: CheckSquare2,
+  task_comments: MessageSquare,
+  shared_documents: FileText,
+  workspace_members: UserRound,
+  workspace_invitations: Mail,
+  whiteboard_documents: PenTool,
+  office_objects: Box,
+  meetings: CalendarDays,
+};
 
 function relativeTime(value: string) {
   const seconds = Math.max(1, Math.floor((Date.now() - new Date(value).getTime()) / 1000));
@@ -72,6 +82,8 @@ export function ActivityView({ workspaceId }: { workspaceId: string }) {
         ].map((tab) => (
           <button
             key={tab.id}
+            type="button"
+            aria-pressed={filterType === tab.id}
             onClick={() => setFilterType(tab.id)}
             className={`rounded-xl px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
               filterType === tab.id ? "bg-[#173f2b] text-[#c8f560]" : "bg-white/80 border border-black/10 text-[#68736b] hover:bg-black/5"

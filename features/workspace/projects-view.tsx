@@ -27,7 +27,7 @@ import {
   updateProject,
 } from "./project-service";
 import { hasSupabaseConfig } from "@/lib/supabase/client";
-import { DEMO_WORKSPACE } from "./workspace-service";
+import { isLocalWorkspaceId } from "./workspace-service";
 
 const STATUS_BADGES: Record<ProjectStatus, { label: string; style: string }> = {
   active: { label: "Active", style: "bg-[#c8f560] text-[#173f2b] font-bold" },
@@ -93,6 +93,8 @@ export function ProjectsView({
     setError(null);
     setSuccess(null);
     try {
+      const parsedDue = dueAt ? new Date(dueAt) : null;
+      const normalizedDue = parsedDue && !Number.isNaN(parsedDue.getTime()) ? parsedDue.toISOString() : null;
       if (editingProject) {
         await updateProject({
           workspaceId,
@@ -101,7 +103,7 @@ export function ProjectsView({
           description: description.trim(),
           status,
           priority,
-          dueAt: dueAt ? new Date(dueAt).toISOString() : null,
+          dueAt: normalizedDue,
         });
         setSuccess("Project updated successfully");
       } else {
@@ -111,7 +113,7 @@ export function ProjectsView({
           description: description.trim(),
           status,
           priority,
-          dueAt: dueAt ? new Date(dueAt).toISOString() : null,
+          dueAt: normalizedDue,
         });
         setSuccess("Project created successfully");
       }
@@ -159,7 +161,7 @@ export function ProjectsView({
         <div>
           <div className="mb-2 flex items-center gap-2">
             <Badge className="bg-[#e0edbe] text-[#39571c]">PROJECT PORTFOLIO</Badge>
-            {(!hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id) && (
+            {(!hasSupabaseConfig || isLocalWorkspaceId(workspaceId)) && (
               <Badge className="bg-[#ffeedd] text-[#a84b17]">Local Demo Data</Badge>
             )}
           </div>
@@ -169,7 +171,7 @@ export function ProjectsView({
           </p>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => void reload()} disabled={loading}>
+          <Button variant="outline" size="sm" onClick={() => { setError(null); void reload(); }} disabled={loading}>
             <RefreshCw size={15} className={loading ? "animate-spin" : ""} /> Refresh
           </Button>
           <Button onClick={openCreateModal}>
@@ -383,10 +385,11 @@ export function ProjectsView({
         >
           <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-[#68736b]">
+              <label htmlFor="project-modal-name" className="block text-xs font-bold uppercase tracking-wider text-[#68736b]">
                 Project Name
               </label>
               <input
+                id="project-modal-name"
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -396,10 +399,11 @@ export function ProjectsView({
             </div>
 
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-[#68736b]">
+              <label htmlFor="project-modal-desc" className="block text-xs font-bold uppercase tracking-wider text-[#68736b]">
                 Description
               </label>
               <textarea
+                id="project-modal-desc"
                 rows={3}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
@@ -410,10 +414,11 @@ export function ProjectsView({
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-[#68736b]">
+                <label htmlFor="project-modal-status" className="block text-xs font-bold uppercase tracking-wider text-[#68736b]">
                   Status
                 </label>
                 <select
+                  id="project-modal-status"
                   value={status}
                   onChange={(e) => setStatus(e.target.value as ProjectStatus)}
                   className="mt-1.5 h-11 w-full rounded-xl border border-black/15 bg-white px-3 text-sm outline-none focus:border-[#173f2b]"
@@ -427,10 +432,11 @@ export function ProjectsView({
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-[#68736b]">
+                <label htmlFor="project-modal-priority" className="block text-xs font-bold uppercase tracking-wider text-[#68736b]">
                   Priority
                 </label>
                 <select
+                  id="project-modal-priority"
                   value={priority}
                   onChange={(e) => setPriority(e.target.value as TaskPriority)}
                   className="mt-1.5 h-11 w-full rounded-xl border border-black/15 bg-white px-3 text-sm outline-none focus:border-[#173f2b]"
@@ -444,10 +450,11 @@ export function ProjectsView({
             </div>
 
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-[#68736b]">
+              <label htmlFor="project-modal-due" className="block text-xs font-bold uppercase tracking-wider text-[#68736b]">
                 Target Due Date
               </label>
               <input
+                id="project-modal-due"
                 type="date"
                 value={dueAt}
                 onChange={(e) => setDueAt(e.target.value)}

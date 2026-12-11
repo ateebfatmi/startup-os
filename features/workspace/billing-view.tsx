@@ -4,13 +4,13 @@ import { Check, CreditCard, Loader2, ShieldCheck, Sparkles } from "lucide-react"
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { hasSupabaseConfig } from "@/lib/supabase/client";
-import { DEMO_WORKSPACE } from "./workspace-service";
+import { isLocalWorkspaceId } from "./workspace-service";
 
 type Billing = { plan: "free" | "pro" | "business"; status: string; seats: number; current_period_end: string | null; cancel_at_period_end: boolean };
 const plans = [{ id: "pro" as const, name: "Pro", price: "$12", description: "For focused startup teams", features: ["Persistent workspace", "Private files", "Unlimited huddles", "OKRs and activity history"] }, { id: "business" as const, name: "Business", price: "$24", description: "For scaling organizations", features: ["Everything in Pro", "Advanced administration", "Priority support", "Commercial controls"] }];
 
 export function BillingView({ workspaceId, canManage }: { workspaceId: string; canManage: boolean }) {
-  const isLocalDemo = !hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id;
+  const isLocalDemo = !hasSupabaseConfig || isLocalWorkspaceId(workspaceId);
   const [billing, setBilling] = useState<Billing>({ plan: "free", status: "inactive", seats: 1, current_period_end: null, cancel_at_period_end: false }); const [loading, setLoading] = useState(!isLocalDemo); const [working, setWorking] = useState<string | null>(null); const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (isLocalDemo) { setLoading(false); return; }

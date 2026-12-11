@@ -29,13 +29,44 @@ export function encryptIntegrationToken(value: string) {
 }
 
 export function decryptIntegrationToken(value: string) {
-  const [version, iv, tag, payload] = value.split("."); if (version !== "v1" || !iv || !tag || !payload) throw new Error("Invalid encrypted token"); const decipher = createDecipheriv("aes-256-gcm", encryptionKey(), Buffer.from(iv, "base64url")); decipher.setAuthTag(Buffer.from(tag, "base64url")); return Buffer.concat([decipher.update(Buffer.from(payload, "base64url")), decipher.final()]).toString("utf8");
+  const [version, iv, tag, payload] = value.split(".");
+  if (version !== "v1" || !iv || !tag || !payload) throw new Error("Invalid encrypted token");
+  try {
+    const decipher = createDecipheriv("aes-256-gcm", encryptionKey(), Buffer.from(iv, "base64url"));
+    decipher.setAuthTag(Buffer.from(tag, "base64url"));
+    return Buffer.concat([decipher.update(Buffer.from(payload, "base64url")), decipher.final()]).toString("utf8");
+  } catch (err) {
+    if (err instanceof Error && err.message.includes("INTEGRATION_ENCRYPTION_KEY")) throw err;
+    throw new Error("Invalid encrypted token");
+  }
 }
 
 export type OAuthState = { provider: IntegrationProvider; workspaceId: string; userId: string; nonce: string; expiresAt: number };
 export function signOAuthState(state: OAuthState) { const payload = Buffer.from(JSON.stringify(state)).toString("base64url"); const secret = process.env.INTEGRATION_STATE_SECRET; if (!secret) throw new Error("Integration state signing is not configured"); const signature = createHmac("sha256", secret).update(payload).digest("base64url"); return `${payload}.${signature}`; }
 export function verifyOAuthState(value: string): OAuthState {
-  const [payload, signature] = value.split("."); const secret = process.env.INTEGRATION_STATE_SECRET; if (!payload || !signature || !secret) throw new Error("Invalid OAuth state"); const expected = createHmac("sha256", secret).update(payload).digest(); const actual = Buffer.from(signature, "base64url"); if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) throw new Error("Invalid OAuth state"); const state = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as OAuthState; if (state.expiresAt < Date.now()) throw new Error("OAuth state expired"); return state;
+  const [payload, signature] = value.split(".");
+  const secret = process.env.INTEGRATION_STATE_SECRET;
+  if (!payload || !signature || !secret) throw new Error("Invalid OAuth state");
+  const expected = createHmac("sha256", secret).update(payload).digest();
+  const actual = Buffer.from(signature, "base64url");
+  if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) throw new Error("Invalid OAuth state");
+  let state: Partial<OAuthState>;
+  try {
+    state = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as Partial<OAuthState>;
+  } catch {
+    throw new Error("Invalid OAuth state");
+  }
+  if (
+    typeof state.provider !== "string" ||
+    typeof state.workspaceId !== "string" ||
+    typeof state.userId !== "string" ||
+    typeof state.nonce !== "string" ||
+    typeof state.expiresAt !== "number"
+  ) {
+    throw new Error("Invalid OAuth state");
+  }
+  if (state.expiresAt < Date.now()) throw new Error("OAuth state expired");
+  return state as OAuthState;
 }
 
 export const integrationProviders: IntegrationProvider[] = ["google_calendar", "slack", "github", "linear", "spotify"];

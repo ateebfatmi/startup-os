@@ -48,7 +48,7 @@ import { MediaDeviceSettingsDialog } from "@/features/communication/media-device
 import type { Availability } from "@/features/virtual-office/types";
 import { ActivityView } from "./activity-view";
 import { DocumentsView } from "./documents-view";
-import { DEMO_WORKSPACE, fetchMyWorkspaces, type WorkspaceSummary } from "./workspace-service";
+import { DEMO_WORKSPACE, fetchMyWorkspaces, isLocalWorkspaceId, type WorkspaceSummary } from "./workspace-service";
 import { loadOfficeDesign } from "./office-design-service";
 import { OfficeDesignView } from "./office-design-view";
 import { MeetingsView } from "./meetings-view";
@@ -366,7 +366,7 @@ function WorkspaceContent({ identity, workspaces, selectWorkspace }: { identity:
               {huddle.status === "connected" && activePanel !== "meeting" && (
                 <ProximityAudioMixer participants={Object.values(huddle.participants)} />
               )}
-              {(!hasSupabaseConfig || identity.workspaceId === DEMO_WORKSPACE.id) && <AITeammateDialog />}
+              {(!hasSupabaseConfig || isLocalWorkspaceId(identity.workspaceId)) && <AITeammateDialog />}
               <SpatialChatDrawer
                 open={showQuickChat}
                 onClose={() => setShowQuickChat(false)}
@@ -428,26 +428,26 @@ function WorkspaceContent({ identity, workspaces, selectWorkspace }: { identity:
 
 function Sidebar({ view, setView, mobileNav, onClose, taskCount, workspaceName, workspaceId, workspaces, onSelectWorkspace, onExit, isCollapsed, onToggleCollapse }: { view: View; setView: (view: View) => void; mobileNav: boolean; onClose: () => void; taskCount: number; workspaceName: string; workspaceId: string; workspaces: WorkspaceSummary[]; onSelectWorkspace: (workspace: WorkspaceSummary) => void; onExit: () => Promise<void>; isCollapsed: boolean; onToggleCollapse: () => void }) {
   const [workspaceMenu, setWorkspaceMenu] = useState(false);
-  const isLocalDemo = !hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id;
+  const isLocalDemo = !hasSupabaseConfig || isLocalWorkspaceId(workspaceId);
   return <>
-    {mobileNav && <button className="fixed inset-0 z-30 bg-black/35 lg:hidden" aria-label="Close navigation" onClick={onClose} />}
+    {mobileNav && <button type="button" className="fixed inset-0 z-30 bg-black/35 lg:hidden" aria-label="Close navigation" onClick={onClose} />}
     <aside className={`fixed inset-y-0 left-0 z-40 flex flex-col border-r border-white/[.06] bg-[linear-gradient(180deg,#173f2b_0%,#102f21_100%)] p-2.5 text-[#f5f0e4] shadow-2xl transition-all lg:static lg:translate-x-0 lg:shadow-none ${mobileNav ? "translate-x-0 w-[17rem]" : "-translate-x-full lg:translate-x-0"} ${isCollapsed ? "lg:w-[4.5rem]" : "lg:w-[17rem]"}`}>
       <div className={`flex h-14 items-center ${isCollapsed ? "justify-center px-0" : "justify-between px-2"}`}>
-        <button onClick={onToggleCollapse} title={isCollapsed ? "Expand sidebar (shortcut)" : "CrewVilla Workspace OS"} className="flex items-center gap-2.5 rounded-xl hover:bg-white/10 p-1.5 transition">
+        <button type="button" onClick={onToggleCollapse} title={isCollapsed ? "Expand sidebar (shortcut)" : "CrewVilla Workspace OS"} className="flex items-center gap-2.5 rounded-xl hover:bg-white/10 p-1.5 transition">
           <div className="grid h-9 w-9 shrink-0 place-items-center rounded-[13px] bg-[#c8f560] text-[#173f2b] shadow-[0_8px_24px_rgba(200,245,96,.18)]">
             <Command size={19} strokeWidth={2.7} />
           </div>
           {!isCollapsed && <div><div className="text-[15px] font-extrabold leading-none tracking-[-.02em]">CrewVilla</div><div className="mt-1 text-[9px] font-bold uppercase tracking-[.18em] text-white/35">Workspace OS</div></div>}
         </button>
         {!isCollapsed && (
-          <button className="hidden lg:grid h-8 w-8 place-items-center rounded-lg text-white/50 hover:bg-white/10 hover:text-white" onClick={onToggleCollapse} title="Collapse sidebar (more office area)">
+          <button type="button" aria-label="Collapse sidebar" className="hidden lg:grid h-8 w-8 place-items-center rounded-lg text-white/50 hover:bg-white/10 hover:text-white" onClick={onToggleCollapse} title="Collapse sidebar (more office area)">
             <PanelLeftClose size={16} />
           </button>
         )}
-        <button className="lg:hidden" onClick={onClose}><X size={20} /></button>
+        <button type="button" aria-label="Close navigation" className="lg:hidden" onClick={onClose}><X size={20} /></button>
       </div>
 
-      <button onClick={() => setWorkspaceMenu((value) => !value)} aria-expanded={workspaceMenu} title={workspaceName} className={`mt-3 flex items-center rounded-2xl border border-white/10 bg-white/[.07] text-left shadow-sm transition hover:border-white/15 hover:bg-white/[.1] ${isCollapsed ? "justify-center p-2" : "gap-3 p-3"}`}>
+      <button type="button" onClick={() => setWorkspaceMenu((value) => !value)} aria-expanded={workspaceMenu} title={workspaceName} className={`mt-3 flex items-center rounded-2xl border border-white/10 bg-white/[.07] text-left shadow-sm transition hover:border-white/15 hover:bg-white/[.1] ${isCollapsed ? "justify-center p-2" : "gap-3 p-3"}`}>
         <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#ff8a4c] text-sm font-bold text-[#311b13]">{initialsFor(workspaceName)}</div>
         {!isCollapsed && <div className="min-w-0 flex-1"><div className="truncate text-sm font-semibold">{workspaceName}</div><div className="text-xs text-white/55">{isLocalDemo ? "Local demo" : "Private workspace"}</div></div>}
         {!isCollapsed && <ChevronDown size={16} className="text-white/50" />}

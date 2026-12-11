@@ -4,7 +4,7 @@ import { CalendarDays, Github, Loader2, Music, Plug, RefreshCw, Unplug } from "l
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { hasSupabaseConfig } from "@/lib/supabase/client";
-import { DEMO_WORKSPACE } from "./workspace-service";
+import { isLocalWorkspaceId } from "./workspace-service";
 
 type Provider = "google_calendar" | "slack" | "github" | "linear" | "spotify";
 type ProviderStatus = { provider: Provider; configured: boolean; connection: null | { external_account_name: string | null; scopes: string[]; updated_at: string } };
@@ -22,7 +22,7 @@ export function IntegrationsView({ workspaceId, canManage }: { workspaceId: stri
   const reload = useCallback(async () => {
     setLoading(true);
     setError(null);
-    if (hasSupabaseConfig && workspaceId === DEMO_WORKSPACE.id) {
+    if (hasSupabaseConfig && isLocalWorkspaceId(workspaceId)) {
       setProviders((Object.keys(catalog) as Provider[]).map((provider) => ({ provider, configured: false, connection: null })));
       setLoading(false);
       return;

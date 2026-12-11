@@ -111,10 +111,17 @@ export function useProximityAudio(huddle: HuddleController) {
       return;
     }
     if (activeRoomId && !activeRoomId.startsWith("proximity-")) return;
-    if (activeRoomId !== group.roomId && status !== "requesting_permission" && status !== "joining") void join(false, group.roomId);
+    if (activeRoomId !== group.roomId && status !== "requesting_permission" && status !== "joining" && status !== "error") {
+      void join(false, group.roomId);
+    }
   }, [activeRoomId, enabled, group, join, leave, status]);
 
-  const toggle = useCallback(() => setEnabled((value) => !value), []);
+  const toggle = useCallback(() => {
+    setEnabled((value) => {
+      if (!value && status === "error") void leave();
+      return !value;
+    });
+  }, [leave, status]);
   const active = enabled && Boolean(group) && activeRoomId === group?.roomId && status === "connected";
   const spotlightActive = inSpotlight || group?.roomId === "proximity-townhall-spotlight";
   return { enabled, active, group, toggle, status, spotlightActive };

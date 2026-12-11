@@ -46,7 +46,8 @@ const quickPrompts: Record<Exclude<CopilotMode, "tasks_summary">, string[]> = {
 
 export function AIAssistantPanel({ tasks, addTask, workspaceName }: Props) {
   const active = useRef(true);
-  useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
+  const requestSeq = useRef(0);
+  useEffect(() => { active.current = true; return () => { active.current = false; requestSeq.current += 1; }; }, []);
   const [mode, setMode] = useState<CopilotMode>("chat");
   const [prompt, setPrompt] = useState("");
   const [loading, setLoading] = useState(false);
@@ -67,6 +68,8 @@ export function AIAssistantPanel({ tasks, addTask, workspaceName }: Props) {
   const activeMode = modes.find((item) => item.id === mode) || modes[0];
 
   const resetResult = () => {
+    requestSeq.current += 1;
+    setLoading(false);
     setOutput(null);
     setSummary(null);
     setEvidence([]);
@@ -93,6 +96,7 @@ export function AIAssistantPanel({ tasks, addTask, workspaceName }: Props) {
       setError("Add a goal, feature, company, or decision before generating.");
       return;
     }
+    const seq = ++requestSeq.current;
     setLoading(true);
     setError(null);
     setCopied(false);
@@ -114,6 +118,7 @@ export function AIAssistantPanel({ tasks, addTask, workspaceName }: Props) {
         confidence?: "high" | "medium" | "low";
         meta?: CopilotMeta;
       };
+      if (!active.current || requestSeq.current !== seq) return;
       if (!response.ok || !data.success || !data.result) throw new Error(data.error || "Copilot could not generate a response.");
       const suggestions = data.tasksToCreate || [];
       setOutput(data.result);
@@ -124,9 +129,12 @@ export function AIAssistantPanel({ tasks, addTask, workspaceName }: Props) {
       setGeneratedTasks(suggestions);
       setSelectedTasks(new Set(suggestions.map((_, index) => index)));
     } catch (generationError) {
+      if (!active.current || requestSeq.current !== seq) return;
       setError(generationError instanceof Error ? generationError.message : "Unable to connect to Copilot.");
     } finally {
-      setLoading(false);
+      if (active.current && requestSeq.current === seq) {
+        setLoading(false);
+      }
     }
   };
 
@@ -156,7 +164,7 @@ export function AIAssistantPanel({ tasks, addTask, workspaceName }: Props) {
     link.href = url;
     link.download = `crewvilla-${mode}-${new Date().toISOString().slice(0, 10)}.md`;
     link.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const toggleTask = (index: number) => setSelectedTasks((current) => {
@@ -201,13 +209,13 @@ export function AIAssistantPanel({ tasks, addTask, workspaceName }: Props) {
       </section>
 
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        {modes.map((item) => <button key={item.id} onClick={() => selectMode(item.id)} aria-pressed={mode === item.id} className={`rounded-2xl border p-3 text-left transition ${mode === item.id ? "border-[#173f2b] bg-[#173f2b] text-white shadow-md" : "border-black/[.08] bg-white hover:border-[#5e8a70]"}`}><div className="flex items-center gap-2 text-sm font-bold"><item.icon size={16} className={mode === item.id ? "text-[#c8f560]" : "text-[#397455]"} />{item.label}</div><div className={`mt-1 text-xs ${mode === item.id ? "text-white/60" : "text-[#68736b]"}`}>{item.description}</div></button>)}
+        {modes.map((item) => <button key={item.id} type="button" onClick={() => selectMode(item.id)} aria-pressed={mode === item.id} className={`rounded-2xl border p-3 text-left transition ${mode === item.id ? "border-[#173f2b] bg-[#173f2b] text-white shadow-md" : "border-black/[.08] bg-white hover:border-[#5e8a70]"}`}><div className="flex items-center gap-2 text-sm font-bold"><item.icon size={16} className={mode === item.id ? "text-[#c8f560]" : "text-[#397455]"} />{item.label}</div><div className={`mt-1 text-xs ${mode === item.id ? "text-white/60" : "text-[#68736b]"}`}>{item.description}</div></button>)}
       </div>
 
       {mode !== "tasks_summary" && <section className="rounded-[20px] border border-black/[.08] bg-white p-4">
         <div className="flex items-center justify-between gap-3"><div><label htmlFor="copilot-prompt" className="text-sm font-bold">What outcome do you need?</label><p className="mt-0.5 text-xs text-[#68736b]">Give Copilot the decision, feature, or company context—not just a topic.</p></div><Badge className="hidden bg-[#edf3e7] text-[#315e45] sm:inline-flex">{activeMode.label}</Badge></div>
         <textarea id="copilot-prompt" rows={3} className="mt-3 w-full resize-none rounded-2xl border border-black/10 bg-[#fbfaf5] p-3 text-sm leading-6 outline-none transition focus:border-[#4b7a5e]" placeholder={mode === "prd" ? "Describe the feature, target user, problem, and constraints…" : mode === "pitch" ? "Enter the company and the investor narrative you need…" : "Describe the decision, objective, and any constraints…"} value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter") void handleGenerate(); }} />
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3"><div className="flex flex-wrap gap-1.5">{quickPrompts[mode].map((suggestion) => <button key={suggestion} onClick={() => usePrompt(suggestion)} className="rounded-lg border border-black/[.08] bg-[#f6f5ef] px-2.5 py-1.5 text-xs font-medium text-[#405047] hover:border-[#6f9a80] hover:bg-[#edf3e7]">{suggestion}</button>)}</div><Button onClick={() => void handleGenerate()} disabled={loading || saving || !prompt.trim()}>{loading ? <Loader2 className="animate-spin" size={17} /> : <Send size={17} />} Generate</Button></div>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3"><div className="flex flex-wrap gap-1.5">{quickPrompts[mode].map((suggestion) => <button key={suggestion} type="button" onClick={() => usePrompt(suggestion)} className="rounded-lg border border-black/[.08] bg-[#f6f5ef] px-2.5 py-1.5 text-xs font-medium text-[#405047] hover:border-[#6f9a80] hover:bg-[#edf3e7]">{suggestion}</button>)}</div><Button onClick={() => void handleGenerate()} disabled={loading || saving || !prompt.trim()}>{loading ? <Loader2 className="animate-spin" size={17} /> : <Send size={17} />} Generate</Button></div>
         <p className="mt-2 text-right text-[10px] text-[#89928c]">Press ⌘/Ctrl + Enter to generate</p>
       </section>}
 

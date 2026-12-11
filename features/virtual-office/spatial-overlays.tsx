@@ -78,7 +78,8 @@ export function SpatialOverlays({ displayName }: { displayName: string }) {
     if (typeof window === "undefined") return;
     try {
       const saved = window.localStorage.getItem(`crewvilla-merged-prs:${activeWorkspaceId || "demo"}`);
-      setMergedPRs(saved ? (JSON.parse(saved) as string[]) : []);
+      const parsed = saved ? (JSON.parse(saved) as unknown) : [];
+      setMergedPRs(Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : []);
     } catch {
       setMergedPRs([]);
     }
@@ -308,6 +309,8 @@ export function SpatialOverlays({ displayName }: { displayName: string }) {
 
         {/* Quiet Mode Quick Toggle Button */}
         <button
+          type="button"
+          aria-pressed={isQuietMode}
           onClick={() => { toggleQuietMode(); playChime(); }}
           className={`ml-1.5 flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold transition cursor-pointer ${
             isQuietMode ? "bg-amber-400/20 text-amber-300 border border-amber-400/40" : "bg-white/10 text-white/70 hover:bg-white/20"

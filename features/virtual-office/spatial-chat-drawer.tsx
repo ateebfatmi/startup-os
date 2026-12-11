@@ -216,6 +216,7 @@ export function SpatialChatDrawer({
         <input
           ref={inputRef}
           type="text"
+          aria-label="Quick message input"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder={`Message #${activeChannel?.name || "general"}…`}

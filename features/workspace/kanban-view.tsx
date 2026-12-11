@@ -35,7 +35,7 @@ import {
 import { fetchWorkspaceMembers } from "./member-service";
 import type { WorkspaceMember } from "./invitations";
 import { hasSupabaseConfig } from "@/lib/supabase/client";
-import { DEMO_WORKSPACE } from "./workspace-service";
+import { isLocalWorkspaceId } from "./workspace-service";
 
 const COLUMN_CONFIG: { id: TaskDbStatus; title: string; style: string }[] = [
   { id: "todo", title: "Todo", style: "border-gray-200" },
@@ -261,7 +261,7 @@ export function KanbanView({
         <div>
           <div className="mb-2 flex items-center gap-2">
             <Badge className="bg-[#e0edbe] text-[#39571c]">TASK KANBAN</Badge>
-            {(!hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id) && (
+            {(!hasSupabaseConfig || isLocalWorkspaceId(workspaceId)) && (
               <Badge className="bg-[#ffeedd] text-[#a84b17]">Local Demo Data</Badge>
             )}
           </div>
@@ -271,7 +271,7 @@ export function KanbanView({
           </p>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => void reload()} disabled={loading}>
+          <Button variant="outline" size="sm" onClick={() => { setError(null); void reload(); }} disabled={loading}>
             <RefreshCw size={15} className={loading ? "animate-spin" : ""} /> Refresh
           </Button>
           <Button onClick={() => { setNewStatus("todo"); setNewProjectId(selectedProject !== "all" ? selectedProject : ""); setCreateModalOpen(true); }}>
@@ -773,11 +773,17 @@ export function KanbanView({
                     type="date"
                     aria-label="Due date"
                     value={activeTask.dueAt ? activeTask.dueAt.slice(0, 10) : ""}
-                    onChange={(e) =>
-                      void handleUpdateTaskFields(activeTask.id, {
-                        dueAt: e.target.value ? new Date(e.target.value).toISOString() : null,
-                      })
-                    }
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      if (!raw) {
+                        void handleUpdateTaskFields(activeTask.id, { dueAt: null });
+                        return;
+                      }
+                      const parsed = new Date(raw);
+                      if (!Number.isNaN(parsed.getTime())) {
+                        void handleUpdateTaskFields(activeTask.id, { dueAt: parsed.toISOString() });
+                      }
+                    }}
                     className="rounded-lg border border-black/15 bg-white px-2 py-1 outline-none font-semibold"
                   />
                 </label>
@@ -871,12 +877,13 @@ export function KanbanView({
               <form onSubmit={(e) => void handleAddComment(e)} className="flex gap-2 pt-2">
                 <input
                   required
+                  aria-label="Add a comment"
                   value={commentBody}
                   onChange={(e) => setCommentBody(e.target.value)}
                   placeholder="Add a comment…"
                   className="h-10 flex-1 rounded-xl border border-black/15 bg-white px-3 text-xs outline-none focus:border-[#173f2b]"
                 />
-                <Button type="submit" disabled={postingComment} size="sm" className="bg-[#173f2b] text-white">
+                <Button type="submit" disabled={postingComment || !commentBody.trim()} size="sm" className="bg-[#173f2b] text-white">
                   {postingComment ? <Loader2 className="animate-spin" size={14} /> : "Comment"}
                 </Button>
               </form>

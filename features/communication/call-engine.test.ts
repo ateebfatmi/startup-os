@@ -142,4 +142,34 @@ describe("CallEngine resilience", () => {
 
     await engine.leave();
   });
+
+  it("stops local media tracks and disconnects signaling even when leave signal fails", async () => {
+    const audioTrack = makeTrack("audio");
+    const getUserMedia = vi.fn(async () => makeStream([audioTrack]));
+    Object.defineProperty(globalThis, "navigator", {
+      value: { mediaDevices: { getUserMedia } },
+      configurable: true,
+    });
+    signaling.send = vi.fn(async (msg: SignalMessage) => {
+      if (msg.type === "leave") throw new Error("Signaling socket already closed");
+      sent.push(msg);
+    });
+
+    const engine = new CallEngine(
+      "room-3",
+      { id: "user-3", name: "Founder" },
+      signaling,
+      {
+        onParticipant: (p) => participants.set(p.id, p),
+        onParticipantChange: () => {},
+        onParticipantLeave: (id) => participants.delete(id),
+      },
+      [],
+    );
+
+    await engine.join(false);
+    await expect(engine.leave()).resolves.toBeUndefined();
+    expect(audioTrack.stop).toHaveBeenCalledTimes(1);
+    expect(signaling.disconnect).toHaveBeenCalledTimes(1);
+  });
 });

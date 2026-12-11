@@ -49,28 +49,42 @@ export function WhiteboardPanel({ workspaceId }: { workspaceId: string }) {
   useEffect(() => {
     let active = true;
     dirtyRef.current = false;
+    undoStack.current = [];
+    redoStack.current = [];
+    setHistoryCounts({ undo: 0, redo: 0 });
+    setSelectedId(null);
+    setConfirmClear(false);
+    setError(null);
+    setBoard(null);
+    setElements([]);
+    setStatus("Loading…");
     void loadWhiteboard(workspaceId).then((loaded) => {
       if (!active) return;
       setBoard(loaded); setElements(loaded.document.elements);
       clock.current = Math.max(0, ...loaded.document.elements.map((element) => element.clock)) + 1;
       channel.current = connectWhiteboardChannel(workspaceId, loaded.id, (operation) => {
+        if (!active) return;
         clock.current = Math.max(clock.current, operation.element.clock + 1);
         setElements((current) => mergeWhiteboardElement(current, operation.element));
         setStatus("Live update received");
       });
       setStatus("Live · saved");
-    }).catch((cause) => setError(cause instanceof Error ? cause.message : "Could not open whiteboard"));
+    }).catch((cause) => {
+      if (active) setError(cause instanceof Error ? cause.message : "Could not open whiteboard");
+    });
     return () => { active = false; channel.current?.close(); channel.current = null; };
   }, [workspaceId]);
 
   useEffect(() => {
     if (!board || !dirtyRef.current) return;
+    let active = true;
+    const targetBoard = board;
     const timer = window.setTimeout(() => {
-      void saveWhiteboard(workspaceId, { ...board, document: { version: 2, elements } })
-        .then(() => { dirtyRef.current = false; setStatus("Live · saved"); })
-        .catch((cause) => setError(cause instanceof Error ? cause.message : "Could not save whiteboard"));
+      void saveWhiteboard(workspaceId, { ...targetBoard, document: { version: 2, elements } })
+        .then(() => { if (active) { dirtyRef.current = false; setStatus("Live · saved"); } })
+        .catch((cause) => { if (active) setError(cause instanceof Error ? cause.message : "Could not save whiteboard"); });
     }, 500);
-    return () => window.clearTimeout(timer);
+    return () => { active = false; window.clearTimeout(timer); };
   }, [board, elements, workspaceId]);
 
   const renderCanvas = useCallback(() => {
@@ -199,7 +213,7 @@ export function WhiteboardPanel({ workspaceId }: { workspaceId: string }) {
     {error && <div className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</div>}
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-black/10 bg-white p-3 shadow-sm">
       <div className="flex flex-wrap gap-1"><ToolButton active={tool === "select"} onClick={() => setTool("select")} icon={MousePointer2}>Select</ToolButton><ToolButton active={tool === "draw"} onClick={() => setTool("draw")} icon={PenTool}>Draw</ToolButton><ToolButton active={tool === "erase"} onClick={() => setTool("erase")} icon={Eraser}>Erase</ToolButton><Button size="sm" variant="ghost" onClick={addNote}><StickyNote size={15} /> Note</Button><Button size="sm" variant="ghost" onClick={addText}><Type size={15} /> Text</Button><Button size="icon" variant="ghost" onClick={() => addShape("rectangle")} aria-label="Add rectangle"><Square size={16} /></Button><Button size="icon" variant="ghost" onClick={() => addShape("ellipse")} aria-label="Add ellipse"><Circle size={16} /></Button></div>
-      <div className="flex items-center gap-1">{COLORS.map((value) => <button key={value} aria-label={`Use ${value}`} onClick={() => setColor(value)} className={`h-5 w-5 rounded-full ${color === value ? "ring-2 ring-offset-1" : ""}`} style={{ background: value }} />)}<select aria-label="Pen size" value={penSize} onChange={(event) => setPenSize(Number(event.target.value))} className="ml-1 rounded-lg border border-black/10 p-1 text-xs"><option value={2}>2px</option><option value={4}>4px</option><option value={8}>8px</option><option value={14}>14px</option></select></div>
+      <div className="flex items-center gap-1">{COLORS.map((value) => <button key={value} type="button" aria-label={`Use ${value}`} aria-pressed={color === value} onClick={() => setColor(value)} className={`h-5 w-5 rounded-full ${color === value ? "ring-2 ring-offset-1" : ""}`} style={{ background: value }} />)}<select aria-label="Pen size" value={penSize} onChange={(event) => setPenSize(Number(event.target.value))} className="ml-1 rounded-lg border border-black/10 p-1 text-xs"><option value={2}>2px</option><option value={4}>4px</option><option value={8}>8px</option><option value={14}>14px</option></select></div>
       <div className="flex items-center gap-1"><Button size="icon" variant="ghost" onClick={undo} disabled={historyCounts.undo === 0} aria-label="Undo" title="Undo (Cmd/Ctrl+Z)"><Undo2 size={16} /></Button><Button size="icon" variant="ghost" onClick={redo} disabled={historyCounts.redo === 0} aria-label="Redo" title="Redo (Cmd/Ctrl+Shift+Z)"><Redo2 size={16} /></Button>{confirmClear ? (<div className="flex items-center gap-1 rounded-xl bg-red-50 px-2 py-1 text-xs"><button type="button" onClick={() => setConfirmClear(false)} className="px-1.5 font-semibold text-[#68736b] hover:text-[#17211b] cursor-pointer">Cancel</button><button type="button" onClick={clear} className="rounded-lg bg-[#b64b3e] px-2 py-0.5 font-bold text-white hover:bg-[#9f3f34] cursor-pointer">Clear</button></div>) : (<Button size="icon" variant="ghost" onClick={() => visibleElements.length > 0 && setConfirmClear(true)} disabled={visibleElements.length === 0} aria-label="Clear board" title="Clear board"><RotateCcw size={16} /></Button>)}<Button size="icon" variant="ghost" onClick={exportImage} aria-label="Export board" title="Export PNG"><Download size={16} /></Button></div>
     </div>
     <div ref={boardAreaRef} className="relative aspect-[9/5] w-full overflow-hidden rounded-2xl border border-black/10 bg-[#f7f0dd] grid-noise shadow-inner">
@@ -220,6 +234,6 @@ function BoardObject({ element, tool, selected, onSelect, onMove, onText, onDele
   const style = { left: `${element.x / WIDTH * 100}%`, top: `${element.y / HEIGHT * 100}%`, width: `${element.width / WIDTH * 100}%`, height: `${element.height / HEIGHT * 100}%`, color: element.color };
   return <motion.div drag={tool !== "erase"} dragMomentum={false} onPointerDown={(event) => { event.stopPropagation(); if (tool === "erase") { onDelete(); return; } onSelect(); }} onDragEnd={(_, info) => onMove(info.offset)} className={`group absolute z-10 touch-none ${tool === "erase" ? "cursor-cell hover:opacity-65" : ""} ${selected ? "ring-2 ring-[#173f2b] ring-offset-2" : ""}`} style={style}>
     {element.type === "shape" ? <div className={`h-full w-full border-4 ${element.shape === "ellipse" ? "rounded-full" : "rounded-lg"}`} style={{ borderColor: element.color }} /> : <textarea aria-label={element.type === "note" ? "Sticky note" : "Whiteboard text"} value={text} onChange={(event) => setText(event.target.value)} onBlur={() => { if (text !== element.text) onText(text); }} className={`h-full w-full resize-none bg-transparent p-3 outline-none ${element.type === "note" ? "rounded-md font-semibold shadow-lg" : "font-bold"}`} style={{ background: element.type === "note" ? element.color : "transparent", color: element.type === "note" ? "#173f2b" : element.color, fontSize: element.type === "text" ? `${element.size}px` : undefined }} />}
-    {selected && <button aria-label="Delete selected element" onClick={(event) => { event.stopPropagation(); onDelete(); }} className="absolute -right-3 -top-3 grid h-7 w-7 place-items-center rounded-full bg-[#a94135] text-white shadow"><Plus size={14} className="rotate-45" /></button>}
+    {selected && <button type="button" aria-label="Delete selected element" onClick={(event) => { event.stopPropagation(); onDelete(); }} className="absolute -right-3 -top-3 grid h-7 w-7 place-items-center rounded-full bg-[#a94135] text-white shadow"><Plus size={14} className="rotate-45" /></button>}
   </motion.div>;
 }

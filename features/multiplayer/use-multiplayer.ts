@@ -26,12 +26,23 @@ function getSavedOutfitColor(): string | null {
 }
 
 function getSessionIdentity() {
-  const storedId = window.sessionStorage.getItem("crewvilla-player-id");
-  const id = storedId ?? crypto.randomUUID();
-  if (!storedId) window.sessionStorage.setItem("crewvilla-player-id", id);
+  let id: string | null = null;
+  try {
+    const storedId = window.sessionStorage.getItem("crewvilla-player-id");
+    id = storedId ?? crypto.randomUUID();
+    if (!storedId) window.sessionStorage.setItem("crewvilla-player-id", id);
+  } catch {
+    id = crypto.randomUUID();
+  }
   const colorIndex = Array.from(id).reduce((total, char) => total + char.charCodeAt(0), 0) % AVATAR_COLORS.length;
   const color = getSavedOutfitColor() ?? AVATAR_COLORS[colorIndex];
-  return { id, name: window.localStorage.getItem("crewvilla-display-name") || "Teammate", color };
+  let displayName = "Teammate";
+  try {
+    displayName = window.localStorage.getItem("crewvilla-display-name") || "Teammate";
+  } catch {
+    // Ignore storage access errors in private contexts
+  }
+  return { id, name: displayName, color };
 }
 
 export function useMultiplayer(workspaceId: string) {
@@ -73,7 +84,7 @@ export function useMultiplayer(workspaceId: string) {
       },
     }).then(() => {
       if (!disposed) void transport.publish(useOfficeStore.getState().player);
-    });
+    }).catch(() => {});
 
     const publishTimer = window.setInterval(() => {
       const current = useOfficeStore.getState().player;

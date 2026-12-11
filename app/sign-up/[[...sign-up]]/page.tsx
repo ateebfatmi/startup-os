@@ -63,6 +63,7 @@ export default function SignUpPage() {
                       <strong>Shields DOWN</strong> for this site.
                     </p>
                     <button
+                      type="button"
                       onClick={() => window.location.reload()}
                       className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-amber-200/80 px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-300 transition-colors"
                     >

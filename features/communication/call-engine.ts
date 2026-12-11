@@ -105,8 +105,13 @@ export class CallEngine {
   }
 
   async leave() {
-    if (this.active) await this.send("leave");
+    const wasActive = this.active;
     this.active = false;
+    try {
+      if (wasActive) await this.send("leave");
+    } catch {
+      // Ignore signaling errors during disconnect so media & peer cleanup always completes
+    }
     this.peers.forEach((peer) => peer.close());
     this.peers.clear();
     this.names.clear();
@@ -116,7 +121,11 @@ export class CallEngine {
     this.localStream?.getTracks().forEach((track) => track.stop());
     this.localStream = null;
     this.cameraTrack = null;
-    await this.signaling.disconnect();
+    try {
+      await this.signaling.disconnect();
+    } catch {
+      // Ignore transport close errors after peer/media teardown
+    }
   }
 
   private makeLocalParticipant(): CallParticipant {
@@ -158,13 +167,21 @@ export class CallEngine {
       this.events.onParticipantChange(message.sourceId, { microphoneEnabled: Boolean(state.microphoneEnabled), cameraEnabled: Boolean(state.cameraEnabled), screenSharing: Boolean(state.screenSharing) });
       if (this.identity.id < message.sourceId && peer.signalingState === "stable") await this.createOffer(message.sourceId, peer);
     } else if (message.type === "offer" && message.payload) {
-      await peer.setRemoteDescription(message.payload as RTCSessionDescriptionInit);
-      await this.flushCandidates(message.sourceId, peer);
-      await peer.setLocalDescription(await peer.createAnswer());
-      await this.send("answer", message.sourceId, peer.localDescription);
+      try {
+        await peer.setRemoteDescription(message.payload as RTCSessionDescriptionInit);
+        await this.flushCandidates(message.sourceId, peer);
+        await peer.setLocalDescription(await peer.createAnswer());
+        await this.send("answer", message.sourceId, peer.localDescription);
+      } catch {
+        // Ignore superseded SDP negotiation errors
+      }
     } else if (message.type === "answer" && message.payload) {
-      await peer.setRemoteDescription(message.payload as RTCSessionDescriptionInit);
-      await this.flushCandidates(message.sourceId, peer);
+      try {
+        await peer.setRemoteDescription(message.payload as RTCSessionDescriptionInit);
+        await this.flushCandidates(message.sourceId, peer);
+      } catch {
+        // Ignore stale answer from closed/renegotiating peer
+      }
     } else if (message.type === "ice" && message.payload) {
       if (!peer.remoteDescription) {
         this.pendingCandidates.set(message.sourceId, [...(this.pendingCandidates.get(message.sourceId) ?? []), message.payload as RTCIceCandidateInit]);

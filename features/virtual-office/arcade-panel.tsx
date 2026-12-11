@@ -10,12 +10,13 @@ let retroAudioCtx: AudioContext | null = null;
 function playRetroTone(freq: number, type: OscillatorType = "square", duration = 0.08) {
   if (typeof window === "undefined" || isSfxMuted()) return;
   try {
+    if (retroAudioCtx && retroAudioCtx.state === "closed") retroAudioCtx = null;
     if (!retroAudioCtx) {
       const AudioContextClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (AudioContextClass) retroAudioCtx = new AudioContextClass();
     }
     if (!retroAudioCtx) return;
-    if (retroAudioCtx.state === "suspended") void retroAudioCtx.resume();
+    if (retroAudioCtx.state === "suspended") void retroAudioCtx.resume().catch(() => {});
     const osc = retroAudioCtx.createOscillator();
     const gain = retroAudioCtx.createGain();
     osc.type = type;
@@ -60,6 +61,8 @@ export function ArcadePanel() {
         <div className="flex items-center gap-2">
           <div className="flex rounded-xl bg-black/40 p-1 border border-white/10">
             <button
+              type="button"
+              aria-pressed={activeTab === "2048"}
               onClick={() => { setActiveTab("2048"); playSlideClick(); }}
               className={`rounded-lg px-3 py-1 text-xs font-bold transition cursor-pointer ${
                 activeTab === "2048" ? "bg-[#c8f560] text-[#121c17] shadow-sm" : "text-white/70 hover:text-white"
@@ -68,6 +71,8 @@ export function ArcadePanel() {
               2048 Studio
             </button>
             <button
+              type="button"
+              aria-pressed={activeTab === "snake"}
               onClick={() => { setActiveTab("snake"); playSlideClick(); }}
               className={`rounded-lg px-3 py-1 text-xs font-bold transition cursor-pointer ${
                 activeTab === "snake" ? "bg-[#c8f560] text-[#121c17] shadow-sm" : "text-white/70 hover:text-white"
@@ -78,6 +83,9 @@ export function ArcadePanel() {
           </div>
 
           <button
+            type="button"
+            aria-pressed={soundEnabled}
+            aria-label={soundEnabled ? "Mute Arcade SFX" : "Unmute Arcade SFX"}
             onClick={() => setSoundEnabled((v) => !v)}
             className="grid h-8 w-8 place-items-center rounded-lg bg-black/40 text-white/70 hover:text-white border border-white/10 transition cursor-pointer"
             title={soundEnabled ? "Mute Arcade SFX" : "Unmute Arcade SFX"}
