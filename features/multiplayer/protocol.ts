@@ -14,7 +14,7 @@ export function isPlayerSnapshot(value: unknown): value is PlayerSnapshot {
   const snapshot = value as Partial<PlayerSnapshot>;
   return (
     typeof snapshot.id === "string" && snapshot.id.length >= 4 && snapshot.id.length <= 100 &&
-    typeof snapshot.name === "string" && snapshot.name.length >= 1 && snapshot.name.length <= MAX_NAME_LENGTH &&
+    typeof snapshot.name === "string" && snapshot.name.trim().length >= 1 && snapshot.name.length <= MAX_NAME_LENGTH &&
     typeof snapshot.x === "number" && Number.isFinite(snapshot.x) && snapshot.x >= OFFICE_BOUNDS.minX && snapshot.x <= OFFICE_BOUNDS.maxX &&
     typeof snapshot.z === "number" && Number.isFinite(snapshot.z) && snapshot.z >= OFFICE_BOUNDS.minZ && snapshot.z <= OFFICE_BOUNDS.maxZ &&
     typeof snapshot.rotation === "number" && Number.isFinite(snapshot.rotation) && Math.abs(snapshot.rotation) <= Math.PI * 4 &&
@@ -28,7 +28,7 @@ export function isPlayerSnapshot(value: unknown): value is PlayerSnapshot {
 export function normalizeSnapshot(snapshot: PlayerSnapshot): PlayerSnapshot {
   return {
     ...snapshot,
-    name: snapshot.name.trim().slice(0, MAX_NAME_LENGTH),
+    name: snapshot.name.trim().slice(0, MAX_NAME_LENGTH) || "Teammate",
     x: Math.max(OFFICE_BOUNDS.minX, Math.min(OFFICE_BOUNDS.maxX, snapshot.x)),
     z: Math.max(OFFICE_BOUNDS.minZ, Math.min(OFFICE_BOUNDS.maxZ, snapshot.z)),
     rotation: Math.atan2(Math.sin(snapshot.rotation), Math.cos(snapshot.rotation)),

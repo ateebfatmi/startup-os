@@ -81,6 +81,11 @@ test.describe("Workspace Invitations & Member Administration E2E", () => {
     await peerRoleSelect.selectOption("admin");
     await expect(peerRoleSelect).toHaveValue("admin");
 
+    const removeBtn = page.getByRole("button", { name: /^Remove .+ from workspace$/ }).last();
+    await removeBtn.click();
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(page.getByRole("button", { name: /^Remove .+ from workspace$/ }).last()).toBeVisible();
+
     await page.getByRole("button", { name: "Invite teammate" }).click();
     const revokeTarget = `revoke-${Date.now()}@company.com`;
     await page.getByPlaceholder("colleague@company.com").fill(revokeTarget);

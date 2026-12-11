@@ -506,6 +506,7 @@ function Topbar({ view, onMenu, onHelp, displayName, onNavigate, onOpenAvatarCus
     { id: "cmd-copilot", label: "Ask AI Startup Copilot", hint: "Action", run: () => useOfficeStore.getState().openPanel("ai_assistant") },
     { id: "cmd-focus", label: "Open Focus Sprint Pod", hint: "Action", run: () => { useOfficeStore.getState().openPanel("focus"); playChime(); } },
     { id: "cmd-whiteboard", label: "Open Spatial Whiteboard", hint: "Action", run: () => { useOfficeStore.getState().openPanel("whiteboard"); playChime(); } },
+    { id: "cmd-arcade", label: "Open Breakroom Arcade", hint: "Action", run: () => { onNavigate("office"); useOfficeStore.getState().openPanel("arcade"); playChime(); } },
     { id: "cmd-spotlight", label: "Walk to Town Hall Spotlight", hint: "Office", run: () => { onNavigate("office"); useOfficeStore.getState().setClickTarget({ x: -7.5, z: -2.8 }); playChime(); } },
     { id: "cmd-respawn", label: "Respawn at Reception", hint: "Office", run: () => { onNavigate("office"); useOfficeStore.getState().setClickTarget(null); useOfficeStore.getState().setIsSitting(false); useOfficeStore.getState().setPlayerTransform(0, 4.8, Math.PI); playChime(); } },
     { id: "cmd-mapmaker", label: "Toggle Office Build Mode", hint: "Action", run: () => { onNavigate("office"); useOfficeStore.getState().toggleMapmaker(); playSlideClick(); } },

@@ -14,7 +14,7 @@ import { AITeammateAvatars, AI_TEAMMATES } from "./ai-teammates";
 import { OFFICE_THEME_PALETTES } from "./office-design";
 import { OFFICE_OBJECT_CATALOG, officeObjectCollider, type OfficeObject } from "./office-object-catalog";
 import { createOfficeObject, deleteOfficeObject, updateOfficeObjectTransform } from "@/features/workspace/office-object-service";
-import { DEMO_WORKSPACE } from "@/features/workspace/workspace-service";
+import { isLocalWorkspaceId } from "@/features/workspace/workspace-service";
 import { AvatarModel } from "./avatar-model";
 import { hasSupabaseConfig } from "@/lib/supabase/client";
 import { SpriteLabel } from "./sprite-label";
@@ -30,7 +30,7 @@ import {
 
 const keys = new Set<string>();
 const activeDemoTeammates = (workspaceId: string | null) =>
-  !hasSupabaseConfig || workspaceId === DEMO_WORKSPACE.id ? Object.values(AI_TEAMMATES) : [];
+  !hasSupabaseConfig || !workspaceId || isLocalWorkspaceId(workspaceId) ? Object.values(AI_TEAMMATES) : [];
 export const localAvatarPosition = new THREE.Vector2(0, 4.8);
 
 function sitOnSeat(event: { stopPropagation: () => void }, setIsSitting: (sitting: boolean) => void) {
@@ -75,6 +75,11 @@ export function OfficeCanvas() {
   const avatarAssetReady = useOfficeStore((state) => state.avatarAssetReady);
   const qualityMode = useOfficeStore((state) => state.qualityMode);
   const activePanel = useOfficeStore((state) => state.activePanel);
+  const setViewMode = useOfficeStore((state) => state.setViewMode);
+  const [contextLost, setContextLost] = useState(false);
+  const glCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => () => glCleanupRef.current?.(), []);
 
   // Dynamic Lighting Themes
   const lighting = useMemo(() => {
@@ -161,6 +166,23 @@ export function OfficeCanvas() {
       shadows={qualityMode === "high"}
       style={{ width: "100%", height: "100%" }}
       gl={{ antialias: qualityMode === "high", powerPreference: "high-performance" }}
+      onCreated={({ gl }) => {
+        glCleanupRef.current?.();
+        const canvas = gl.domElement;
+        const onLost = (event: Event) => {
+          event.preventDefault();
+          setContextLost(true);
+        };
+        const onRestored = () => {
+          setContextLost(false);
+        };
+        canvas.addEventListener("webglcontextlost", onLost);
+        canvas.addEventListener("webglcontextrestored", onRestored);
+        glCleanupRef.current = () => {
+          canvas.removeEventListener("webglcontextlost", onLost);
+          canvas.removeEventListener("webglcontextrestored", onRestored);
+        };
+      }}
     >
       <color attach="background" args={[lighting.canvasBg]} />
       <OrthographicCamera
@@ -216,6 +238,21 @@ export function OfficeCanvas() {
       <RemotePlayers />
       <FrameMetrics />
       </Canvas>
+      {contextLost && (
+        <div role="alert" className="absolute inset-0 z-30 grid place-items-center bg-[#f4f1e8]/95 p-6 text-center text-[#17211b]">
+          <div className="max-w-sm space-y-3 rounded-2xl border border-black/10 bg-white p-5 shadow-panel">
+            <h2 className="text-base font-bold">3D view paused by browser graphics</h2>
+            <p className="text-xs leading-5 text-[#68736b]">Your WebGL graphics context was interrupted. Switch to the interactive 2D floor plan or wait for recovery.</p>
+            <button
+              type="button"
+              onClick={() => setViewMode("2d")}
+              className="rounded-xl bg-[#173f2b] px-4 py-2 text-xs font-semibold text-[#c8f560] hover:bg-[#20573c]"
+            >
+              Switch to 2D Map
+            </button>
+          </div>
+        </div>
+      )}
       <TouchControls />
     </div>
   );
@@ -1217,7 +1254,7 @@ function OfficeEnvironment() {
     <group>
       <Floor />
       {design.terraceEnabled && <PenthouseTerrace />}
-      {(!hasSupabaseConfig || activeWorkspaceId === DEMO_WORKSPACE.id) && <AITeammateAvatars />}
+      {(!hasSupabaseConfig || !activeWorkspaceId || isLocalWorkspaceId(activeWorkspaceId)) && <AITeammateAvatars />}
       <ProximityAudioBeams />
       <EmoteParticleManager />
 

@@ -324,6 +324,7 @@ function Game2048({ soundEnabled }: { soundEnabled: boolean }) {
         </div>
 
         <button
+          type="button"
           onClick={handleRestart}
           className="flex items-center gap-1.5 rounded-xl bg-white/10 hover:bg-white/20 px-3 py-2 text-xs font-bold transition text-white cursor-pointer"
         >
@@ -356,6 +357,7 @@ function Game2048({ soundEnabled }: { soundEnabled: boolean }) {
             <span className="text-2xl font-black text-red-400 uppercase tracking-widest">GAME OVER</span>
             <p className="text-xs text-white/70">No more valid moves remaining!</p>
             <button
+              type="button"
               onClick={handleRestart}
               className="mt-2 rounded-xl bg-[#c8f560] text-[#121c17] px-4 py-2 text-xs font-black uppercase tracking-wider hover:bg-[#d8ff7a] transition cursor-pointer"
             >
@@ -375,6 +377,8 @@ function Game2048({ soundEnabled }: { soundEnabled: boolean }) {
       {/* On-screen Directional Touch Controls for mobile/mouse */}
       <div className="flex flex-col items-center gap-1 pt-1">
         <button
+          type="button"
+          aria-label="Slide tiles up"
           onClick={() => handleMove("up")}
           className="h-9 w-12 rounded-lg bg-black/30 border border-white/10 hover:bg-black/50 text-xs font-bold text-white/80 transition"
         >
@@ -382,18 +386,24 @@ function Game2048({ soundEnabled }: { soundEnabled: boolean }) {
         </button>
         <div className="flex gap-1">
           <button
+            type="button"
+            aria-label="Slide tiles left"
             onClick={() => handleMove("left")}
             className="h-9 w-12 rounded-lg bg-black/30 border border-white/10 hover:bg-black/50 text-xs font-bold text-white/80 transition"
           >
             ◀
           </button>
           <button
+            type="button"
+            aria-label="Slide tiles down"
             onClick={() => handleMove("down")}
             className="h-9 w-12 rounded-lg bg-black/30 border border-white/10 hover:bg-black/50 text-xs font-bold text-white/80 transition"
           >
             ▼
           </button>
           <button
+            type="button"
+            aria-label="Slide tiles right"
             onClick={() => handleMove("right")}
             className="h-9 w-12 rounded-lg bg-black/30 border border-white/10 hover:bg-black/50 text-xs font-bold text-white/80 transition"
           >
@@ -551,6 +561,7 @@ function RetroSnakeGame({ soundEnabled }: { soundEnabled: boolean }) {
         </div>
 
         <button
+          type="button"
           onClick={resetGame}
           className="flex items-center gap-1.5 rounded-xl bg-white/10 hover:bg-white/20 px-3 py-2 text-xs font-bold transition text-white cursor-pointer"
         >
@@ -603,6 +614,7 @@ function RetroSnakeGame({ soundEnabled }: { soundEnabled: boolean }) {
             <span className="text-2xl font-black text-red-400 uppercase tracking-widest">CRASH!</span>
             <p className="text-xs text-white/70">Final Score: {score}</p>
             <button
+              type="button"
               onClick={resetGame}
               className="mt-2 rounded-xl bg-[#c8f560] text-[#121c17] px-4 py-2 text-xs font-black uppercase tracking-wider hover:bg-[#d8ff7a] transition cursor-pointer"
             >
@@ -615,6 +627,8 @@ function RetroSnakeGame({ soundEnabled }: { soundEnabled: boolean }) {
       {/* Snake Touch Controls */}
       <div className="flex flex-col items-center gap-1 pt-1">
         <button
+          type="button"
+          aria-label="Steer snake up"
           onClick={() => { if (directionRef.current.y === 0) setDirection({ x: 0, y: -1 }); }}
           className="h-8 w-12 rounded-lg bg-black/30 border border-white/10 hover:bg-black/50 text-xs font-bold text-white/80 transition"
         >
@@ -622,18 +636,24 @@ function RetroSnakeGame({ soundEnabled }: { soundEnabled: boolean }) {
         </button>
         <div className="flex gap-1">
           <button
+            type="button"
+            aria-label="Steer snake left"
             onClick={() => { if (directionRef.current.x === 0) setDirection({ x: -1, y: 0 }); }}
             className="h-8 w-12 rounded-lg bg-black/30 border border-white/10 hover:bg-black/50 text-xs font-bold text-white/80 transition"
           >
             ◀
           </button>
           <button
+            type="button"
+            aria-label="Steer snake down"
             onClick={() => { if (directionRef.current.y === 0) setDirection({ x: 0, y: 1 }); }}
             className="h-8 w-12 rounded-lg bg-black/30 border border-white/10 hover:bg-black/50 text-xs font-bold text-white/80 transition"
           >
             ▼
           </button>
           <button
+            type="button"
+            aria-label="Steer snake right"
             onClick={() => { if (directionRef.current.x === 0) setDirection({ x: 1, y: 0 }); }}
             className="h-8 w-12 rounded-lg bg-black/30 border border-white/10 hover:bg-black/50 text-xs font-bold text-white/80 transition"
           >

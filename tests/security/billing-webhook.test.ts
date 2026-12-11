@@ -49,5 +49,19 @@ describe("Stripe webhook acknowledgment", () => {
     expect(stripe.upsert).toHaveBeenCalledWith(expect.objectContaining({
       status: "cancelled", stripe_customer_id: "cus_test", current_period_end: null,
     }));
+
+    stripe.constructEvent.mockReturnValueOnce({
+      id: "evt_weird_plan",
+      type: "customer.subscription.updated",
+      data: { object: {
+        id: "sub_test", metadata: { workspaceId: "workspace-a", plan: "enterprise-legacy" },
+        customer: "cus_str", status: "active", items: { data: [] },
+        cancel_at_period_end: false,
+      } },
+    });
+    expect((await POST(request())).status).toBe(200);
+    expect(stripe.upsert).toHaveBeenLastCalledWith(expect.objectContaining({
+      plan: "pro", status: "active", stripe_customer_id: "cus_str",
+    }));
   });
 });

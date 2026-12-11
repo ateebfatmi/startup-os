@@ -18,6 +18,7 @@ describe("multiplayer protocol", () => {
     expect(isPlayerSnapshot({ ...snapshot, x: 100 })).toBe(false);
     expect(isPlayerSnapshot({ ...snapshot, color: "red" })).toBe(false);
     expect(isPlayerSnapshot({ ...snapshot, roomId: "not-a-real-room" })).toBe(false);
+    expect(isPlayerSnapshot({ ...snapshot, name: "   " })).toBe(false);
     expect(isPlayerSnapshot({ ...snapshot, roomId: "conference-room" })).toBe(true);
   });
 
@@ -25,6 +26,7 @@ describe("multiplayer protocol", () => {
     const normalized = normalizeSnapshot({ ...snapshot, name: "  Teammate  ", rotation: Math.PI * 3 });
     expect(normalized.name).toBe("Teammate");
     expect(normalized.rotation).toBeCloseTo(Math.PI);
+    expect(normalizeSnapshot({ ...snapshot, name: "   " }).name).toBe("Teammate");
   });
 
   it("rate limits stationary snapshots by ignoring insignificant change", () => {

@@ -195,6 +195,9 @@ test.describe("Projects & Task Management E2E", () => {
   });
 
   test("isolates whiteboard undo history across workspaces and verifies accessible quick chat & overview stats", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (err) => errors.push(err.message));
+
     await page.goto("/office");
     await page.getByRole("button", { name: "Whiteboard" }).click();
     await page.getByRole("button", { name: "Note" }).click();
@@ -210,7 +213,7 @@ test.describe("Projects & Task Management E2E", () => {
     await page.getByRole("button", { name: "Whiteboard" }).click();
     await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
 
-    // Quick Chat & Quiet Mode accessible controls in Office view
+    // Quick Chat, Quiet Mode, View Mode, and Quality toggles in Office view
     await page.getByRole("button", { name: /^Office$/ }).click();
     await page.getByRole("button", { name: "Open office chat" }).click();
     const quickChat = page.getByRole("region", { name: "Quick office chat" });
@@ -221,5 +224,21 @@ test.describe("Projects & Task Management E2E", () => {
     await expect(quietBtn).toHaveAttribute("aria-pressed", "false");
     await quietBtn.click();
     await expect(quietBtn).toHaveAttribute("aria-pressed", "true");
+
+    const toggleViewBtn = page.getByRole("button", { name: /Switch to 3D|Switch to 2D/i });
+    const was3dPressed = await toggleViewBtn.getAttribute("aria-pressed");
+    await toggleViewBtn.click();
+    await expect(toggleViewBtn).toHaveAttribute("aria-pressed", was3dPressed === "true" ? "false" : "true");
+
+    const qualityBtn = page.getByRole("button", { name: "Toggle 3D graphics quality" });
+    await expect(qualityBtn).toBeVisible();
+    const beforeQuality = await qualityBtn.getAttribute("aria-pressed");
+    await qualityBtn.click();
+    await expect(qualityBtn).toHaveAttribute("aria-pressed", beforeQuality === "true" ? "false" : "true");
+
+    await toggleViewBtn.click();
+    await expect(toggleViewBtn).toHaveAttribute("aria-pressed", was3dPressed ?? "false");
+
+    expect(errors).toEqual([]);
   });
 });

@@ -21,7 +21,13 @@ export async function POST(request: Request) {
     if (workspaceId) {
       const item = subscription.items.data[0];
       const priceId = item?.price?.id;
-      const plan = subscription.metadata.plan || (priceId === process.env.STRIPE_BUSINESS_PRICE_ID ? "business" : "pro");
+      const rawPlan = subscription.metadata.plan;
+      const businessPriceId = process.env.STRIPE_BUSINESS_PRICE_ID;
+      const plan = rawPlan === "pro" || rawPlan === "business"
+        ? rawPlan
+        : priceId && businessPriceId && priceId === businessPriceId
+        ? "business"
+        : "pro";
       const currentPeriodEnd =
         typeof item?.current_period_end === "number" && Number.isFinite(item.current_period_end)
           ? new Date(item.current_period_end * 1000).toISOString()

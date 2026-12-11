@@ -177,7 +177,9 @@ export function ChatView({
           ? { ...msg, reactions: computeNextReactions(msg.reactions, emoji, actor) }
           : msg
       );
-      void toggleWorkspaceReaction(workspaceId, next, messageId, emoji, actor);
+      void toggleWorkspaceReaction(workspaceId, next, messageId, emoji, actor).catch((error) => {
+        setChatError(error instanceof Error ? error.message : "Failed to update reaction.");
+      });
       return next;
     });
   };
@@ -192,11 +194,16 @@ export function ChatView({
     setNewChannelDesc("");
     setNewChannelPrivate(false);
     setNewChannelOpen(false);
+    setChatError(null);
 
-    void createWorkspaceChannel(workspaceId, { name: slug, description, isPrivate }).then((channel) => {
-      setChannels((prev) => (prev.some((c) => c.id === channel.id) ? prev : [...prev, channel]));
-      setActiveTarget({ kind: "channel", id: channel.id });
-    });
+    void createWorkspaceChannel(workspaceId, { name: slug, description, isPrivate })
+      .then((channel) => {
+        setChannels((prev) => (prev.some((c) => c.id === channel.id) ? prev : [...prev, channel]));
+        setActiveTarget({ kind: "channel", id: channel.id });
+      })
+      .catch((error) => {
+        setChatError(error instanceof Error ? error.message : "Failed to create channel.");
+      });
   };
 
   return (
@@ -223,6 +230,7 @@ export function ChatView({
           <div className="flex items-center gap-1.5 rounded-xl border border-black/10 bg-white px-2.5 py-1.5">
             <Search size={13} className="text-[#68736b]" />
             <input
+              aria-label="Find channel or contact"
               value={channelQuery}
               onChange={(e) => setChannelQuery(e.target.value)}
               placeholder="Find channel…"
@@ -239,6 +247,7 @@ export function ChatView({
             const isActive = activeTarget.kind === "channel" && channel.id === activeChannel?.id;
             return (
               <button
+                type="button"
                 key={channel.id}
                 onClick={() => { setActiveTarget({ kind: "channel", id: channel.id }); setMobileSidebarOpen(false); }}
                 className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold transition cursor-pointer text-left ${
@@ -262,6 +271,7 @@ export function ChatView({
                 const isActive = activeTarget.kind === "dm" && activeContact?.id === contact.id;
                 return (
                   <button
+                    type="button"
                     key={contact.id}
                     onClick={() => { setActiveTarget({ kind: "dm", id: contact.id }); setMobileSidebarOpen(false); }}
                     className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-semibold transition cursor-pointer text-left ${

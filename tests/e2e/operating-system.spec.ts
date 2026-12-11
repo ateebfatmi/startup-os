@@ -143,3 +143,31 @@ test("handles notification mark-all-read, chat search empty state, and whiteboar
   await page.getByLabel("Sticky note").click();
   await expect(page.getByLabel("Sticky note")).toHaveCount(0);
 });
+
+test("creates a custom channel in Messages and interacts with Breakroom Arcade", async ({ page }) => {
+  await page.goto("/office");
+
+  await page.getByRole("button", { name: "Messages" }).click();
+  await page.getByRole("button", { name: "New channel" }).click();
+  const channelModal = page.getByRole("dialog", { name: "Create a team channel" });
+  await channelModal.getByPlaceholder("e.g. launch-ops").fill("Growth Ops");
+  await channelModal.getByRole("button", { name: "Create Channel" }).click();
+  await expect(page.getByRole("button", { name: "growth-ops" })).toBeVisible();
+
+  await page.getByLabel(/Message #growth-ops/).fill("Launch checklist complete");
+  await page.getByLabel(/Message #growth-ops/).press("Enter");
+  await expect(page.getByText("Launch checklist complete")).toBeVisible();
+
+  // Open Breakroom Arcade via Command Palette and verify 2048 & Snake accessible controls
+  await page.getByRole("button", { name: "Search workspace" }).click();
+  const palette = page.getByRole("dialog", { name: "Search workspace" });
+  await palette.getByRole("textbox", { name: "Search destinations" }).fill("Breakroom Arcade");
+  await palette.getByRole("button", { name: /Open Breakroom Arcade/ }).click();
+
+  const arcadeDialog = page.getByRole("dialog", { name: "Breakroom Arcade Station" });
+  await expect(arcadeDialog.getByRole("button", { name: "Slide tiles up" })).toBeVisible();
+  await arcadeDialog.getByRole("button", { name: "Slide tiles up" }).click();
+  await arcadeDialog.getByRole("button", { name: /Retro Snake/i }).click();
+  await expect(arcadeDialog.getByRole("button", { name: "Steer snake right" })).toBeVisible();
+  await arcadeDialog.getByRole("button", { name: "Close dialog" }).click();
+});

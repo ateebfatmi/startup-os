@@ -321,6 +321,7 @@ export function AITeammateDialog() {
       >
         <div className="flex items-center gap-2 rounded-xl border border-black/15 bg-[#fbf9f4] px-3 py-2 focus-within:border-[#173f2b] focus-within:ring-1 focus-within:ring-[#173f2b]">
           <input
+            aria-label={`Ask ${config.name} a question`}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder={`Ask ${config.name} a question…`}

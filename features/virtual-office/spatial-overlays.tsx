@@ -218,20 +218,9 @@ export function SpatialOverlays({ displayName }: { displayName: string }) {
 
   return (
     <>
-      {/* 1. Gather.town Top Audio Perimeter HUD (Private Space / Proximity Audio / Spotlight / Quiet Mode) */}
-      {screenShareError && (
-        <div className="absolute top-14 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full border border-red-400/30 bg-[#2d1616]/95 px-4 py-1.5 text-xs text-red-100 shadow-lg backdrop-blur-md">
-          <span>{screenShareError}</span>
-          <button
-            type="button"
-            onClick={() => setScreenShareError(null)}
-            className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold hover:bg-white/20 cursor-pointer"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
-      <div className="absolute top-3.5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-white/10 px-4 py-1.5 text-xs shadow-xl backdrop-blur-md transition-all duration-200 select-none bg-[#121c17]/90 text-white">
+      {/* 1. Gather.town Top Audio Perimeter HUD & Stacked Contextual Banners */}
+      <div className="pointer-events-none absolute top-16 left-1/2 z-20 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-col items-center gap-2">
+        <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-full border border-white/10 px-4 py-1.5 text-xs shadow-xl backdrop-blur-md transition-all duration-200 select-none bg-[#121c17]/90 text-white">
         {isGhost ? (
           <>
             <span className="flex h-2 w-2 rounded-full bg-cyan-400 animate-pulse" />
@@ -364,60 +353,142 @@ export function SpatialOverlays({ displayName }: { displayName: string }) {
             </span>
           </button>
         )}
-      </div>
+        </div>
 
-      {/* Gather.town Incoming Ring / Wave Notification Banner */}
-      {incomingRings.length > 0 && (
-        <div className="absolute top-14 left-1/2 z-40 flex -translate-x-1/2 flex-col gap-2">
-          {incomingRings.map((ring) => (
-            <div
-              key={ring.id}
-              className="flex items-center gap-3 rounded-2xl border border-[#c8f560]/40 bg-[#121c17]/95 px-4 py-2.5 shadow-2xl backdrop-blur-md animate-in slide-in-from-top-3 text-white"
+        {screenShareError && (
+          <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-red-400/30 bg-[#2d1616]/95 px-4 py-1.5 text-xs text-red-100 shadow-lg backdrop-blur-md">
+            <span>{screenShareError}</span>
+            <button
+              type="button"
+              onClick={() => setScreenShareError(null)}
+              className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold hover:bg-white/20 cursor-pointer"
             >
-              <div className="grid h-8 w-8 place-items-center rounded-xl bg-[#c8f560] text-[#17211b] animate-bounce">
-                <Bell size={16} />
-              </div>
-              <div>
-                <p className="text-xs font-bold text-white">
-                  🔔 <span className="text-[#c8f560]">{ring.senderName}</span> rang your bell!
-                </p>
-                <p className="text-[10px] text-white/60">Wants to chat or connect</p>
-              </div>
-              <button
-                onClick={() => {
-                  playChime();
-                  setClickTarget({ x: ring.senderPosition.x, z: ring.senderPosition.z });
-                  dismissRing(ring.id);
-                }}
-                className="flex items-center gap-1 rounded-xl bg-[#c8f560] px-3 py-1 text-xs font-bold text-[#17211b] hover:bg-[#d8ff7a] transition cursor-pointer"
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {/* Gather.town Incoming Ring / Wave Notification Banner */}
+        {incomingRings.length > 0 && (
+          <div className="pointer-events-auto flex flex-col gap-2">
+            {incomingRings.map((ring) => (
+              <div
+                key={ring.id}
+                className="flex items-center gap-3 rounded-2xl border border-[#c8f560]/40 bg-[#121c17]/95 px-4 py-2.5 shadow-2xl backdrop-blur-md animate-in slide-in-from-top-3 text-white"
               >
-                <Navigation size={12} />
-                <span>Walk Over</span>
+                <div className="grid h-8 w-8 place-items-center rounded-xl bg-[#c8f560] text-[#17211b] animate-bounce">
+                  <Bell size={16} />
+                </div>
+                <div>
+                  <p className="text-xs font-bold text-white">
+                    🔔 <span className="text-[#c8f560]">{ring.senderName}</span> rang your bell!
+                  </p>
+                  <p className="text-[10px] text-white/60">Wants to chat or connect</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playChime();
+                    setClickTarget({ x: ring.senderPosition.x, z: ring.senderPosition.z });
+                    dismissRing(ring.id);
+                  }}
+                  className="flex items-center gap-1 rounded-xl bg-[#c8f560] px-3 py-1 text-xs font-bold text-[#17211b] hover:bg-[#d8ff7a] transition cursor-pointer"
+                >
+                  <Navigation size={12} />
+                  <span>Walk Over</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label="Dismiss ring notification"
+                  onClick={() => dismissRing(ring.id)}
+                  className="rounded-lg p-1 text-white/50 hover:bg-white/10"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Following Target Floating Pill */}
+        {followingPlayerId && (
+          <div className="pointer-events-auto flex items-center gap-2 rounded-2xl border border-white/20 bg-[#17211b]/95 px-3 py-1.5 text-xs text-white shadow-xl backdrop-blur-md">
+            <span className="h-2 w-2 rounded-full bg-cyan-400 animate-pulse" />
+            <span className="font-semibold text-white/90">Following Teammate</span>
+            <button
+              type="button"
+              onClick={() => setFollowingPlayerId(null)}
+              className="ml-2 rounded-lg bg-white/10 px-2 py-0.5 text-[10px] font-bold text-white/70 hover:bg-white/20"
+            >
+              Stop
+            </button>
+          </div>
+        )}
+
+        {/* 3. Boardroom Presenter Toolbar (Appears when in Executive Boardroom) */}
+        {inBoardroom && (
+          <div className="pointer-events-auto flex items-center gap-2 rounded-2xl border border-white/20 bg-[#17211b]/95 p-2 shadow-2xl backdrop-blur-md text-white animate-in fade-in duration-200">
+            <div className="flex items-center gap-2 px-3 border-r border-white/15">
+              <span className="h-2 w-2 rounded-full bg-[#c8f560] animate-pulse" />
+              <span className="text-xs font-bold text-[#c8f560]">Boardroom 85&quot; Display</span>
+            </div>
+
+            {isScreenSharing ? (
+              <button
+                type="button"
+                onClick={stopScreenShare}
+                className="flex items-center gap-1.5 rounded-xl bg-red-600/90 px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-red-500 transition cursor-pointer"
+              >
+                <Square size={13} fill="currentColor" />
+                <span>Stop Share ({presenterName || "Live"})</span>
               </button>
+            ) : (
               <button
-                onClick={() => dismissRing(ring.id)}
-                className="rounded-lg p-1 text-white/50 hover:bg-white/10"
+                type="button"
+                onClick={() => startScreenShare(displayName)}
+                className="flex items-center gap-1.5 rounded-xl bg-[#c8f560] px-3 py-1.5 text-xs font-bold text-[#17211b] shadow-sm hover:bg-[#d8ff7a] transition cursor-pointer"
               >
-                <X size={14} />
+                <MonitorPlay size={14} />
+                <span>Share Screen to TV</span>
+              </button>
+            )}
+
+            <div className="flex items-center gap-1 px-1">
+              <button
+                type="button"
+                onClick={() => { prevBoardroomSlide(); playSlideClick(); }}
+                className="rounded-lg p-1 hover:bg-white/10 text-white/80 cursor-pointer"
+                title="Previous Slide"
+                aria-label="Previous Slide"
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <span className="px-1 text-[11px] font-semibold text-white/70 select-none">
+                Slide {boardroomSlide + 1} / 3
+              </span>
+              <button
+                type="button"
+                onClick={() => { nextBoardroomSlide(); playSlideClick(); }}
+                className="rounded-lg p-1 hover:bg-white/10 text-white/80 cursor-pointer"
+                title="Next Slide"
+                aria-label="Next Slide"
+              >
+                <ChevronRight size={16} />
               </button>
             </div>
-          ))}
-        </div>
-      )}
 
-      {/* Following Target Floating Pill */}
-      {followingPlayerId && (
-        <div className="absolute top-14 right-6 z-30 flex items-center gap-2 rounded-2xl border border-white/20 bg-[#17211b]/95 px-3 py-1.5 text-xs text-white shadow-xl backdrop-blur-md">
-          <span className="h-2 w-2 rounded-full bg-cyan-400 animate-pulse" />
-          <span className="font-semibold text-white/90">Following Teammate</span>
-          <button
-            onClick={() => setFollowingPlayerId(null)}
-            className="ml-2 rounded-lg bg-white/10 px-2 py-0.5 text-[10px] font-bold text-white/70 hover:bg-white/20"
-          >
-            Stop
-          </button>
-        </div>
-      )}
+            <button
+              type="button"
+              onClick={() => setShowFullscreenTV(true)}
+              className="rounded-lg p-1.5 hover:bg-white/10 text-white/80 cursor-pointer"
+              title="Expand Presentation Fullscreen"
+              aria-label="Expand Presentation Fullscreen"
+            >
+              <Maximize2 size={14} />
+            </button>
+          </div>
+        )}
+      </div>
 
       {/* 2. Gather.town Signature [X] Interaction Prompt */}
       {nearbyAction && (
@@ -429,69 +500,11 @@ export function SpatialOverlays({ displayName }: { displayName: string }) {
             Press <strong className="text-[#c8f560] font-bold">[X]</strong> or <strong className="text-white font-bold">[E]</strong> to {nearbyAction.label.toLowerCase()}
           </span>
           <button
+            type="button"
             onClick={executeInteraction}
             className="ml-2 rounded-xl bg-white/10 px-3 py-1 text-xs font-bold text-[#c8f560] hover:bg-white/20 transition cursor-pointer"
           >
             Interact
-          </button>
-        </div>
-      )}
-
-      {/* 3. Boardroom Presenter Toolbar (Appears when in Executive Boardroom) */}
-      {inBoardroom && (
-        <div className="absolute top-14 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-2xl border border-white/20 bg-[#17211b]/95 p-2 shadow-2xl backdrop-blur-md text-white animate-in fade-in duration-200">
-          <div className="flex items-center gap-2 px-3 border-r border-white/15">
-            <span className="h-2 w-2 rounded-full bg-[#c8f560] animate-pulse" />
-            <span className="text-xs font-bold text-[#c8f560]">Boardroom 85&quot; Display</span>
-          </div>
-
-          {/* Screen Share Action */}
-          {isScreenSharing ? (
-            <button
-              onClick={stopScreenShare}
-              className="flex items-center gap-1.5 rounded-xl bg-red-600/90 px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-red-500 transition cursor-pointer"
-            >
-              <Square size={13} fill="currentColor" />
-              <span>Stop Share ({presenterName || "Live"})</span>
-            </button>
-          ) : (
-            <button
-              onClick={() => startScreenShare(displayName)}
-              className="flex items-center gap-1.5 rounded-xl bg-[#c8f560] px-3 py-1.5 text-xs font-bold text-[#17211b] shadow-sm hover:bg-[#d8ff7a] transition cursor-pointer"
-            >
-              <MonitorPlay size={14} />
-              <span>Share Screen to TV</span>
-            </button>
-          )}
-
-          {/* Slide Navigator */}
-          <div className="flex items-center gap-1 px-1">
-            <button
-              onClick={() => { prevBoardroomSlide(); playSlideClick(); }}
-              className="rounded-lg p-1 hover:bg-white/10 text-white/80 cursor-pointer"
-              title="Previous Slide"
-            >
-              <ChevronLeft size={16} />
-            </button>
-            <span className="px-1 text-[11px] font-semibold text-white/70 select-none">
-              Slide {boardroomSlide + 1} / 3
-            </span>
-            <button
-              onClick={() => { nextBoardroomSlide(); playSlideClick(); }}
-              className="rounded-lg p-1 hover:bg-white/10 text-white/80 cursor-pointer"
-              title="Next Slide"
-            >
-              <ChevronRight size={16} />
-            </button>
-          </div>
-
-          {/* Fullscreen Expand */}
-          <button
-            onClick={() => setShowFullscreenTV(true)}
-            className="rounded-lg p-1.5 hover:bg-white/10 text-white/80 cursor-pointer"
-            title="Expand Presentation Fullscreen"
-          >
-            <Maximize2 size={14} />
           </button>
         </div>
       )}
@@ -505,6 +518,7 @@ export function SpatialOverlays({ displayName }: { displayName: string }) {
           <div className="grid grid-cols-4 gap-1.5">
             {emotes.map((item) => (
               <button
+                type="button"
                 key={item.emoji}
                 onClick={() => handleEmoteClick(item.emoji)}
                 className="flex flex-col items-center justify-center h-12 w-12 rounded-xl hover:bg-black/5 text-xl transition active:scale-90 cursor-pointer"
