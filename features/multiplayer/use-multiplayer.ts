@@ -77,7 +77,8 @@ export function useMultiplayer(workspaceId: string) {
           if (!Number.isNaN(deskIndex)) {
             currentStore.syncRemoteDeskClaim(
               deskIndex,
-              event.occupantName ? { odId: event.playerId, name: event.occupantName } : null
+              event.occupantName ? { odId: event.playerId, name: event.occupantName } : null,
+              event.playerId
             );
           }
         }

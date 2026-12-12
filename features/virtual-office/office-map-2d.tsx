@@ -5,7 +5,7 @@ import { INTERACTION_ZONES, OFFICE_ROOMS, getOfficeRoomAt } from "./office-data"
 import { BLUEPRINT_BOUNDS, COLLIDERS, OFFICE_BOUNDS, resolveMovement } from "./collision";
 import { useOfficeStore } from "./store";
 import { OFFICE_OBJECT_CATALOG, officeObjectCollider, type OfficeObject } from "./office-object-catalog";
-import { createOfficeObject, deleteOfficeObject, updateOfficeObjectTransform } from "@/features/workspace/office-object-service";
+import { createOfficeObject, deleteOfficeObject, loadOfficeObjects, updateOfficeObjectTransform } from "@/features/workspace/office-object-service";
 import { playChime, playCoffeeSound, playSlideClick } from "./audio";
 import type { PlayerSnapshot } from "./types";
 
@@ -49,7 +49,7 @@ function useOfficeMovement() {
         if (useOfficeStore.getState().isSitting) useOfficeStore.getState().setIsSitting(false);
       }
       if (key === "shift") keys.current.add("shift");
-      if (key === "g") useOfficeStore.getState().setIsGhost(true);
+      if (key === "g" && useOfficeStore.getState().canEditLayout) useOfficeStore.getState().setIsGhost(true);
     };
     const up = (event: KeyboardEvent) => {
       const key = event.key.toLowerCase();
@@ -834,7 +834,10 @@ export function OfficeMap2D() {
     const wz = worldZ(mapped.y);
 
     if (isMapmakerOpen && selectedCatalogAsset) {
+      const storeState = useOfficeStore.getState();
+      if (!storeState.canEditLayout) return;
       if (officeObjects.length >= 25) return;
+      storeState.setLayoutError(null);
       const asset = OFFICE_OBJECT_CATALOG[selectedCatalogAsset];
       const clampedX = Math.max(BLUEPRINT_BOUNDS.minX + 1, Math.min(BLUEPRINT_BOUNDS.maxX - 1, Math.round(wx * 2) / 2));
       const clampedZ = Math.max(BLUEPRINT_BOUNDS.minZ + 1, Math.min(BLUEPRINT_BOUNDS.maxZ - 1, Math.round(wz * 2) / 2));
@@ -850,7 +853,10 @@ export function OfficeMap2D() {
       if (activeWorkspaceId) {
         void createOfficeObject(activeWorkspaceId, selectedCatalogAsset, transform)
           .then((persisted) => setOfficeObjects(persisted))
-          .catch(() => removeOfficeObject(newObj.id));
+          .catch((err) => {
+            removeOfficeObject(newObj.id);
+            useOfficeStore.getState().setLayoutError(err instanceof Error ? err.message : "Could not place office object");
+          });
       }
       return;
     }
@@ -1200,14 +1206,18 @@ export function OfficeMap2D() {
                 transform={`translate(${ox} ${oy}) rotate(${rotDeg})`}
                 onPointerDown={(event) => {
                   event.stopPropagation();
-                  if (isMapmakerOpen) {
+                  if (isMapmakerOpen && useOfficeStore.getState().canEditLayout) {
+                    useOfficeStore.getState().setLayoutError(null);
                     if (event.shiftKey) {
                       removeOfficeObject(obj.id);
                       playSlideClick();
                       if (activeWorkspaceId) {
                         void deleteOfficeObject(activeWorkspaceId, obj.id)
                           .then((persisted) => setOfficeObjects(persisted))
-                          .catch(() => {});
+                          .catch((err) => {
+                            useOfficeStore.getState().setLayoutError(err instanceof Error ? err.message : "Could not remove office object");
+                            void loadOfficeObjects(activeWorkspaceId).then((persisted) => setOfficeObjects(persisted)).catch(() => {});
+                          });
                       }
                     } else {
                       const nextRotationY = (obj.transform.rotationY + Math.PI / 2) % (Math.PI * 2);
@@ -1219,7 +1229,10 @@ export function OfficeMap2D() {
                           rotationY: nextRotationY,
                         })
                           .then((persisted) => setOfficeObjects(persisted))
-                          .catch(() => {});
+                          .catch((err) => {
+                            useOfficeStore.getState().setLayoutError(err instanceof Error ? err.message : "Could not rotate office object");
+                            void loadOfficeObjects(activeWorkspaceId).then((persisted) => setOfficeObjects(persisted)).catch(() => {});
+                          });
                       }
                     }
                     return;

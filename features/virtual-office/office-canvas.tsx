@@ -2,7 +2,7 @@
 
 import { ContactShadows, OrthographicCamera, RoundedBox } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Component, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Hand } from "lucide-react";
 import * as THREE from "three";
 import { COLLIDERS, OFFICE_BOUNDS, resolveMovement } from "./collision";
@@ -13,7 +13,7 @@ import { playChime, playCoffeeSound, playLofiMusic, playSlideClick, stopLofiMusi
 import { AITeammateAvatars, AI_TEAMMATES } from "./ai-teammates";
 import { OFFICE_THEME_PALETTES } from "./office-design";
 import { OFFICE_OBJECT_CATALOG, officeObjectCollider, type OfficeObject } from "./office-object-catalog";
-import { createOfficeObject, deleteOfficeObject, updateOfficeObjectTransform } from "@/features/workspace/office-object-service";
+import { createOfficeObject, deleteOfficeObject, loadOfficeObjects, updateOfficeObjectTransform } from "@/features/workspace/office-object-service";
 import { isLocalWorkspaceId } from "@/features/workspace/workspace-service";
 import { AvatarModel } from "./avatar-model";
 import { hasSupabaseConfig } from "@/lib/supabase/client";
@@ -68,6 +68,40 @@ function FrameMetricsOutput() {
       {measuredFps.toFixed(1)} FPS
     </output>
   );
+}
+
+class OfficeCanvasErrorBoundary extends Component<
+  { children: ReactNode; onFallback: () => void },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div role="alert" className="grid h-full w-full place-items-center bg-[#f4f1e8] p-6 text-center text-[#17211b]">
+          <div className="max-w-sm space-y-3 rounded-2xl border border-black/10 bg-white p-5 shadow-panel">
+            <h2 className="text-base font-bold">3D graphics unavailable in this browser</h2>
+            <p className="text-xs leading-5 text-[#68736b]">
+              Your browser graphics context could not initialize. Switch to the interactive 2D floor plan to continue collaborating.
+            </p>
+            <button
+              type="button"
+              onClick={this.props.onFallback}
+              className="rounded-xl bg-[#173f2b] px-4 py-2 text-xs font-semibold text-[#c8f560] hover:bg-[#20573c]"
+            >
+              Switch to 2D Map
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
 }
 
 export function OfficeCanvas() {
@@ -160,6 +194,7 @@ export function OfficeCanvas() {
       <PlayerPositionOutput />
       {avatarAssetReady && <span className="sr-only">Animated GLTF avatar ready</span>}
       <FrameMetricsOutput />
+      <OfficeCanvasErrorBoundary onFallback={() => setViewMode("2d")}>
       <Canvas
       frameloop={activePanel ? "demand" : "always"}
       dpr={qualityMode === "reduced" ? 0.85 : [1, 2]}
@@ -238,6 +273,7 @@ export function OfficeCanvas() {
       <RemotePlayers />
       <FrameMetrics />
       </Canvas>
+      </OfficeCanvasErrorBoundary>
       {contextLost && (
         <div role="alert" className="absolute inset-0 z-30 grid place-items-center bg-[#f4f1e8]/95 p-6 text-center text-[#17211b]">
           <div className="max-w-sm space-y-3 rounded-2xl border border-black/10 bg-white p-5 shadow-panel">
@@ -401,7 +437,10 @@ function FloorClickSurface() {
         onClick={(e) => {
           e.stopPropagation();
           if (isMapmakerOpen && selectedCatalogAsset) {
-            if (useOfficeStore.getState().officeObjects.length >= 25) return;
+            const storeState = useOfficeStore.getState();
+            if (!storeState.canEditLayout) return;
+            if (storeState.officeObjects.length >= 25) return;
+            storeState.setLayoutError(null);
             const asset = OFFICE_OBJECT_CATALOG[selectedCatalogAsset];
             const id = `obj-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
             const transform = {
@@ -422,7 +461,10 @@ function FloorClickSurface() {
             if (activeWorkspaceId) {
               void createOfficeObject(activeWorkspaceId, selectedCatalogAsset, transform)
                 .then((persisted) => setOfficeObjects(persisted))
-                .catch(() => removeOfficeObject(id));
+                .catch((err) => {
+                  removeOfficeObject(id);
+                  useOfficeStore.getState().setLayoutError(err instanceof Error ? err.message : "Could not place office object");
+                });
             }
             return;
           }
@@ -542,8 +584,8 @@ function LocalPlayer() {
       if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) event.preventDefault();
       keys.add(key);
 
-      // Ghost Mode: Hold G
-      if (key === "g") {
+      // Ghost Mode: Hold G (restricted to owners & admins)
+      if (key === "g" && useOfficeStore.getState().canEditLayout) {
         setIsGhost(true);
       }
 
@@ -948,14 +990,19 @@ function CustomOfficeObject({ object }: { object: OfficeObject }) {
 
   const handleClick = (event: any) => {
     event.stopPropagation();
-    if (isMapmakerOpen) {
+    const storeState = useOfficeStore.getState();
+    if (isMapmakerOpen && storeState.canEditLayout) {
+      storeState.setLayoutError(null);
       if (event.nativeEvent?.shiftKey) {
         removeOfficeObject(object.id);
         playSlideClick();
         if (activeWorkspaceId) {
           void deleteOfficeObject(activeWorkspaceId, object.id)
             .then((persisted) => setOfficeObjects(persisted))
-            .catch(() => {});
+            .catch((err) => {
+              useOfficeStore.getState().setLayoutError(err instanceof Error ? err.message : "Could not remove office object");
+              void loadOfficeObjects(activeWorkspaceId).then((persisted) => setOfficeObjects(persisted)).catch(() => {});
+            });
         }
       } else {
         const nextRotationY = (object.transform.rotationY + Math.PI / 2) % (Math.PI * 2);
@@ -967,7 +1014,10 @@ function CustomOfficeObject({ object }: { object: OfficeObject }) {
             rotationY: nextRotationY,
           })
             .then((persisted) => setOfficeObjects(persisted))
-            .catch(() => {});
+            .catch((err) => {
+              useOfficeStore.getState().setLayoutError(err instanceof Error ? err.message : "Could not rotate office object");
+              void loadOfficeObjects(activeWorkspaceId).then((persisted) => setOfficeObjects(persisted)).catch(() => {});
+            });
         }
       }
       return;
@@ -988,13 +1038,13 @@ function CustomOfficeObject({ object }: { object: OfficeObject }) {
       onClick={interactive || isMapmakerOpen ? handleClick : undefined}
     >
       {object.assetKey === "planter" && <><RoundedBox args={[0.75, 0.55, 0.75]} radius={0.1} position={[0, 0.28, 0]} castShadow><meshStandardMaterial color="#6a4b36" roughness={0.8} /></RoundedBox><mesh position={[0, 0.78, 0]} castShadow><sphereGeometry args={[0.46, 14, 10]} /><meshStandardMaterial color="#47705a" roughness={0.9} /></mesh></>}
-      {object.assetKey === "floor_lamp" && <><mesh position={[0, 0.06, 0]} castShadow><cylinderGeometry args={[0.28, 0.34, 0.12, 20]} /><meshStandardMaterial color="#7b633d" metalness={0.75} roughness={0.3} /></mesh><mesh position={[0, 1.05, 0]} castShadow><cylinderGeometry args={[0.035, 0.045, 2, 12]} /><meshStandardMaterial color="#b69350" metalness={0.8} roughness={0.25} /></mesh><mesh position={[0, 2.03, 0]} castShadow><coneGeometry args={[0.38, 0.55, 20, 1, true]} /><meshStandardMaterial color="#f1dfb5" roughness={0.7} side={THREE.DoubleSide} /></mesh><pointLight position={[0, 1.9, 0]} intensity={3} distance={3.5} color="#ffdca0" /></>}
+      {object.assetKey === "floor_lamp" && <><mesh position={[0, 0.06, 0]} castShadow><cylinderGeometry args={[0.28, 0.34, 0.12, 20]} /><meshStandardMaterial color="#7b633d" metalness={0.75} roughness={0.3} /></mesh><mesh position={[0, 1.05, 0]} castShadow><cylinderGeometry args={[0.035, 0.045, 2, 12]} /><meshStandardMaterial color="#b69350" metalness={0.8} roughness={0.25} /></mesh><mesh position={[0, 2.03, 0]} castShadow><coneGeometry args={[0.38, 0.55, 20, 1, true]} /><meshStandardMaterial color="#f1dfb5" emissive="#ffdca0" emissiveIntensity={0.45} roughness={0.6} side={THREE.DoubleSide} /></mesh></>}
       {object.assetKey === "lounge_bench" && <><RoundedBox args={[2.4, 0.42, 0.85]} radius={0.15} position={[0, 0.38, 0]} castShadow><meshStandardMaterial color="#435a50" roughness={0.9} /></RoundedBox><RoundedBox args={[2.2, 0.55, 0.2]} radius={0.08} position={[0, 0.82, -0.34]} castShadow><meshStandardMaterial color="#365047" roughness={0.9} /></RoundedBox></>}
       {object.assetKey === "whiteboard" && <><RoundedBox args={[2.4, 1.55, 0.14]} radius={0.08} position={[0, 1.15, 0]} castShadow><meshStandardMaterial color="#715439" roughness={0.65} /></RoundedBox><mesh position={[0, 1.15, 0.081]}><planeGeometry args={[2.15, 1.3]} /><meshStandardMaterial color="#f7f3e8" roughness={0.45} /></mesh><mesh position={[-0.72, 1.34, 0.09]} rotation-z={-0.08}><boxGeometry args={[0.55, 0.045, 0.025]} /><meshBasicMaterial color="#c8f560" /></mesh></>}
-      {object.assetKey === "focus_pod" && <><RoundedBox args={[1.5, 2.2, 1.5]} radius={0.25} position={[0, 1.1, 0]} castShadow><meshStandardMaterial color="#263d35" roughness={0.65} /></RoundedBox><mesh position={[0, 1.12, 0.756]}><planeGeometry args={[1.05, 1.55]} /><meshStandardMaterial color="#88a99a" transparent opacity={0.42} metalness={0.2} roughness={0.2} /></mesh><pointLight position={[0, 1.7, 0]} intensity={4} distance={2.5} color="#c8f560" /></>}
+      {object.assetKey === "focus_pod" && <><RoundedBox args={[1.5, 2.2, 1.5]} radius={0.25} position={[0, 1.1, 0]} castShadow><meshStandardMaterial color="#263d35" roughness={0.65} /></RoundedBox><mesh position={[0, 1.12, 0.756]}><planeGeometry args={[1.05, 1.55]} /><meshStandardMaterial color="#88a99a" emissive="#c8f560" emissiveIntensity={0.12} transparent opacity={0.42} metalness={0.2} roughness={0.2} /></mesh></>}
       {object.assetKey === "standing_desk" && <><RoundedBox args={[1.8, 0.08, 0.85]} radius={0.03} position={[0, 0.95, 0]} castShadow><meshStandardMaterial color="#c9a562" roughness={0.4} /></RoundedBox><mesh position={[-0.75, 0.46, 0]} castShadow><cylinderGeometry args={[0.04, 0.04, 0.92, 12]} /><meshStandardMaterial color="#1a202c" metalness={0.8} /></mesh><mesh position={[0.75, 0.46, 0]} castShadow><cylinderGeometry args={[0.04, 0.04, 0.92, 12]} /><meshStandardMaterial color="#1a202c" metalness={0.8} /></mesh></>}
       {object.assetKey === "conference_table" && <><RoundedBox args={[3.2, 0.1, 1.35]} radius={0.05} position={[0, 0.74, 0]} castShadow><meshStandardMaterial color="#17211b" roughness={0.3} metalness={0.1} /></RoundedBox><mesh position={[-1.2, 0.36, 0]} castShadow><cylinderGeometry args={[0.08, 0.1, 0.72, 16]} /><meshStandardMaterial color="#c8f560" metalness={0.5} roughness={0.3} /></mesh><mesh position={[1.2, 0.36, 0]} castShadow><cylinderGeometry args={[0.08, 0.1, 0.72, 16]} /><meshStandardMaterial color="#c8f560" metalness={0.5} roughness={0.3} /></mesh></>}
-      {object.assetKey === "coffee_machine" && <><RoundedBox args={[0.9, 0.85, 0.65]} radius={0.04} position={[0, 0.42, 0]} castShadow><meshStandardMaterial color="#2d3748" roughness={0.5} /></RoundedBox><RoundedBox args={[0.35, 0.38, 0.3]} radius={0.02} position={[0, 1.0, 0]} castShadow><meshStandardMaterial color="#c0c0c0" metalness={0.9} roughness={0.2} /></RoundedBox><pointLight position={[0, 1.1, 0.2]} intensity={1.5} distance={1.8} color="#ffa552" /></>}
+      {object.assetKey === "coffee_machine" && <><RoundedBox args={[0.9, 0.85, 0.65]} radius={0.04} position={[0, 0.42, 0]} castShadow><meshStandardMaterial color="#2d3748" roughness={0.5} /></RoundedBox><RoundedBox args={[0.35, 0.38, 0.3]} radius={0.02} position={[0, 1.0, 0]} castShadow><meshStandardMaterial color="#c0c0c0" emissive="#ffa552" emissiveIntensity={0.15} metalness={0.9} roughness={0.2} /></RoundedBox></>}
       {object.assetKey === "bookshelf" && <><RoundedBox args={[2.0, 2.1, 0.55]} radius={0.04} position={[0, 1.05, 0]} castShadow><meshStandardMaterial color="#4a3022" roughness={0.7} /></RoundedBox><mesh position={[0, 1.05, 0.28]}><boxGeometry args={[1.8, 1.9, 0.02]} /><meshStandardMaterial color="#d4a373" roughness={0.8} /></mesh></>}
       {object.assetKey === "arcade_machine" && (
         <group>
@@ -1027,7 +1077,6 @@ function CustomOfficeObject({ object }: { object: OfficeObject }) {
             <cylinderGeometry args={[0.028, 0.028, 0.02, 10]} />
             <meshStandardMaterial color="#00d2d3" emissive="#00d2d3" emissiveIntensity={0.4} />
           </mesh>
-          <pointLight position={[0, 1.4, 0.6]} intensity={2.2} distance={2.5} color="#00ffcc" />
         </group>
       )}
       {object.assetKey === "custom_embed" && (
@@ -1047,7 +1096,6 @@ function CustomOfficeObject({ object }: { object: OfficeObject }) {
             <cylinderGeometry args={[0.35, 0.4, 0.06, 24]} />
             <meshStandardMaterial color="#2d3748" metalness={0.7} roughness={0.3} />
           </mesh>
-          <pointLight position={[0, 1.6, 0.5]} intensity={1.8} distance={3.0} color="#c8f560" />
         </group>
       )}
       {isMapmakerOpen ? (

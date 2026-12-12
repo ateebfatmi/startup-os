@@ -45,6 +45,10 @@ const securityHeaders = [
   { key: "X-DNS-Prefetch-Control", value: "off" },
   { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
   {
+    key: "Content-Security-Policy",
+    value: "base-uri 'self'; frame-ancestors 'none'; object-src 'none'; form-action 'self';",
+  },
+  {
     key: "Permissions-Policy",
     value: "camera=(self), microphone=(self), geolocation=(), browsing-topics=()",
   },

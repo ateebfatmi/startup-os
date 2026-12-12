@@ -120,17 +120,11 @@ export function WorkspaceShell() {
     }
     let active = true;
     void (async () => {
-      const isDemo =
-        typeof window !== "undefined" &&
-        (new URLSearchParams(window.location.search).get("demo") === "true" ||
-          document.cookie.includes("__demo_session=true"));
-
       const supabase = createSupabaseBrowserClient();
       const { data: { user } } = await supabase.auth.getUser();
       const effectiveUser =
         user ||
-        (clerkUser ? { id: clerkUser.id, email: clerkUser.primaryEmailAddress?.emailAddress } : null) ||
-        (isDemo ? { id: "demo-user", email: "demo@crewvilla.local" } : null);
+        (clerkUser ? { id: clerkUser.id, email: clerkUser.primaryEmailAddress?.emailAddress } : null);
 
       if (!effectiveUser) { router.replace("/login"); return; }
       const profilePromise = user
@@ -140,6 +134,10 @@ export function WorkspaceShell() {
         profilePromise,
         fetchMyWorkspaces(),
       ]);
+      if (user && availableWorkspaces.length === 0) {
+        router.replace("/onboarding");
+        return;
+      }
       const selectedWorkspace = availableWorkspaces.find((workspace) => workspace.id === localIdentity.workspaceId) || availableWorkspaces[0] || DEMO_WORKSPACE;
       const nextIdentity = {
         displayName: profile?.display_name || clerkUser?.fullName || clerkUser?.primaryEmailAddress?.emailAddress?.split("@")[0] || localIdentity.displayName,
@@ -221,13 +219,16 @@ function WorkspaceContent({ identity, workspaces, selectWorkspace }: { identity:
   const router = useRouter();
   const { signOut } = useClerk();
   useEffect(() => {
+    const canManage = identity.workspaceRole === "owner" || identity.workspaceRole === "admin";
     useOfficeStore.getState().setActiveWorkspaceId(identity.workspaceId);
+    useOfficeStore.getState().setCanEditLayout(canManage);
+    useOfficeStore.getState().setLayoutError(null);
     let active = true;
     void Promise.all([loadOfficeDesign(identity.workspaceId), loadOfficeObjects(identity.workspaceId)]).then(([design, objects]) => {
       if (active) { useOfficeStore.getState().setOfficeDesign(design); useOfficeStore.getState().setOfficeObjects(objects); }
     }).catch((error) => console.error("Could not load office design", error));
     return () => { active = false; };
-  }, [identity.workspaceId]);
+  }, [identity.workspaceId, identity.workspaceRole]);
   useEffect(() => {
     closeWorkspacePanels();
     return closeWorkspacePanels;
@@ -310,6 +311,7 @@ function WorkspaceContent({ identity, workspaces, selectWorkspace }: { identity:
               "crewvilla-office-template",
               "crewvilla-avatar-color",
             ].forEach((key) => window.localStorage.removeItem(key));
+            document.cookie = "__demo_session=; Max-Age=0; path=/";
             try {
               await signOut();
             } catch (err) {
@@ -420,7 +422,18 @@ function WorkspaceContent({ identity, workspaces, selectWorkspace }: { identity:
         open={deviceDialogOpen}
         onClose={() => setDeviceDialogOpen(false)}
       />
-      <FeatureDialog key={identity.workspaceId} kind={activePanel} onClose={closePanel} tasks={data.tasks} moveTask={data.moveTask} addTask={data.addTask} huddle={huddle} workspaceId={identity.workspaceId} workspaceName={identity.workspaceName} />
+      <FeatureDialog
+        key={identity.workspaceId}
+        kind={activePanel}
+        onClose={closePanel}
+        tasks={data.tasks}
+        moveTask={data.moveTask}
+        addTask={data.addTask}
+        huddle={huddle}
+        workspaceId={identity.workspaceId}
+        workspaceName={identity.workspaceName}
+        canEdit={identity.workspaceRole === "owner" || identity.workspaceRole === "admin"}
+      />
       <QuickStartDialog open={helpOpen} onClose={() => setHelpOpen(false)} onNavigate={(destination) => { setView(destination); setHelpOpen(false); }} />
     </main>
   );
@@ -799,6 +812,8 @@ function OfficeHud({
   const qualityMode = useOfficeStore((state) => state.qualityMode);
   const setQualityMode = useOfficeStore((state) => state.setQualityMode);
   const activeAppStatus = useOfficeStore((state) => state.activeAppStatus);
+  const layoutError = useOfficeStore((state) => state.layoutError);
+  const setLayoutError = useOfficeStore((state) => state.setLayoutError);
   const [nextMeeting, setNextMeeting] = useState<Meeting | null>(null);
   const [peopleQuery, setPeopleQuery] = useState("");
   const onlineCount = Object.keys(remotePlayers).length + 1;
@@ -934,6 +949,14 @@ function OfficeHud({
         <p className="hidden rounded-lg border border-white/40 bg-[#fffdf7]/80 px-2.5 py-0.5 text-[11px] font-medium text-[#536159] shadow-2xs backdrop-blur-xs xl:inline-block">
           Move with WASD or arrow keys · Click floor to walk · Press E to interact
         </p>
+        {layoutError && (
+          <div role="alert" className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50/95 px-3 py-1.5 text-xs font-medium text-red-800 shadow-sm backdrop-blur-md">
+            <span>{layoutError}</span>
+            <button type="button" onClick={() => setLayoutError(null)} className="rounded p-0.5 hover:bg-red-100 cursor-pointer" aria-label="Dismiss layout error">
+              <X size={13} />
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Office Minimap Popover */}
@@ -1006,6 +1029,13 @@ function OfficeHud({
               const q = peopleQuery.trim().toLowerCase();
               const remoteList = Object.values(remotePlayers);
               if (remoteList.length === 0) {
+                if (hasSupabaseConfig && !isLocalWorkspaceId(workspaceId)) {
+                  return (
+                    <div className="rounded-2xl border border-dashed border-black/10 p-4 text-center text-[11px] text-[#68736b]">
+                      <p>No teammates currently in the office. Invite your team or share this room link to collaborate live.</p>
+                    </div>
+                  );
+                }
                 const filteredAi = Object.values(AI_TEAMMATES).filter(
                   (t) => !q || `${t.name} ${t.role} ${t.department}`.toLowerCase().includes(q)
                 );
@@ -1268,6 +1298,7 @@ function GatherBottomDock({
   const remotePlayers = useOfficeStore((state) => state.remotePlayers);
   const onlineCount = Object.keys(remotePlayers).length + 1;
   const isMapmakerOpen = useOfficeStore((state) => state.isMapmakerOpen);
+  const canEditLayout = useOfficeStore((state) => state.canEditLayout);
   const toggleMapmaker = useOfficeStore((state) => state.toggleMapmaker);
   const setIsMapmakerOpen = useOfficeStore((state) => state.setIsMapmakerOpen);
   const selectedCatalogAsset = useOfficeStore((state) => state.selectedCatalogAsset);
@@ -1521,23 +1552,25 @@ function GatherBottomDock({
         </button>
       )}
 
-      {/* Mapmaker Build Mode Toggle */}
-      <button
-        onClick={() => {
-          toggleMapmaker();
-          playSlideClick();
-        }}
-        aria-label="Toggle Mapmaker (Build Mode)"
-        className={`flex h-10 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition shadow-xs cursor-pointer ${
-          isMapmakerOpen
-            ? "border-[#173f2b] bg-[#173f2b] text-[#c8f560]"
-            : "border-black/10 bg-white/80 text-[#173f2b] hover:bg-black/5"
-        }`}
-        title={isMapmakerOpen ? "Exit Mapmaker (Build Mode)" : "Mapmaker: Place furniture, plants & retro arcade"}
-      >
-        <PenTool size={16} />
-        <span className="hidden xl:inline">{isMapmakerOpen ? "Build Mode" : "Build"}</span>
-      </button>
+      {/* Mapmaker Build Mode Toggle (owners & admins only) */}
+      {canEditLayout && (
+        <button
+          onClick={() => {
+            toggleMapmaker();
+            playSlideClick();
+          }}
+          aria-label="Toggle Mapmaker (Build Mode)"
+          className={`flex h-10 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition shadow-xs cursor-pointer ${
+            isMapmakerOpen
+              ? "border-[#173f2b] bg-[#173f2b] text-[#c8f560]"
+              : "border-black/10 bg-white/80 text-[#173f2b] hover:bg-black/5"
+          }`}
+          title={isMapmakerOpen ? "Exit Mapmaker (Build Mode)" : "Mapmaker: Place furniture, plants & retro arcade"}
+        >
+          <PenTool size={16} />
+          <span className="hidden xl:inline">{isMapmakerOpen ? "Build Mode" : "Build"}</span>
+        </button>
+      )}
 
       {/* Quick Chat Drawer Toggle */}
       <button
@@ -1595,7 +1628,7 @@ function GatherBottomDock({
     </div>
 
     {/* Mapmaker Asset Drawer Tray */}
-    {isMapmakerOpen && (
+    {canEditLayout && isMapmakerOpen && (
       <div className="absolute bottom-20 left-1/2 -translate-x-1/2 z-30 flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-white/30 bg-[#121c17]/95 p-2 shadow-2xl backdrop-blur-md text-white animate-in slide-in-from-bottom-2 duration-150">
         <div className="flex items-center gap-2 px-2.5 border-r border-white/15">
           <span className="h-2 w-2 rounded-full bg-[#c8f560] animate-pulse" />
@@ -1954,7 +1987,7 @@ function Shortcut({ keys, label }: { keys: string; label: string }) {
   return <div className="flex items-center gap-2"><kbd className="min-w-8 rounded-lg border border-black/10 bg-white px-2 py-1 text-center text-xs font-bold shadow-sm">{keys}</kbd><span className="text-[#59665e]">{label}</span></div>;
 }
 
-function FeatureDialog({ kind, onClose, tasks, moveTask, addTask, huddle, workspaceId, workspaceName }: { kind: ReturnType<typeof useOfficeStore.getState>["activePanel"]; onClose: () => void; tasks: ReturnType<typeof useWorkspaceData>["tasks"]; moveTask: ReturnType<typeof useWorkspaceData>["moveTask"]; addTask: ReturnType<typeof useWorkspaceData>["addTask"]; huddle: HuddleController; workspaceId: string; workspaceName: string }) {
+function FeatureDialog({ kind, onClose, tasks, moveTask, addTask, huddle, workspaceId, workspaceName, canEdit }: { kind: ReturnType<typeof useOfficeStore.getState>["activePanel"]; onClose: () => void; tasks: ReturnType<typeof useWorkspaceData>["tasks"]; moveTask: ReturnType<typeof useWorkspaceData>["moveTask"]; addTask: ReturnType<typeof useWorkspaceData>["addTask"]; huddle: HuddleController; workspaceId: string; workspaceName: string; canEdit: boolean }) {
   const { loading, error } = useWorkspaceRecords();
   if (!kind) return null;
   if (kind === "ai_assistant" && (loading || error)) return <Dialog open title="AI Startup Copilot" onClose={onClose}><div role={error ? "alert" : "status"}>{error || "Loading workspace tasks…"}</div></Dialog>;
@@ -1962,12 +1995,12 @@ function FeatureDialog({ kind, onClose, tasks, moveTask, addTask, huddle, worksp
   if (kind === "whiteboard") return <Dialog open title="Spatial Whiteboard" onClose={onClose}><WhiteboardPanel workspaceId={workspaceId} /></Dialog>;
   if (kind === "focus") return <Dialog open title="Focus pod" onClose={onClose}><FocusPanel /></Dialog>;
   if (kind === "arcade") return <Dialog open title="Breakroom Arcade Station" size="xl" onClose={onClose}><ArcadePanel /></Dialog>;
-  if (kind === "embed") return <Dialog open title="Interactive Web Screen" size="xl" onClose={onClose}><EmbedPanel workspaceId={workspaceId} /></Dialog>;
+  if (kind === "embed") return <Dialog open title="Interactive Web Screen" size="xl" onClose={onClose}><EmbedPanel workspaceId={workspaceId} canEdit={canEdit} /></Dialog>;
   if (kind === "ai_assistant") return <Dialog open title="AI Startup Copilot" size="xl" onClose={onClose}><AIAssistantPanel tasks={tasks} addTask={addTask} workspaceName={workspaceName} /></Dialog>;
   return <Dialog open title="Weekly product pulse" onClose={onClose}><MeetingPanel huddle={huddle} /></Dialog>;
 }
 
-function EmbedPanel({ workspaceId }: { workspaceId: string }) {
+function EmbedPanel({ workspaceId, canEdit }: { workspaceId: string; canEdit: boolean }) {
   const officeObjects = useOfficeStore((state) => state.officeObjects);
   const activeEmbedObjectId = useOfficeStore((state) => state.activeEmbedObjectId);
   const setOfficeObjects = useOfficeStore((state) => state.setOfficeObjects);
@@ -1977,7 +2010,7 @@ function EmbedPanel({ workspaceId }: { workspaceId: string }) {
     officeObjects.find((obj) => obj.assetKey === "custom_embed") ??
     null;
 
-  const currentUrl = screenObj?.interaction?.embedUrl || "";
+  const currentUrl = sanitizeEmbedUrl(screenObj?.interaction?.embedUrl || "") || "";
   const [urlInput, setUrlInput] = useState(currentUrl);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1989,19 +2022,21 @@ function EmbedPanel({ workspaceId }: { workspaceId: string }) {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!screenObj) return;
+    if (!screenObj || !canEdit) return;
     const sanitized = sanitizeEmbedUrl(urlInput);
     if (!sanitized) {
-      setError("Please enter a valid https:// URL (e.g. YouTube, Figma, Loom, or Notion).");
+      setError("Please enter a valid external https:// URL (e.g. YouTube, Figma, Loom, or Notion).");
       return;
     }
     setSaving(true);
     setError(null);
+    const previousUrl = currentUrl;
     updateOfficeObjectEmbedUrlLocal(screenObj.id, sanitized);
     try {
       const persisted = await updateOfficeObjectEmbedUrl(workspaceId, screenObj.id, sanitized);
       setOfficeObjects(persisted);
     } catch (err) {
+      updateOfficeObjectEmbedUrlLocal(screenObj.id, previousUrl);
       setError(err instanceof Error ? err.message : "Could not save web screen URL.");
     } finally {
       setSaving(false);
@@ -2010,46 +2045,62 @@ function EmbedPanel({ workspaceId }: { workspaceId: string }) {
 
   return (
     <div className="space-y-4">
-      <form onSubmit={(e) => void handleSave(e)} className="flex flex-wrap items-center gap-2 rounded-2xl border border-black/10 bg-[#f7f5ee] p-3">
-        <input
-          type="url"
-          aria-label="Embed screen URL"
-          value={urlInput}
-          onChange={(e) => setUrlInput(e.target.value)}
-          placeholder="https://www.youtube.com/watch?v=... or Figma / Notion / doc link"
-          className="flex-1 min-w-[220px] rounded-xl border border-black/10 bg-white px-3.5 py-2 text-xs text-[#17211b] outline-none focus:border-[#173f2b]"
-        />
-        <Button type="submit" disabled={saving || !screenObj} className="bg-[#173f2b] text-[#c8f560] hover:bg-[#102f21]">
-          {saving ? "Saving…" : "Pin URL to Screen"}
-        </Button>
-        {currentUrl && (
-          <a
-            href={currentUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="rounded-xl border border-black/10 bg-white px-3 py-2 text-xs font-semibold text-[#173f2b] hover:bg-black/5"
-          >
-            Open Tab ↗
-          </a>
-        )}
-        <div className="flex w-full flex-wrap items-center gap-1.5 pt-1 text-[11px]">
-          <span className="font-semibold text-[#68736b]">Quick presets:</span>
-          {[
-            { label: "Excalidraw", url: "https://excalidraw.com" },
-            { label: "YouTube Lo-Fi", url: "https://www.youtube.com/watch?v=jfKfPfyJRdk" },
-            { label: "MDN Web Docs", url: "https://developer.mozilla.org" },
-          ].map((preset) => (
-            <button
-              key={preset.label}
-              type="button"
-              onClick={() => setUrlInput(preset.url)}
-              className="rounded-lg border border-black/10 bg-white px-2.5 py-1 font-medium text-[#173f2b] hover:bg-black/5 cursor-pointer"
+      {canEdit ? (
+        <form onSubmit={(e) => void handleSave(e)} className="flex flex-wrap items-center gap-2 rounded-2xl border border-black/10 bg-[#f7f5ee] p-3">
+          <input
+            type="url"
+            aria-label="Embed screen URL"
+            value={urlInput}
+            onChange={(e) => setUrlInput(e.target.value)}
+            placeholder="https://www.youtube.com/watch?v=... or Figma / Notion / doc link"
+            className="flex-1 min-w-[220px] rounded-xl border border-black/10 bg-white px-3.5 py-2 text-xs text-[#17211b] outline-none focus:border-[#173f2b]"
+          />
+          <Button type="submit" disabled={saving || !screenObj} className="bg-[#173f2b] text-[#c8f560] hover:bg-[#102f21]">
+            {saving ? "Saving…" : "Pin URL to Screen"}
+          </Button>
+          {currentUrl && (
+            <a
+              href={currentUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-xl border border-black/10 bg-white px-3 py-2 text-xs font-semibold text-[#173f2b] hover:bg-black/5"
             >
-              {preset.label}
-            </button>
-          ))}
+              Open Tab ↗
+            </a>
+          )}
+          <div className="flex w-full flex-wrap items-center gap-1.5 pt-1 text-[11px]">
+            <span className="font-semibold text-[#68736b]">Quick presets:</span>
+            {[
+              { label: "Excalidraw", url: "https://excalidraw.com" },
+              { label: "YouTube Lo-Fi", url: "https://www.youtube.com/watch?v=jfKfPfyJRdk" },
+              { label: "MDN Web Docs", url: "https://developer.mozilla.org" },
+            ].map((preset) => (
+              <button
+                key={preset.label}
+                type="button"
+                onClick={() => setUrlInput(preset.url)}
+                className="rounded-lg border border-black/10 bg-white px-2.5 py-1 font-medium text-[#173f2b] hover:bg-black/5 cursor-pointer"
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+        </form>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+          <span>Only workspace owners and admins can change pinned web screen URLs.</span>
+          {currentUrl && (
+            <a
+              href={currentUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-xl border border-black/10 bg-white px-3 py-1.5 text-xs font-semibold text-[#173f2b] hover:bg-black/5"
+            >
+              Open Tab ↗
+            </a>
+          )}
         </div>
-      </form>
+      )}
       {error && <p className="rounded-xl bg-red-50 px-3.5 py-2 text-xs text-red-700">{error}</p>}
       {currentUrl ? (
         <div className="overflow-hidden rounded-2xl border border-black/10 bg-[#0d1410]">
@@ -2057,6 +2108,7 @@ function EmbedPanel({ workspaceId }: { workspaceId: string }) {
             src={currentUrl}
             title="Interactive Web Screen"
             sandbox="allow-scripts allow-same-origin allow-popups allow-forms"
+            referrerPolicy="no-referrer"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
             className="aspect-video w-full border-0"
           />

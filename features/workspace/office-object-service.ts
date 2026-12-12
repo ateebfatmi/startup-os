@@ -127,8 +127,15 @@ export async function updateOfficeObjectTransform(workspaceId: string, objectId:
     return next;
   }
   const layoutId = await ensureLayoutId(workspaceId);
-  const { error } = await createSupabaseBrowserClient().from("office_objects").update({ transform: validated }).eq("id", objectId).eq("office_layout_id", layoutId);
+  const { data, error } = await createSupabaseBrowserClient()
+    .from("office_objects")
+    .update({ transform: validated })
+    .eq("id", objectId)
+    .eq("office_layout_id", layoutId)
+    .select("id")
+    .maybeSingle();
   if (error) throw new Error(error.message);
+  if (!data) throw new Error("Only workspace owners and admins can modify office objects");
   return loadOfficeObjects(workspaceId);
 }
 
@@ -145,12 +152,15 @@ export async function updateOfficeObjectEmbedUrl(workspaceId: string, objectId: 
     return next;
   }
   const layoutId = await ensureLayoutId(workspaceId);
-  const { error } = await createSupabaseBrowserClient()
+  const { data, error } = await createSupabaseBrowserClient()
     .from("office_objects")
     .update({ interaction: nextInteraction })
     .eq("id", objectId)
-    .eq("office_layout_id", layoutId);
+    .eq("office_layout_id", layoutId)
+    .select("id")
+    .maybeSingle();
   if (error) throw new Error(error.message);
+  if (!data) throw new Error("Only workspace owners and admins can update interactive screens");
   return loadOfficeObjects(workspaceId);
 }
 
@@ -160,7 +170,14 @@ export async function deleteOfficeObject(workspaceId: string, objectId: string):
     window.localStorage.setItem(localKey(workspaceId), JSON.stringify(next)); return next;
   }
   const layoutId = await ensureLayoutId(workspaceId);
-  const { error } = await createSupabaseBrowserClient().from("office_objects").delete().eq("id", objectId).eq("office_layout_id", layoutId);
+  const { data, error } = await createSupabaseBrowserClient()
+    .from("office_objects")
+    .delete()
+    .eq("id", objectId)
+    .eq("office_layout_id", layoutId)
+    .select("id")
+    .maybeSingle();
   if (error) throw new Error(error.message);
+  if (!data) throw new Error("Only workspace owners and admins can remove office objects");
   return loadOfficeObjects(workspaceId);
 }

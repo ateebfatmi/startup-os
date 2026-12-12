@@ -43,24 +43,7 @@ export async function fetchMyWorkspaces(): Promise<WorkspaceSummary[]> {
   const supabase = createSupabaseBrowserClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) {
-    try {
-      const { data: dbWorkspaces } = await supabase.from("workspaces").select("id, name, slug").limit(5);
-      if (dbWorkspaces && dbWorkspaces.length > 0) {
-        return dbWorkspaces.map((w) => ({
-          id: w.id,
-          name: w.name,
-          slug: w.slug,
-          role: "owner" as const,
-        }));
-      }
-    } catch {
-      // Fall through to local fallback
-    }
-
-    if (typeof window !== "undefined") {
-      return readLocalWorkspaces();
-    }
-    return [DEMO_WORKSPACE];
+    return [];
   }
 
   const { data, error } = await supabase
@@ -71,7 +54,7 @@ export async function fetchMyWorkspaces(): Promise<WorkspaceSummary[]> {
 
   if (error) throw new Error(error.message);
 
-  const list = (data || []).flatMap((row) => {
+  return (data || []).flatMap((row) => {
     const workspace = Array.isArray(row.workspaces) ? row.workspaces[0] : row.workspaces;
     if (!workspace) return [];
     return [{
@@ -81,25 +64,6 @@ export async function fetchMyWorkspaces(): Promise<WorkspaceSummary[]> {
       role: row.role as WorkspaceSummary["role"],
     }];
   });
-
-  if (list.length === 0) {
-    try {
-      const { data: dbWorkspaces } = await supabase.from("workspaces").select("id, name, slug").limit(5);
-      if (dbWorkspaces && dbWorkspaces.length > 0) {
-        return dbWorkspaces.map((w) => ({
-          id: w.id,
-          name: w.name,
-          slug: w.slug,
-          role: "owner" as const,
-        }));
-      }
-    } catch {
-      // Fallback
-    }
-    return [DEMO_WORKSPACE];
-  }
-
-  return list;
 }
 
 export async function createLocalWorkspace(name: string): Promise<WorkspaceSummary> {

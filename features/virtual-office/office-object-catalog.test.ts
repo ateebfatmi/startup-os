@@ -14,10 +14,18 @@ describe("office object catalog & web embed sanitization", () => {
     expect(sanitizeEmbedUrl("https://youtu.be/dQw4w9WgXcQ")).toBe("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ");
   });
 
-  it("rejects insecure or malformed embed URLs", () => {
+  it("rejects insecure, credentialed, private-network, or malformed embed URLs", () => {
     expect(sanitizeEmbedUrl("javascript:alert(1)")).toBeNull();
     expect(sanitizeEmbedUrl("data:text/html,<script>alert(1)</script>")).toBeNull();
     expect(sanitizeEmbedUrl("http://example.com/unencrypted")).toBeNull();
+    expect(sanitizeEmbedUrl("https://user:pass@example.com/secret")).toBeNull();
+    expect(sanitizeEmbedUrl("https://localhost:3000/office")).toBeNull();
+    expect(sanitizeEmbedUrl("https://127.0.0.1/admin")).toBeNull();
+    expect(sanitizeEmbedUrl("https://169.254.169.254/latest/meta-data")).toBeNull();
+    expect(sanitizeEmbedUrl("https://10.0.0.1/internal")).toBeNull();
+    expect(sanitizeEmbedUrl("https://192.168.1.10/router")).toBeNull();
+    expect(sanitizeEmbedUrl("https://[::1]/local")).toBeNull();
+    expect(sanitizeEmbedUrl("https://service.internal/docs")).toBeNull();
     expect(sanitizeEmbedUrl("not a url")).toBeNull();
     expect(sanitizeEmbedUrl("")).toBeNull();
   });

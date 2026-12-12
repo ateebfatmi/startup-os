@@ -72,10 +72,8 @@ export async function POST(request: Request) {
     if (hasSupabaseConfig) {
       const supabase = await createSupabaseServerClient();
       const { data: { user } } = await supabase.auth.getUser();
-      const cookieHeader = request.headers.get("cookie") || "";
-      const hasDemoSession = /(?:^|;\s*)__demo_session=true(?:;|$)/.test(cookieHeader);
       let clerkUserId: string | null = null;
-      if (!user && !hasDemoSession && (process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY || process.env.CLERK_SECRET_KEY)) {
+      if (!user && (process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY || process.env.CLERK_SECRET_KEY)) {
         try {
           const { auth } = await import("@clerk/nextjs/server");
           clerkUserId = (await auth()).userId ?? null;
@@ -83,7 +81,7 @@ export async function POST(request: Request) {
           clerkUserId = null;
         }
       }
-      if (!user && !clerkUserId && !hasDemoSession) {
+      if (!user && !clerkUserId) {
         return json({ success: false, error: "Authentication required" }, 401, rateHeaders);
       }
     }

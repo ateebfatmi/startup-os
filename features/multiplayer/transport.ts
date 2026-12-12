@@ -14,13 +14,26 @@ function isOfficeBroadcastEvent(value: unknown): value is OfficeBroadcastEvent {
   if (!value || typeof value !== "object") return false;
   const candidate = value as Record<string, unknown>;
   if (candidate.type === "emote") {
-    return typeof candidate.senderId === "string" && typeof candidate.senderName === "string" && typeof candidate.emote === "string";
+    return (
+      typeof candidate.senderId === "string" && candidate.senderId.length >= 1 && candidate.senderId.length <= 100 &&
+      typeof candidate.senderName === "string" && candidate.senderName.length >= 1 && candidate.senderName.length <= 80 &&
+      typeof candidate.emote === "string" && candidate.emote.length >= 1 && candidate.emote.length <= 16
+    );
   }
   if (candidate.type === "ring") {
-    return typeof candidate.senderId === "string" && typeof candidate.senderName === "string" && typeof candidate.targetId === "string";
+    return (
+      typeof candidate.senderId === "string" && candidate.senderId.length >= 1 && candidate.senderId.length <= 100 &&
+      typeof candidate.senderName === "string" && candidate.senderName.length >= 1 && candidate.senderName.length <= 80 &&
+      typeof candidate.targetId === "string" && candidate.targetId.length >= 1 && candidate.targetId.length <= 100
+    );
   }
   if (candidate.type === "desk_claim") {
-    return typeof candidate.deskId === "string" && (candidate.occupantName === null || typeof candidate.occupantName === "string");
+    return (
+      typeof candidate.deskId === "string" && /^\d{1,2}$/.test(candidate.deskId) &&
+      Number(candidate.deskId) >= 0 && Number(candidate.deskId) <= 20 &&
+      typeof candidate.playerId === "string" && candidate.playerId.length >= 1 && candidate.playerId.length <= 100 &&
+      (candidate.occupantName === null || (typeof candidate.occupantName === "string" && candidate.occupantName.length >= 1 && candidate.occupantName.length <= 80))
+    );
   }
   return false;
 }
@@ -279,7 +292,18 @@ export class SocketIOMultiplayerTransport implements MultiplayerTransport {
     this.events = events;
     events.onState("connecting", "Socket.IO Multiplayer");
 
+    let accessToken: string | undefined;
+    if (hasSupabaseConfig) {
+      try {
+        const { data } = await createSupabaseBrowserClient().auth.getSession();
+        accessToken = data.session?.access_token;
+      } catch {
+        // Proceed without token if session unavailable
+      }
+    }
+
     this.socket = io(this.serverUrl, {
+      auth: accessToken ? { token: accessToken } : undefined,
       query: {
         workspaceId: this.workspaceId,
         userId: this.playerId,

@@ -19,12 +19,16 @@ describe("multiplayer protocol", () => {
     expect(isPlayerSnapshot({ ...snapshot, color: "red" })).toBe(false);
     expect(isPlayerSnapshot({ ...snapshot, roomId: "not-a-real-room" })).toBe(false);
     expect(isPlayerSnapshot({ ...snapshot, name: "   " })).toBe(false);
+    expect(isPlayerSnapshot({ ...snapshot, hairColor: "not-hex" })).toBe(false);
+    expect(isPlayerSnapshot({ ...snapshot, skinTone: "rgb(0,0,0)" })).toBe(false);
+    expect(isPlayerSnapshot({ ...snapshot, activeAppStatus: "a".repeat(61) })).toBe(false);
     expect(isPlayerSnapshot({ ...snapshot, roomId: "conference-room" })).toBe(true);
   });
 
-  it("normalizes names and rotations", () => {
-    const normalized = normalizeSnapshot({ ...snapshot, name: "  Teammate  ", rotation: Math.PI * 3 });
+  it("normalizes names, statuses, and rotations", () => {
+    const normalized = normalizeSnapshot({ ...snapshot, name: "  Teammate\u0007  ", activeAppStatus: "Focusing\u0000", rotation: Math.PI * 3 });
     expect(normalized.name).toBe("Teammate");
+    expect(normalized.activeAppStatus).toBe("Focusing");
     expect(normalized.rotation).toBeCloseTo(Math.PI);
     expect(normalizeSnapshot({ ...snapshot, name: "   " }).name).toBe("Teammate");
   });

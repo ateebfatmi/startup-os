@@ -55,4 +55,21 @@ describe("access-control audit", () => {
     expect(migrations).toMatch(/create or replace function public\.guard_message_mutation/i);
     expect(migrations).toMatch(/sender_id = \(select auth\.uid\(\)\)/i);
   });
+
+  it("enforces server-verified authentication in middleware, AI assistant, LiveKit tokens, and office object limits", () => {
+    const middleware = read("middleware.ts");
+    expect(middleware).toContain("allowLocalDemo");
+    expect(middleware).toContain("supabase.auth.getUser()");
+    expect(middleware).not.toContain("sb-bwvbplkmjbrrllpsnhwh-auth-token");
+
+    const assistant = read("app/api/ai/assistant/route.ts");
+    expect(assistant).not.toContain("hasDemoSession");
+
+    const livekit = read("app/api/livekit/token/route.ts");
+    expect(livekit).toContain("workspace_members");
+    expect(livekit).toContain("resolvedIdentity = user.id");
+
+    expect(migrations).toMatch(/create or replace function public\.enforce_office_object_limit/i);
+    expect(migrations).toMatch(/office_objects_interaction_safe/i);
+  });
 });

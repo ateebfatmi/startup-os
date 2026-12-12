@@ -60,6 +60,12 @@ export async function saveOfficeDesign(workspaceId: string, design: OfficeDesign
     return;
   }
   const layout = (data.layout || {}) as Record<string, unknown>;
-  const { error: updateError } = await supabase.from("office_layouts").update({ layout: { ...layout, design: validated }, version: data.version + 1, updated_at: new Date().toISOString() }).eq("id", data.id);
+  const { data: updated, error: updateError } = await supabase
+    .from("office_layouts")
+    .update({ layout: { ...layout, design: validated }, version: data.version + 1, updated_at: new Date().toISOString() })
+    .eq("id", data.id)
+    .select("id")
+    .maybeSingle();
   if (updateError) throw new Error(updateError.message);
+  if (!updated) throw new Error("Only workspace owners and admins can update the office design");
 }

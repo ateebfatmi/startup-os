@@ -34,12 +34,49 @@ export const OFFICE_OBJECT_CATALOG: Record<OfficeAssetKey, { label: string; widt
   custom_embed: { label: "Interactive Web Screen", width: 2.0, depth: 0.2, interaction: { kind: "embed", label: "Open Interactive Web Screen" } },
 };
 
+function isBlockedEmbedHostname(hostname: string): boolean {
+  const lower = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (
+    lower === "localhost" ||
+    lower === "0.0.0.0" ||
+    lower === "::1" ||
+    lower.endsWith(".localhost") ||
+    lower.endsWith(".local") ||
+    lower.endsWith(".internal") ||
+    lower.startsWith("fe80:") ||
+    lower.startsWith("fc") ||
+    lower.startsWith("fd")
+  ) {
+    return true;
+  }
+  const ipv4 = lower.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4) {
+    const [, a, b] = ipv4.map(Number);
+    if (
+      a === 127 ||
+      a === 10 ||
+      a === 0 ||
+      (a === 169 && b === 254) ||
+      (a === 192 && b === 168) ||
+      (a === 172 && b >= 16 && b <= 31)
+    ) {
+      return true;
+    }
+  }
+  if (typeof window !== "undefined" && window.location?.hostname && lower === window.location.hostname.toLowerCase()) {
+    return true;
+  }
+  return false;
+}
+
 export function sanitizeEmbedUrl(rawUrl: string): string | null {
   const trimmed = rawUrl.trim();
-  if (!trimmed) return null;
+  if (!trimmed || trimmed.length > 2048) return null;
   try {
     const parsed = new URL(trimmed);
     if (parsed.protocol !== "https:") return null;
+    if (parsed.username || parsed.password) return null;
+    if (isBlockedEmbedHostname(parsed.hostname)) return null;
     if (parsed.hostname === "www.youtube.com" || parsed.hostname === "youtube.com" || parsed.hostname === "m.youtube.com") {
       const watchId = parsed.searchParams.get("v");
       const pathMatch = parsed.pathname.match(/^\/(?:shorts|live|embed)\/([a-zA-Z0-9_-]{6,20})/);

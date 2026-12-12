@@ -83,7 +83,7 @@ type OfficeState = {
   setLocatedPlayerId: (id: string | null) => void;
   claimDesk: (deskIndex: number, ownerName?: string) => void;
   unclaimDesk: (deskIndex: number) => void;
-  syncRemoteDeskClaim: (deskIndex: number, owner: { odId: string; name: string } | null) => void;
+  syncRemoteDeskClaim: (deskIndex: number, owner: { odId: string; name: string } | null, actorId?: string) => void;
   ringTeammate: (targetId: string) => void;
   receiveIncomingRing: (senderId: string, senderName: string) => void;
   dismissRing: (ringId: string) => void;
@@ -128,6 +128,10 @@ type OfficeState = {
   setQualityMode: (mode: "high" | "reduced") => void;
   setMeasuredFps: (fps: number) => void;
   setRendererClass: (value: "hardware" | "software") => void;
+  canEditLayout: boolean;
+  setCanEditLayout: (canEdit: boolean) => void;
+  layoutError: string | null;
+  setLayoutError: (error: string | null) => void;
 };
 
 export function computeRemainingFocusSeconds(
@@ -310,6 +314,14 @@ export const useOfficeStore = create<OfficeState>((set) => {
   officeObjects: getSavedOfficeObjects(),
   avatarAssetReady: false,
   touchInput: { x: 0, z: 0 },
+  setCanEditLayout: (canEditLayout) => set((state) => ({
+    canEditLayout,
+    isMapmakerOpen: canEditLayout ? state.isMapmakerOpen : false,
+    selectedCatalogAsset: canEditLayout ? state.selectedCatalogAsset : null,
+  })),
+  setLayoutError: (layoutError) => set({ layoutError }),
+  canEditLayout: true,
+  layoutError: null,
   qualityMode: getSavedQualityMode(),
   measuredFps: 0,
   rendererClass: "unknown",
@@ -331,7 +343,12 @@ export const useOfficeStore = create<OfficeState>((set) => {
     };
   }),
   setPlayerIdentity: (identity) => set((state) => ({ player: { ...state.player, ...identity } })),
-  upsertRemotePlayer: (player) => set((state) => player.id === state.player.id ? state : ({ remotePlayers: { ...state.remotePlayers, [player.id]: player } })),
+  upsertRemotePlayer: (player) => set((state) => {
+    if (player.id === state.player.id) return state;
+    const isExisting = Boolean(state.remotePlayers[player.id]);
+    if (!isExisting && Object.keys(state.remotePlayers).length >= 100) return state;
+    return { remotePlayers: { ...state.remotePlayers, [player.id]: player } };
+  }),
   removeRemotePlayer: (id) => set((state) => {
     const remotePlayers = { ...state.remotePlayers };
     delete remotePlayers[id];
@@ -401,10 +418,17 @@ export const useOfficeStore = create<OfficeState>((set) => {
       player: { ...state.player, claimedDeskIndex: null }
     };
   }),
-  syncRemoteDeskClaim: (deskIndex, owner) => set((state) => {
+  syncRemoteDeskClaim: (deskIndex, owner, actorId?: string) => set((state) => {
+    if (!Number.isInteger(deskIndex) || deskIndex < 0 || deskIndex > 20) return state;
+    const currentOwner = state.claimedDesks[deskIndex];
     const claimedDesks = { ...state.claimedDesks };
-    if (owner) claimedDesks[deskIndex] = owner;
-    else delete claimedDesks[deskIndex];
+    if (owner) {
+      if (currentOwner && currentOwner.odId !== owner.odId) return state;
+      claimedDesks[deskIndex] = owner;
+    } else {
+      if (currentOwner && actorId && currentOwner.odId !== actorId) return state;
+      delete claimedDesks[deskIndex];
+    }
     saveClaimedDesks(state.activeWorkspaceId, claimedDesks);
     return { claimedDesks };
   }),
@@ -429,21 +453,25 @@ export const useOfficeStore = create<OfficeState>((set) => {
     return {};
   }),
   receiveIncomingRing: (senderId, senderName) => set((state) => {
+    const now = Date.now();
+    const recentlyRang = state.incomingRings.some((r) => r.senderId === senderId && now - r.timestamp < 2_000);
+    if (recentlyRang) return state;
     const sender = state.remotePlayers[senderId];
+    const cleanSenderName = senderName.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 80) || "Teammate";
     const ring = {
-      id: `ring-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-      senderName,
+      id: `ring-${now}-${Math.random().toString(36).slice(2, 5)}`,
+      senderName: cleanSenderName,
       senderId,
       senderPosition: sender ? { x: sender.x, z: sender.z } : { x: 0, z: 0 },
-      timestamp: Date.now(),
+      timestamp: now,
     };
     return { incomingRings: [ring, ...state.incomingRings.slice(0, 4)] };
   }),
   dismissRing: (ringId) => set((state) => ({
     incomingRings: state.incomingRings.filter((r) => r.id !== ringId)
   })),
-  toggleMapmaker: () => set((state) => ({ isMapmakerOpen: !state.isMapmakerOpen })),
-  setIsMapmakerOpen: (isMapmakerOpen) => set({ isMapmakerOpen }),
+  toggleMapmaker: () => set((state) => state.canEditLayout ? { isMapmakerOpen: !state.isMapmakerOpen } : { isMapmakerOpen: false }),
+  setIsMapmakerOpen: (isMapmakerOpen) => set((state) => ({ isMapmakerOpen: state.canEditLayout ? isMapmakerOpen : false })),
   setSelectedCatalogAsset: (selectedCatalogAsset) => set({ selectedCatalogAsset }),
   setActiveAppStatus: (activeAppStatus) => set((state) => ({
     activeAppStatus,

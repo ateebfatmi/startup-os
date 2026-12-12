@@ -26,7 +26,11 @@ export async function GET() {
   const credentialUrl = process.env.TURN_CREDENTIALS_URL?.trim();
   if (credentialUrl) {
     try {
-      const upstream = await fetch(credentialUrl, {
+      const parsedTurnUrl = new URL(credentialUrl);
+      if (process.env.NODE_ENV === "production" && parsedTurnUrl.protocol !== "https:") {
+        throw new Error("TURN_CREDENTIALS_URL must use HTTPS in production");
+      }
+      const upstream = await fetch(parsedTurnUrl.toString(), {
         headers: process.env.TURN_CREDENTIALS_TOKEN ? { Authorization: `Bearer ${process.env.TURN_CREDENTIALS_TOKEN}` } : {},
         cache: "no-store",
         signal: AbortSignal.timeout(4_000),

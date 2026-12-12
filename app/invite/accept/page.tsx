@@ -158,12 +158,14 @@ function InviteAcceptContent() {
               >
                 Go to Login
               </Link>
-              <Link
-                href="/office?demo=true"
-                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-black/15 bg-white px-4 text-xs font-semibold text-[#17211b] transition hover:bg-black/5"
-              >
-                Explore Demo Office
-              </Link>
+              {!hasSupabaseConfig && (
+                <Link
+                  href="/office?demo=true"
+                  className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-black/15 bg-white px-4 text-xs font-semibold text-[#17211b] transition hover:bg-black/5"
+                >
+                  Explore Demo Office
+                </Link>
+              )}
             </div>
           </div>
         ) : preview ? (

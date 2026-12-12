@@ -1,5 +1,11 @@
 import { clerkMiddleware } from "@clerk/nextjs/server";
+import { createServerClient, type SetAllCookies } from "@supabase/ssr";
 import { NextResponse } from "next/server";
+
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+const hasSupabaseConfig = Boolean(supabaseUrl && supabaseAnonKey);
+const allowLocalDemo = !hasSupabaseConfig || process.env.CREWVILLA_E2E_DEMO === "1";
 
 export default clerkMiddleware(
   async (auth, request) => {
@@ -10,30 +16,56 @@ export default clerkMiddleware(
       pathname.startsWith("/reset-password");
 
     if (isProtected) {
-      if (request.nextUrl.searchParams.get("demo") === "true") {
-        const response = NextResponse.next();
-        response.cookies.set("__demo_session", "true", { path: "/" });
-        return response;
-      }
+      if (allowLocalDemo) {
+        if (request.nextUrl.searchParams.get("demo") === "true") {
+          const response = NextResponse.next();
+          response.cookies.set("__demo_session", "true", {
+            path: "/",
+            httpOnly: true,
+            sameSite: "lax",
+            secure: process.env.NODE_ENV === "production",
+          });
+          return response;
+        }
 
-      if (request.cookies.get("__demo_session")) {
-        return NextResponse.next();
+        if (request.cookies.get("__demo_session")) {
+          return NextResponse.next();
+        }
       }
 
       const authObj = await auth();
-      if (!authObj.userId) {
-        const hasSession = Boolean(
-          request.cookies.get("__session") ||
-          request.cookies.get("__client_uat") ||
-          request.cookies.get("sb-bwvbplkmjbrrllpsnhwh-auth-token")
-        );
-        if (!hasSession) {
-          const login = request.nextUrl.clone();
-          login.pathname = "/login";
-          login.searchParams.set("next", `${pathname}${request.nextUrl.search}`);
-          return NextResponse.redirect(login);
+      if (authObj.userId) {
+        return NextResponse.next();
+      }
+
+      if (hasSupabaseConfig && supabaseUrl && supabaseAnonKey) {
+        let response = NextResponse.next({ request });
+        const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
+          cookies: {
+            getAll: () => request.cookies.getAll(),
+            setAll: (cookiesToSet: Parameters<SetAllCookies>[0]) => {
+              cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
+              response = NextResponse.next({ request });
+              cookiesToSet.forEach(({ name, value, options }) =>
+                response.cookies.set(name, value, options),
+              );
+            },
+          },
+        });
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user) {
+          return response;
         }
       }
+
+      const login = request.nextUrl.clone();
+      login.pathname = "/login";
+      login.searchParams.set("next", `${pathname}${request.nextUrl.search}`);
+      const redirect = NextResponse.redirect(login);
+      if (request.cookies.get("__demo_session")) {
+        redirect.cookies.delete("__demo_session");
+      }
+      return redirect;
     }
     return NextResponse.next();
   },
