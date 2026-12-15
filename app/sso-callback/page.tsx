@@ -1,5 +1,9 @@
-import { redirect } from "next/navigation";
+import { AuthenticateWithRedirectCallback } from "@clerk/nextjs";
 
 export default function SSOCallback() {
-  redirect("/login");
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-[#f4f1e8]">
+      <AuthenticateWithRedirectCallback />
+    </div>
+  );
 }

@@ -72,7 +72,16 @@ export async function POST(request: Request) {
     if (hasSupabaseConfig) {
       const supabase = await createSupabaseServerClient();
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user) {
+      let clerkUserId: string | null = null;
+      if (!user && (process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY || process.env.CLERK_SECRET_KEY)) {
+        try {
+          const { auth } = await import("@clerk/nextjs/server");
+          clerkUserId = (await auth()).userId ?? null;
+        } catch {
+          clerkUserId = null;
+        }
+      }
+      if (!user && !clerkUserId) {
         return json({ success: false, error: "Authentication required" }, 401, rateHeaders);
       }
     }

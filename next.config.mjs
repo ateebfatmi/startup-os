@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { validatePrelaunch } from "./scripts/prelaunch-guard.mjs";
 
 if (process.env.CREWVILLA_PRELAUNCH) validatePrelaunch(process.env);
@@ -65,6 +66,11 @@ const nextConfig = {
   ...(e2eDemo && {
     // Keep the build with test fixtures separate from the normal production build.
     distDir: ".next/playwright",
+    webpack(config) {
+      config.resolve.alias["@clerk/nextjs$"] = fileURLToPath(new URL("./tests/fixtures/clerk-demo.tsx", import.meta.url));
+      config.resolve.alias["@clerk/nextjs/server$"] = fileURLToPath(new URL("./tests/fixtures/clerk-demo-server.ts", import.meta.url));
+      return config;
+    },
   }),
   async headers() {
     return [{ source: "/(.*)", headers: securityHeaders }];
