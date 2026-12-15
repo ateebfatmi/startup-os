@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { ClerkProvider } from "@clerk/nextjs";
 import { getSiteOrigin } from "@/lib/site-url";
 import "./globals.css";
 
@@ -29,17 +28,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body>
-        <ClerkProvider
-          proxyUrl="/__clerk"
-          signInUrl="/login"
-          signUpUrl="/sign-up"
-          signInFallbackRedirectUrl="/office"
-          signUpFallbackRedirectUrl="/office"
-        >
-          {children}
-        </ClerkProvider>
-      </body>
+      <body>{children}</body>
     </html>
   );
 }
