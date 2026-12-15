@@ -3132,10 +3132,12 @@ function Desk({ position, deskIndex }: { position: readonly [number, number, num
         position={[0, 0.82, -0.42]}
         onClick={(e) => {
           e.stopPropagation();
-          playChime();
-          if (currentClaim?.odId === useOfficeStore.getState().player.id) {
+          const playerId = useOfficeStore.getState().player.id;
+          if (currentClaim?.odId === playerId) {
+            playChime();
             unclaimDesk(deskIndex);
-          } else {
+          } else if (!currentClaim) {
+            playChime();
             claimDesk(deskIndex);
           }
         }}

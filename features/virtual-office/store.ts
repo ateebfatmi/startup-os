@@ -225,14 +225,31 @@ const DEFAULT_DEMO_CLAIMED_DESKS: Record<number, { odId: string; name: string }>
 const deskClaimsKey = (workspaceId: string | null) =>
   workspaceId ? `crewvilla-claimed-desks:${workspaceId}` : "crewvilla-claimed-desks";
 
-const loadClaimedDesks = (workspaceId: string | null): Record<number, { odId: string; name: string }> => {
+type DeskClaim = { odId: string; name: string };
+
+const dedupeClaimedDesks = (raw: Record<number, DeskClaim>): Record<number, DeskClaim> => {
+  const seenOwners = new Set<string>();
+  const deduped: Record<number, DeskClaim> = {};
+  for (const [key, claim] of Object.entries(raw)) {
+    const deskIndex = Number(key);
+    if (!Number.isInteger(deskIndex) || deskIndex < 0 || !claim || typeof claim.odId !== "string" || typeof claim.name !== "string") {
+      continue;
+    }
+    if (seenOwners.has(claim.odId)) continue;
+    seenOwners.add(claim.odId);
+    deduped[deskIndex] = claim;
+  }
+  return deduped;
+};
+
+const loadClaimedDesks = (workspaceId: string | null): Record<number, DeskClaim> => {
   const fallback = !workspaceId || workspaceId === "northstar-demo" ? DEFAULT_DEMO_CLAIMED_DESKS : {};
   if (typeof window === "undefined") return fallback;
   try {
     const saved = window.localStorage.getItem(deskClaimsKey(workspaceId));
     const parsed = saved ? (JSON.parse(saved) as unknown) : null;
     return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-      ? (parsed as Record<number, { odId: string; name: string }>)
+      ? dedupeClaimedDesks(parsed as Record<number, DeskClaim>)
       : fallback;
   } catch {
     return fallback;
@@ -389,9 +406,31 @@ export const useOfficeStore = create<OfficeState>((set) => {
   setFollowingPlayerId: (followingPlayerId) => set({ followingPlayerId }),
   setLocatedPlayerId: (locatedPlayerId) => set({ locatedPlayerId }),
   claimDesk: (deskIndex, ownerName) => set((state) => {
+    const existingAtTarget = state.claimedDesks[deskIndex];
+    if (existingAtTarget && existingAtTarget.odId !== state.player.id) {
+      return state;
+    }
     const name = ownerName || state.player.name;
-    const nextClaimed = { ...state.claimedDesks, [deskIndex]: { odId: state.player.id, name } };
+    const nextClaimed: Record<number, DeskClaim> = {};
+    const releasedIndices: number[] = [];
+    for (const [key, claim] of Object.entries(state.claimedDesks)) {
+      const idx = Number(key);
+      if (claim.odId === state.player.id && idx !== deskIndex) {
+        releasedIndices.push(idx);
+        continue;
+      }
+      nextClaimed[idx] = claim;
+    }
+    nextClaimed[deskIndex] = { odId: state.player.id, name };
     saveClaimedDesks(state.activeWorkspaceId, nextClaimed);
+    for (const releasedIndex of releasedIndices) {
+      dispatchOfficeEvent({
+        type: "desk_claim",
+        deskId: String(releasedIndex),
+        occupantName: null,
+        playerId: state.player.id,
+      });
+    }
     dispatchOfficeEvent({
       type: "desk_claim",
       deskId: String(deskIndex),
@@ -424,6 +463,11 @@ export const useOfficeStore = create<OfficeState>((set) => {
     const claimedDesks = { ...state.claimedDesks };
     if (owner) {
       if (currentOwner && currentOwner.odId !== owner.odId) return state;
+      for (const [key, claim] of Object.entries(claimedDesks)) {
+        if (claim.odId === owner.odId && Number(key) !== deskIndex) {
+          delete claimedDesks[Number(key)];
+        }
+      }
       claimedDesks[deskIndex] = owner;
     } else {
       if (currentOwner && actorId && currentOwner.odId !== actorId) return state;
