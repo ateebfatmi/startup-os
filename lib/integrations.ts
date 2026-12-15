@@ -1,15 +1,13 @@
 import { createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
-export type IntegrationProvider = "google_calendar" | "slack" | "github" | "linear" | "spotify";
+export type IntegrationProvider = "github" | "spotify" | "google_calendar";
 type ProviderConfig = { clientId?: string; clientSecret?: string; authorizeUrl: string; tokenUrl: string; scopes: string[]; scopeSeparator: string; extraAuthorize?: Record<string, string> };
 
 export function providerConfig(provider: IntegrationProvider): ProviderConfig {
   const configs: Record<IntegrationProvider, ProviderConfig> = {
-    google_calendar: { clientId: process.env.GOOGLE_CALENDAR_CLIENT_ID, clientSecret: process.env.GOOGLE_CALENDAR_CLIENT_SECRET, authorizeUrl: "https://accounts.google.com/o/oauth2/v2/auth", tokenUrl: "https://oauth2.googleapis.com/token", scopes: ["openid", "email", "https://www.googleapis.com/auth/calendar.events.readonly"], scopeSeparator: " ", extraAuthorize: { access_type: "offline", include_granted_scopes: "true", prompt: "consent" } },
-    slack: { clientId: process.env.SLACK_CLIENT_ID, clientSecret: process.env.SLACK_CLIENT_SECRET, authorizeUrl: "https://slack.com/oauth/v2/authorize", tokenUrl: "https://slack.com/api/oauth.v2.access", scopes: ["channels:read", "chat:write"], scopeSeparator: "," },
     github: { clientId: process.env.GITHUB_OAUTH_CLIENT_ID, clientSecret: process.env.GITHUB_OAUTH_CLIENT_SECRET, authorizeUrl: "https://github.com/login/oauth/authorize", tokenUrl: "https://github.com/login/oauth/access_token", scopes: ["read:user", "repo"], scopeSeparator: " " },
-    linear: { clientId: process.env.LINEAR_CLIENT_ID, clientSecret: process.env.LINEAR_CLIENT_SECRET, authorizeUrl: "https://linear.app/oauth/authorize", tokenUrl: "https://api.linear.app/oauth/token", scopes: ["read", "write"], scopeSeparator: "," },
     spotify: { clientId: process.env.SPOTIFY_CLIENT_ID, clientSecret: process.env.SPOTIFY_CLIENT_SECRET, authorizeUrl: "https://accounts.spotify.com/authorize", tokenUrl: "https://accounts.spotify.com/api/token", scopes: ["user-read-playback-state", "user-modify-playback-state", "user-read-currently-playing", "playlist-read-private", "streaming"], scopeSeparator: " " },
+    google_calendar: { clientId: process.env.GOOGLE_CALENDAR_CLIENT_ID, clientSecret: process.env.GOOGLE_CALENDAR_CLIENT_SECRET, authorizeUrl: "https://accounts.google.com/o/oauth2/v2/auth", tokenUrl: "https://oauth2.googleapis.com/token", scopes: ["openid", "email", "https://www.googleapis.com/auth/calendar.events.readonly"], scopeSeparator: " ", extraAuthorize: { access_type: "offline", include_granted_scopes: "true", prompt: "consent" } },
   };
   return configs[provider];
 }
@@ -82,4 +80,4 @@ export function verifyOAuthState(value: string): OAuthState {
   return state as OAuthState;
 }
 
-export const integrationProviders: IntegrationProvider[] = ["google_calendar", "slack", "github", "linear", "spotify"];
+export const integrationProviders: IntegrationProvider[] = ["github", "spotify", "google_calendar"];

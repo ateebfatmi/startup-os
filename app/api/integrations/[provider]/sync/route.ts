@@ -60,19 +60,12 @@ export async function POST(request: Request, context: { params: Promise<{ provid
     if (!connection) return NextResponse.json({ error: "Integration is not connected" }, { status: 404 });
 
     const token = await usableAccessToken(provider, workspaceId, connection);
-    if (provider === "slack") {
-      await verifySlack(token);
-      return NextResponse.json({ imported: 0, message: "Slack connection verified" });
-    }
-
     if (provider === "spotify") {
       const spotifyStatus = await verifySpotify(token);
       return NextResponse.json({ imported: 0, message: spotifyStatus });
     }
 
-    const items = provider === "google_calendar"
-      ? await googleEvents(token)
-      : provider === "github" ? await githubIssues(token) : await linearIssues(token);
+    const items = provider === "google_calendar" ? await googleEvents(token) : await githubIssues(token);
     if (!items.length) return NextResponse.json({ imported: 0, message: "No new items to import" });
 
     const { data: existing, error: existingError } = await admin.from("integration_sync_items")
@@ -183,14 +176,6 @@ async function importTask(workspaceId: string, userId: string, item: ImportItem)
   return data.id;
 }
 
-async function verifySlack(token: string) {
-  const response = await fetch("https://slack.com/api/auth.test", {
-    headers: { Authorization: `Bearer ${token}` }, cache: "no-store",
-  });
-  const result = await response.json() as { ok?: boolean; error?: string };
-  if (!result.ok) throw new Error(result.error || "Slack connection failed");
-}
-
 async function verifySpotify(token: string) {
   const response = await fetch("https://api.spotify.com/v1/me/player/currently-playing", {
     headers: { Authorization: `Bearer ${token}` }, cache: "no-store",
@@ -263,39 +248,4 @@ async function githubIssues(token: string): Promise<ImportItem[]> {
     url: issue.html_url,
     priority: issue.labels?.some((label) => /urgent|critical/i.test(label.name || "")) ? "urgent" : "medium",
   }));
-}
-
-async function linearIssues(token: string): Promise<ImportItem[]> {
-  const response = await fetch("https://api.linear.app/graphql", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      query: "{ viewer { assignedIssues(first: 25) { nodes { id title description url priority completedAt canceledAt } } } }",
-    }),
-    cache: "no-store",
-  });
-  if (!response.ok) throw new Error("Linear request failed");
-  const body = await response.json() as {
-    data?: { viewer?: { assignedIssues?: { nodes?: Array<{
-      id: string;
-      title: string;
-      description?: string;
-      url?: string;
-      priority?: number;
-      completedAt?: string;
-      canceledAt?: string;
-    }> } } };
-    errors?: unknown[];
-  };
-  if (body.errors?.length) throw new Error("Linear request failed");
-  return (body.data?.viewer?.assignedIssues?.nodes || [])
-    .filter((issue) => !issue.completedAt && !issue.canceledAt)
-    .map((issue) => ({
-      id: issue.id,
-      kind: "task",
-      title: issue.title,
-      description: issue.description || "",
-      url: issue.url,
-      priority: issue.priority && issue.priority <= 2 ? "high" : "medium",
-    }));
 }

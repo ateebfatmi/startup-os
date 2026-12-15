@@ -331,7 +331,7 @@ describe("invite accept, integrations, and billing status route contracts", () =
       expect(ownerRes.status).toBe(200);
       const ownerBody = (await ownerRes.json()) as { providers: Array<{ configured: boolean; connection: unknown }>; storageConfigured: boolean };
       expect(ownerBody.storageConfigured).toBe(false);
-      expect(ownerBody.providers).toHaveLength(5);
+      expect(ownerBody.providers).toHaveLength(3);
       expect(ownerBody.providers.every((p) => !p.configured && p.connection === null)).toBe(true);
 
       const deleteNoStorage = await integrationsDelete(

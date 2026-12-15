@@ -68,7 +68,7 @@ export async function DELETE(request: Request) {
   } catch {
     return NextResponse.json({ error: "Malformed JSON request" }, { status: 400 });
   }
-  const parsed = z.object({ workspaceId: z.string().uuid(), provider: z.enum(["google_calendar", "slack", "github", "linear", "spotify"]) }).safeParse(body);
+  const parsed = z.object({ workspaceId: z.string().uuid(), provider: z.enum(["github", "spotify", "google_calendar"]) }).safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "Invalid request parameters" }, { status: 400 });
   const input = parsed.data;
   const supabase = await createSupabaseServerClient();
