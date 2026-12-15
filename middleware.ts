@@ -29,6 +29,10 @@ export async function middleware(request: NextRequest) {
       if (request.cookies.get("__demo_session")) {
         return NextResponse.next();
       }
+
+      if (process.env.CREWVILLA_E2E_DEMO === "1" && !hasSupabaseConfig && !process.env.VERCEL) {
+        return NextResponse.next();
+      }
     }
 
     if (hasSupabaseConfig && supabaseUrl && supabaseAnonKey) {

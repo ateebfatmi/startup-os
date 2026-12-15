@@ -14,7 +14,20 @@ export function providerConfig(provider: IntegrationProvider): ProviderConfig {
   return configs[provider];
 }
 
-export function isProviderConfigured(provider: IntegrationProvider) { const config = providerConfig(provider); return Boolean(config.clientId && config.clientSecret && process.env.INTEGRATION_ENCRYPTION_KEY && process.env.INTEGRATION_STATE_SECRET); }
+export function hasIntegrationStorageConfig() {
+  return Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
+}
+
+export function isProviderConfigured(provider: IntegrationProvider) {
+  const config = providerConfig(provider);
+  return Boolean(
+    config.clientId &&
+    config.clientSecret &&
+    process.env.INTEGRATION_ENCRYPTION_KEY &&
+    process.env.INTEGRATION_STATE_SECRET &&
+    process.env.SUPABASE_SERVICE_ROLE_KEY,
+  );
+}
 
 function encryptionKey() {
   const encoded = process.env.INTEGRATION_ENCRYPTION_KEY;

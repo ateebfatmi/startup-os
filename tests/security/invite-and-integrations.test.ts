@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
+const serverSession = vi.hoisted(() => ({
+  user: null as { id: string } | null,
+  role: null as string | null,
+}));
+
 vi.mock("@/lib/supabase/client", () => ({
   hasSupabaseConfig: true,
   createSupabaseBrowserClient: () => ({
@@ -8,7 +13,15 @@ vi.mock("@/lib/supabase/client", () => ({
 }));
 vi.mock("@/lib/supabase/server", () => ({
   createSupabaseServerClient: async () => ({
-    auth: { getUser: async () => ({ data: { user: null } }) },
+    auth: { getUser: async () => ({ data: { user: serverSession.user } }) },
+    from: () => {
+      const query = {
+        select: () => query,
+        eq: () => query,
+        maybeSingle: async () => ({ data: serverSession.role ? { role: serverSession.role } : null, error: null }),
+      };
+      return query;
+    },
   }),
 }));
 vi.mock("@/lib/supabase/admin", () => ({
@@ -31,6 +44,7 @@ import { POST as billingWebhookPost } from "@/app/api/billing/webhook/route";
 import { POST as livekitTokenPost } from "@/app/api/livekit/token/route";
 import { POST as invitationsPost } from "@/app/api/workspace/invitations/route";
 import { PATCH as membersPatch } from "@/app/api/workspace/members/route";
+import { isProviderConfigured } from "@/lib/integrations";
 import { createProject, createTask, deleteProject, deleteTask, fetchTaskComments, fetchWorkspaceProjects, fetchWorkspaceTasks, createTaskComment } from "@/features/workspace/project-service";
 import { describeActivity, fetchWorkspaceActivity } from "@/features/workspace/activity-service";
 import { createLocalWorkspace, isLocalWorkspaceId } from "@/features/workspace/workspace-service";
@@ -284,6 +298,62 @@ describe("invite accept, integrations, and billing status route contracts", () =
       else process.env.LIVEKIT_API_SECRET = prevLkSecret;
       if (prevLkUrl === undefined) delete process.env.NEXT_PUBLIC_LIVEKIT_URL;
       else process.env.NEXT_PUBLIC_LIVEKIT_URL = prevLkUrl;
+    }
+  });
+
+  it("returns unconfigured integration cards gracefully when service role key is missing", async () => {
+    const validWs = "11111111-1111-4111-8111-111111111111";
+    const invalidWsRes = await integrationsGet(new Request("http://localhost/api/integrations?workspaceId=not-a-uuid"));
+    expect(invalidWsRes.status).toBe(400);
+
+    const prevServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const prevGhId = process.env.GITHUB_OAUTH_CLIENT_ID;
+    const prevGhSecret = process.env.GITHUB_OAUTH_CLIENT_SECRET;
+    const prevEncKey = process.env.INTEGRATION_ENCRYPTION_KEY;
+    const prevStateSecret = process.env.INTEGRATION_STATE_SECRET;
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    process.env.GITHUB_OAUTH_CLIENT_ID = "gh-client";
+    process.env.GITHUB_OAUTH_CLIENT_SECRET = "gh-secret";
+    process.env.INTEGRATION_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString("base64");
+    process.env.INTEGRATION_STATE_SECRET = "state-secret";
+
+    try {
+      expect(isProviderConfigured("github")).toBe(false);
+
+      serverSession.user = { id: "user-member" };
+      serverSession.role = "member";
+      const memberRes = await integrationsGet(new Request(`http://localhost/api/integrations?workspaceId=${validWs}`));
+      expect(memberRes.status).toBe(403);
+
+      serverSession.user = { id: "user-owner" };
+      serverSession.role = "owner";
+      const ownerRes = await integrationsGet(new Request(`http://localhost/api/integrations?workspaceId=${validWs}`));
+      expect(ownerRes.status).toBe(200);
+      const ownerBody = (await ownerRes.json()) as { providers: Array<{ configured: boolean; connection: unknown }>; storageConfigured: boolean };
+      expect(ownerBody.storageConfigured).toBe(false);
+      expect(ownerBody.providers).toHaveLength(5);
+      expect(ownerBody.providers.every((p) => !p.configured && p.connection === null)).toBe(true);
+
+      const deleteNoStorage = await integrationsDelete(
+        new Request("http://localhost/api/integrations", {
+          method: "DELETE",
+          body: JSON.stringify({ workspaceId: validWs, provider: "github" }),
+        }),
+      );
+      expect(deleteNoStorage.status).toBe(503);
+    } finally {
+      serverSession.user = null;
+      serverSession.role = null;
+      if (prevServiceKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+      else process.env.SUPABASE_SERVICE_ROLE_KEY = prevServiceKey;
+      if (prevGhId === undefined) delete process.env.GITHUB_OAUTH_CLIENT_ID;
+      else process.env.GITHUB_OAUTH_CLIENT_ID = prevGhId;
+      if (prevGhSecret === undefined) delete process.env.GITHUB_OAUTH_CLIENT_SECRET;
+      else process.env.GITHUB_OAUTH_CLIENT_SECRET = prevGhSecret;
+      if (prevEncKey === undefined) delete process.env.INTEGRATION_ENCRYPTION_KEY;
+      else process.env.INTEGRATION_ENCRYPTION_KEY = prevEncKey;
+      if (prevStateSecret === undefined) delete process.env.INTEGRATION_STATE_SECRET;
+      else process.env.INTEGRATION_STATE_SECRET = prevStateSecret;
     }
   });
 });
