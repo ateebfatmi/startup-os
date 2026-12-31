@@ -193,7 +193,7 @@ test("merges and persists whiteboard changes across two tabs", async ({ context 
   await expect(second.getByLabel("Sticky note")).toHaveValue("Interview five design partners");
   await expect(first.getByText(/Live · saved|Local sync · saved/)).toBeVisible();
   await first.getByRole("button", { name: "Overview" }).click();
-  await first.getByRole("button", { name: "Whiteboard" }).click();
+  await first.getByRole("button", { name: "Whiteboard" }).first().click();
   await expect(first.getByLabel("Sticky note")).toHaveValue("Interview five design partners");
 });
 
