@@ -53,6 +53,7 @@ export function ProjectsView({
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<ProjectStatus | "all">("all");
+  const [sortBy, setSortBy] = useState<"updated" | "priority" | "due" | "name">("updated");
   const [searchQuery, setSearchQuery] = useState("");
   const [deletingProject, setDeletingProject] = useState<Project | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -145,14 +146,26 @@ export function ProjectsView({
     }
   };
 
-  const filteredProjects = projects.filter((proj) => {
-    if (statusFilter !== "all" && proj.status !== statusFilter) return false;
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      if (!proj.name.toLowerCase().includes(q) && !proj.description.toLowerCase().includes(q)) return false;
-    }
-    return true;
-  });
+  const PRIORITY_WEIGHT: Record<TaskPriority, number> = { urgent: 4, high: 3, medium: 2, low: 1 };
+  const filteredProjects = projects
+    .filter((proj) => {
+      if (statusFilter !== "all" && proj.status !== statusFilter) return false;
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        if (!proj.name.toLowerCase().includes(q) && !proj.description.toLowerCase().includes(q)) return false;
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      if (sortBy === "priority") return PRIORITY_WEIGHT[b.priority] - PRIORITY_WEIGHT[a.priority];
+      if (sortBy === "name") return a.name.localeCompare(b.name);
+      if (sortBy === "due") {
+        const aTime = a.dueAt ? new Date(a.dueAt).getTime() : Number.MAX_SAFE_INTEGER;
+        const bTime = b.dueAt ? new Date(b.dueAt).getTime() : Number.MAX_SAFE_INTEGER;
+        return aTime - bTime;
+      }
+      return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+    });
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-7">
@@ -216,6 +229,35 @@ export function ProjectsView({
         )}
       </AnimatePresence>
 
+      {/* Portfolio Summary */}
+      {projects.length > 0 && (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-2xl border border-black/[.07] bg-[#fffdf7] p-4">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-[#68736b]">Active Projects</div>
+            <div className="mt-1.5 text-2xl font-bold tabular-nums text-[#17211b]">
+              {projects.filter((p) => p.status === "active").length}
+              <span className="ml-1 text-xs font-medium text-[#68736b]">/ {projects.length}</span>
+            </div>
+          </div>
+          <div className="rounded-2xl border border-black/[.07] bg-[#fffdf7] p-4">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-[#68736b]">Total Tasks</div>
+            <div className="mt-1.5 text-2xl font-bold tabular-nums text-[#17211b]">{tasks.length}</div>
+          </div>
+          <div className="rounded-2xl border border-black/[.07] bg-[#fffdf7] p-4">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-[#68736b]">Portfolio Completion</div>
+            <div className="mt-1.5 text-2xl font-bold tabular-nums text-[#173f2b]">
+              {tasks.length ? Math.round((tasks.filter((t) => t.status === "done").length / tasks.length) * 100) : 0}%
+            </div>
+          </div>
+          <div className="rounded-2xl border border-black/[.07] bg-[#fffdf7] p-4">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-[#68736b]">Overdue Tasks</div>
+            <div className="mt-1.5 text-2xl font-bold tabular-nums text-red-700">
+              {tasks.filter((t) => t.dueAt && t.status !== "done" && new Date(t.dueAt).getTime() < Date.now()).length}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Filters & Search */}
       {projects.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-black/[.08] bg-[#fffdf7] p-2.5 text-xs shadow-sm">
@@ -233,14 +275,27 @@ export function ProjectsView({
               </button>
             ))}
           </div>
-          <div className="flex items-center gap-2 rounded-xl border border-black/10 bg-white px-3 py-1.5 min-w-[200px]">
-            <Search size={14} className="text-[#68736b]" />
-            <input
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search projects…"
-              className="w-full bg-transparent text-xs outline-none"
-            />
+          <div className="flex items-center gap-2">
+            <select
+              aria-label="Sort projects"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as "updated" | "priority" | "due" | "name")}
+              className="h-8 rounded-xl border border-black/10 bg-white px-2.5 text-xs font-semibold outline-none focus:border-[#173f2b]"
+            >
+              <option value="updated">Sort: Recently updated</option>
+              <option value="priority">Sort: Priority</option>
+              <option value="due">Sort: Due date</option>
+              <option value="name">Sort: Name</option>
+            </select>
+            <div className="flex items-center gap-2 rounded-xl border border-black/10 bg-white px-3 py-1.5 min-w-[200px]">
+              <Search size={14} className="text-[#68736b]" />
+              <input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search projects…"
+                className="w-full bg-transparent text-xs outline-none"
+              />
+            </div>
           </div>
         </div>
       )}
@@ -339,6 +394,11 @@ export function ProjectsView({
                     </div>
                   )}
                   <div className="flex items-center gap-1">
+                    {onSelectProject && (
+                      <Button variant="ghost" size="sm" onClick={() => onSelectProject(proj.id)}>
+                        Board
+                      </Button>
+                    )}
                     <Button variant="ghost" size="sm" onClick={() => openEditModal(proj)}>
                       Edit
                     </Button>

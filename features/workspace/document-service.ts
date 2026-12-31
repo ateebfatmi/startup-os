@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { createSupabaseBrowserClient, hasSupabaseConfig } from "@/lib/supabase/client";
 import { isLocalWorkspaceId } from "./workspace-service";
+import { recordLocalActivity } from "./activity-service";
 
 export const MAX_WORKSPACE_FILE_BYTES = 25 * 1024 * 1024;
 export const ALLOWED_WORKSPACE_FILE_TYPES = new Set([
@@ -54,6 +55,53 @@ const DocumentMetadataSchema = z.object({
 });
 
 const LOCAL_DOCUMENTS_KEY = "crewvilla-demo-documents";
+const LOCAL_DOCUMENT_BLOBS_KEY = "crewvilla-demo-document-blobs";
+const sessionBlobUrls = new Map<string, string>();
+
+function readLocalFileDataUrl(file: File): Promise<string | null> {
+  if (file.size > 1_500_000 || typeof FileReader === "undefined") return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : null);
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(file);
+  });
+}
+
+function readLocalBlobMap(): Record<string, string> {
+  if (typeof window === "undefined") return {};
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(LOCAL_DOCUMENT_BLOBS_KEY) || "{}") as unknown;
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalBlob(docId: string, dataUrl: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    const current = readLocalBlobMap();
+    current[docId] = dataUrl;
+    window.localStorage.setItem(LOCAL_DOCUMENT_BLOBS_KEY, JSON.stringify(current));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function removeLocalBlob(docId: string): void {
+  sessionBlobUrls.delete(docId);
+  if (typeof window === "undefined") return;
+  try {
+    const current = readLocalBlobMap();
+    if (docId in current) {
+      delete current[docId];
+      window.localStorage.setItem(LOCAL_DOCUMENT_BLOBS_KEY, JSON.stringify(current));
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 function isLocalDocWorkspace(workspaceId: string): boolean {
   return !hasSupabaseConfig || isLocalWorkspaceId(workspaceId);
@@ -108,8 +156,29 @@ export async function fetchWorkspaceDocuments(workspaceId: string): Promise<Work
 export async function uploadWorkspaceDocument(workspaceId: string, file: File): Promise<void> {
   const mimeType = validateWorkspaceFile(file);
   if (isLocalDocWorkspace(workspaceId)) {
-    const next: WorkspaceDocument = { id: crypto.randomUUID(), workspaceId, title: file.name, fileName: file.name, mimeType, size: file.size, storagePath: null, createdBy: "demo-user-1", createdByName: "Ateeb Fatmi", createdAt: new Date().toISOString() };
+    const id = crypto.randomUUID();
+    const authorName =
+      (typeof window !== "undefined" && window.localStorage.getItem("crewvilla-display-name")) || "You";
+    const dataUrl = await readLocalFileDataUrl(file);
+    if (dataUrl) {
+      writeLocalBlob(id, dataUrl);
+    } else if (typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+      sessionBlobUrls.set(id, URL.createObjectURL(file));
+    }
+    const next: WorkspaceDocument = {
+      id,
+      workspaceId,
+      title: file.name,
+      fileName: file.name,
+      mimeType,
+      size: file.size,
+      storagePath: null,
+      createdBy: "local-user",
+      createdByName: authorName,
+      createdAt: new Date().toISOString(),
+    };
     writeLocalDocuments([next, ...localDocuments()]);
+    recordLocalActivity({ workspaceId, verb: "insert", objectType: "shared_documents", objectId: id, name: file.name });
     return;
   }
   const supabase = createSupabaseBrowserClient();
@@ -127,7 +196,10 @@ export async function uploadWorkspaceDocument(workspaceId: string, file: File): 
 }
 
 export async function getWorkspaceDocumentUrl(document: WorkspaceDocument): Promise<string | null> {
-  if (!document.storagePath || isLocalDocWorkspace(document.workspaceId)) return null;
+  if (isLocalDocWorkspace(document.workspaceId)) {
+    return sessionBlobUrls.get(document.id) || readLocalBlobMap()[document.id] || null;
+  }
+  if (!document.storagePath) return null;
   const { data, error } = await createSupabaseBrowserClient().storage.from("workspace-files").createSignedUrl(document.storagePath, 60);
   if (error) throw new Error(error.message);
   return data.signedUrl;
@@ -135,7 +207,9 @@ export async function getWorkspaceDocumentUrl(document: WorkspaceDocument): Prom
 
 export async function deleteWorkspaceDocument(document: WorkspaceDocument): Promise<void> {
   if (isLocalDocWorkspace(document.workspaceId)) {
+    removeLocalBlob(document.id);
     writeLocalDocuments(localDocuments().filter((item) => item.id !== document.id));
+    recordLocalActivity({ workspaceId: document.workspaceId, verb: "delete", objectType: "shared_documents", objectId: document.id, name: document.fileName });
     return;
   }
   const supabase = createSupabaseBrowserClient();

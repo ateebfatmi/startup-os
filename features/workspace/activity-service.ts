@@ -19,9 +19,53 @@ const DEMO_ACTIVITY: ActivityEvent[] = [
   { id: "activity-3", workspaceId: DEMO_WORKSPACE.id, actorId: "demo-user-1", actorName: "Ateeb Fatmi", verb: "insert", objectType: "projects", objectId: "proj-1", name: "Launch", createdAt: new Date(Date.now() - 26 * 3_600_000).toISOString() },
 ];
 
+const LOCAL_ACTIVITY_KEY = (workspaceId: string) => `crewvilla-activity:${workspaceId}`;
+
+function readLocalActivity(workspaceId: string): ActivityEvent[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(LOCAL_ACTIVITY_KEY(workspaceId)) || "[]") as unknown;
+    return Array.isArray(parsed) ? (parsed as ActivityEvent[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function recordLocalActivity(input: {
+  workspaceId: string;
+  verb: "insert" | "update" | "delete" | string;
+  objectType: string;
+  objectId?: string | null;
+  name?: string | null;
+}): void {
+  if (typeof window === "undefined" || !isLocalWorkspaceId(input.workspaceId)) return;
+  try {
+    const actorName = window.localStorage.getItem("crewvilla-display-name") || "You";
+    const entry: ActivityEvent = {
+      id: crypto.randomUUID(),
+      workspaceId: input.workspaceId,
+      actorId: "local-user",
+      actorName,
+      verb: input.verb,
+      objectType: input.objectType,
+      objectId: input.objectId ?? null,
+      name: input.name ?? null,
+      createdAt: new Date().toISOString(),
+    };
+    const next = [entry, ...readLocalActivity(input.workspaceId)].slice(0, 100);
+    window.localStorage.setItem(LOCAL_ACTIVITY_KEY(input.workspaceId), JSON.stringify(next));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 export async function fetchWorkspaceActivity(workspaceId: string, limit = 50): Promise<ActivityEvent[]> {
   if (!hasSupabaseConfig || isLocalWorkspaceId(workspaceId)) {
-    return DEMO_ACTIVITY.filter((event) => event.workspaceId === workspaceId);
+    const recorded = readLocalActivity(workspaceId);
+    const seeded = workspaceId === DEMO_WORKSPACE.id ? DEMO_ACTIVITY : [];
+    return [...recorded, ...seeded]
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .slice(0, Math.min(Math.max(limit, 1), 100));
   }
 
   const supabase = createSupabaseBrowserClient();

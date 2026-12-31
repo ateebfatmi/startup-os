@@ -281,6 +281,7 @@ export class SocketIOMultiplayerTransport implements MultiplayerTransport {
   private socket: Socket | null = null;
   private events: MultiplayerEvents | null = null;
   private latest: PlayerSnapshot | null = null;
+  private heartbeat: ReturnType<typeof setInterval> | null = null;
 
   constructor(
     private readonly workspaceId: string,
@@ -317,6 +318,11 @@ export class SocketIOMultiplayerTransport implements MultiplayerTransport {
       this.events?.onState("connected", "Socket.IO Multiplayer");
       if (this.latest) {
         this.socket?.emit("player:move", this.latest);
+      }
+      if (!this.heartbeat) {
+        this.heartbeat = setInterval(() => {
+          if (this.socket?.connected) this.socket.emit("player:heartbeat");
+        }, 25_000);
       }
     });
 
@@ -371,6 +377,10 @@ export class SocketIOMultiplayerTransport implements MultiplayerTransport {
   }
 
   async disconnect() {
+    if (this.heartbeat) {
+      clearInterval(this.heartbeat);
+      this.heartbeat = null;
+    }
     this.socket?.disconnect();
     this.socket = null;
     this.events?.onState("offline", "Socket.IO Multiplayer");

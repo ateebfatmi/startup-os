@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, Clock, ExternalLink, FileText, Link2, Loader2, Plus, Save, Search, Trash2, Video } from "lucide-react";
+import { CalendarDays, CalendarPlus, CheckCircle2, Clock, ExternalLink, FileText, Link2, Loader2, Play, Plus, Save, Search, Trash2, Video } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -11,7 +11,7 @@ import {
   saveMeetingNotes,
   type MeetingCollaboration,
 } from "./meeting-collaboration-service";
-import { createMeeting, deleteMeeting, fetchMeetings, type Meeting } from "./operating-system-service";
+import { createMeeting, deleteMeeting, fetchMeetings, updateMeetingStatus, type Meeting } from "./operating-system-service";
 import { useOfficeStore } from "@/features/virtual-office/store";
 
 const emptyCollaboration: MeetingCollaboration = { noteId: null, notes: "", resources: [] };
@@ -144,10 +144,46 @@ export function MeetingsView({ workspaceId }: { workspaceId: string }) {
     setScheduleOpen(true);
   };
 
+  const changeMeetingStatus = async (meeting: Meeting, nextStatus: Meeting["status"]) => {
+    setError(null);
+    try {
+      await updateMeetingStatus(workspaceId, meeting.id, nextStatus);
+      await reload();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not update meeting status");
+    }
+  };
+
+  const downloadIcs = (meeting: Meeting) => {
+    const formatUtc = (iso: string) => new Date(iso).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+    const escapeText = (value: string) => value.replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/,/g, "\\,").replace(/;/g, "\\;");
+    const ics = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//CrewVilla//Workspace OS//EN",
+      "BEGIN:VEVENT",
+      `UID:${meeting.id}@crewvilla`,
+      `DTSTAMP:${formatUtc(new Date().toISOString())}`,
+      `DTSTART:${formatUtc(meeting.startsAt)}`,
+      `DTEND:${formatUtc(meeting.endsAt)}`,
+      `SUMMARY:${escapeText(meeting.title)}`,
+      `DESCRIPTION:${escapeText(meeting.agenda || "CrewVilla Virtual Office Meeting")}`,
+      "END:VEVENT",
+      "END:VCALENDAR",
+    ].join("\r\n");
+    const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${meeting.title.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "meeting"}.ics`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
   return <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-7">
     <div className="flex flex-wrap items-end justify-between gap-4"><div><div className="text-xs font-bold tracking-[.18em] text-[#4b7a5e]">TEAM CALENDAR</div><h2 className="mt-2 text-3xl font-bold">Meetings</h2><p className="mt-1 text-sm text-[#68736b]">Schedule decisions, capture durable notes, and keep the supporting context together.</p></div><div className="flex flex-wrap items-center gap-2"><div className="flex items-center gap-1.5 rounded-xl border border-black/10 bg-white px-3 py-1.5"><Search size={14} className="text-[#68736b]" /><input aria-label="Search meetings" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search meetings…" className="w-36 bg-transparent text-xs outline-none" /></div><div className="flex rounded-xl border border-black/10 bg-white p-0.5 text-xs font-semibold"><button type="button" aria-pressed={meetingFilter === "all"} onClick={() => setMeetingFilter("all")} className={`rounded-lg px-2.5 py-1 cursor-pointer ${meetingFilter === "all" ? "bg-[#173f2b] text-[#c8f560]" : "text-[#526057]"}`}>All</button><button type="button" aria-pressed={meetingFilter === "upcoming"} onClick={() => setMeetingFilter("upcoming")} className={`rounded-lg px-2.5 py-1 cursor-pointer ${meetingFilter === "upcoming" ? "bg-[#173f2b] text-[#c8f560]" : "text-[#526057]"}`}>Upcoming</button></div><Button onClick={openScheduleModal}><Plus size={17} /> Schedule meeting</Button></div></div>
     {error && <div className="rounded-2xl bg-red-50 p-4 text-sm text-red-800">{error}</div>}
-    {loading ? <div className="grid place-items-center p-16"><Loader2 className="animate-spin" /></div> : visibleMeetings.length === 0 ? <div className="rounded-[24px] border border-dashed border-black/15 bg-white/50 p-12 text-center text-[#68736b]"><CalendarDays className="mx-auto mb-3 text-black/25" size={36} /><h3 className="text-base font-bold text-[#17211b]">No matching meetings</h3><p className="mt-1 text-sm">Schedule a team sync to track agendas, shared notes, and links.</p><Button className="mt-4" onClick={openScheduleModal}><Plus size={16} /> Schedule meeting</Button></div> : <div className="grid gap-4 md:grid-cols-2">{visibleMeetings.map((meeting) => <article key={meeting.id} className="rounded-[24px] border border-black/[.07] bg-[#fffdf7] p-5 shadow-sm transition hover:shadow-md"><div className="flex items-center justify-between"><span className="rounded-full bg-[#e5f3e7] px-2.5 py-1 text-[10px] font-bold uppercase text-[#276141]">{meeting.status}</span><div className="flex items-center gap-1.5">{confirmDeleteMeetingId === meeting.id ? (<><button type="button" onClick={() => setConfirmDeleteMeetingId(null)} className="rounded-lg px-2 py-1 text-[11px] font-semibold text-[#68736b] hover:bg-black/5 cursor-pointer">Cancel</button><button type="button" onClick={() => void handleDeleteMeeting(meeting.id)} className="rounded-lg bg-[#b64b3e] px-2 py-1 text-[11px] font-bold text-white hover:bg-[#9f3f34] cursor-pointer">Delete</button></>) : (<button type="button" aria-label={`Delete meeting ${meeting.title}`} onClick={() => setConfirmDeleteMeetingId(meeting.id)} className="grid h-7 w-7 place-items-center rounded-lg text-[#8b4a43] hover:bg-red-50 cursor-pointer"><Trash2 size={14} /></button>)}<Video size={18} className="text-[#4b7a5e]" /></div></div><h3 className="mt-4 text-lg font-bold">{meeting.title}</h3><p className="mt-2 min-h-10 text-sm leading-6 text-[#68736b]">{meeting.agenda || "No agenda yet."}</p><div className="mt-4 flex flex-wrap gap-3 text-xs text-[#526057]"><span className="flex items-center gap-1.5"><CalendarDays size={14} /> {new Date(meeting.startsAt).toLocaleDateString()}</span><span className="flex items-center gap-1.5"><Clock size={14} /> {new Date(meeting.startsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span></div><div className="mt-4 flex gap-2"><Button variant="outline" className="flex-1" onClick={() => void openCollaboration(meeting)}><FileText size={16} /> Notes & resources</Button><Button className="shrink-0" onClick={() => useOfficeStore.getState().openPanel("meeting")}><Video size={16} /> Huddle</Button></div></article>)}</div>}
+    {loading ? <div className="grid place-items-center p-16"><Loader2 className="animate-spin" /></div> : visibleMeetings.length === 0 ? <div className="rounded-[24px] border border-dashed border-black/15 bg-white/50 p-12 text-center text-[#68736b]"><CalendarDays className="mx-auto mb-3 text-black/25" size={36} /><h3 className="text-base font-bold text-[#17211b]">No matching meetings</h3><p className="mt-1 text-sm">Schedule a team sync to track agendas, shared notes, and links.</p><Button className="mt-4" onClick={openScheduleModal}><Plus size={16} /> Schedule meeting</Button></div> : <div className="grid gap-4 md:grid-cols-2">{visibleMeetings.map((meeting) => <article key={meeting.id} className="rounded-[24px] border border-black/[.07] bg-[#fffdf7] p-5 shadow-sm transition hover:shadow-md"><div className="flex items-center justify-between"><span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${meeting.status === "active" ? "bg-[#c8f560] text-[#173f2b]" : meeting.status === "completed" ? "bg-black/5 text-[#526057]" : "bg-[#e5f3e7] text-[#276141]"}`}>{meeting.status === "active" && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#173f2b]" />}{meeting.status}</span><div className="flex items-center gap-1.5">{meeting.status === "scheduled" && <button type="button" onClick={() => void changeMeetingStatus(meeting, "active")} title="Start meeting" className="inline-flex items-center gap-1 rounded-lg bg-[#eef6e6] px-2 py-1 text-[11px] font-bold text-[#173f2b] hover:bg-[#dff0ce] cursor-pointer"><Play size={11} /> Start</button>}{meeting.status === "active" && <button type="button" onClick={() => void changeMeetingStatus(meeting, "completed")} title="Complete meeting" className="inline-flex items-center gap-1 rounded-lg bg-[#173f2b] px-2 py-1 text-[11px] font-bold text-[#c8f560] hover:bg-[#205339] cursor-pointer"><CheckCircle2 size={11} /> End</button>}<button type="button" aria-label={`Export ${meeting.title} to calendar`} title="Add to calendar (.ics)" onClick={() => downloadIcs(meeting)} className="grid h-7 w-7 place-items-center rounded-lg text-[#4b7a5e] hover:bg-black/5 cursor-pointer"><CalendarPlus size={14} /></button>{confirmDeleteMeetingId === meeting.id ? (<><button type="button" onClick={() => setConfirmDeleteMeetingId(null)} className="rounded-lg px-2 py-1 text-[11px] font-semibold text-[#68736b] hover:bg-black/5 cursor-pointer">Cancel</button><button type="button" onClick={() => void handleDeleteMeeting(meeting.id)} className="rounded-lg bg-[#b64b3e] px-2 py-1 text-[11px] font-bold text-white hover:bg-[#9f3f34] cursor-pointer">Delete</button></>) : (<button type="button" aria-label={`Delete meeting ${meeting.title}`} onClick={() => setConfirmDeleteMeetingId(meeting.id)} className="grid h-7 w-7 place-items-center rounded-lg text-[#8b4a43] hover:bg-red-50 cursor-pointer"><Trash2 size={14} /></button>)}<Video size={18} className="text-[#4b7a5e]" /></div></div><h3 className="mt-4 text-lg font-bold">{meeting.title}</h3><p className="mt-2 min-h-10 text-sm leading-6 text-[#68736b]">{meeting.agenda || "No agenda yet."}</p><div className="mt-4 flex flex-wrap gap-3 text-xs text-[#526057]"><span className="flex items-center gap-1.5"><CalendarDays size={14} /> {new Date(meeting.startsAt).toLocaleDateString()}</span><span className="flex items-center gap-1.5"><Clock size={14} /> {new Date(meeting.startsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span></div><div className="mt-4 flex gap-2"><Button variant="outline" className="flex-1" onClick={() => void openCollaboration(meeting)}><FileText size={16} /> Notes & resources</Button><Button className="shrink-0" onClick={() => useOfficeStore.getState().openPanel("meeting")}><Video size={16} /> Huddle</Button></div></article>)}</div>}
 
     <Dialog open={scheduleOpen} title="Schedule a meeting" onClose={() => setScheduleOpen(false)}><form className="space-y-4" onSubmit={submit}><Field label="Title"><input required value={title} onChange={(event) => setTitle(event.target.value)} className="input" placeholder="Weekly product pulse" /></Field><Field label="Agenda"><textarea value={agenda} onChange={(event) => setAgenda(event.target.value)} className="min-h-24 w-full rounded-xl border border-black/10 p-3 outline-none" /></Field><div className="grid gap-3 sm:grid-cols-2"><Field label="Starts"><input required type="datetime-local" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} className="input" /></Field><Field label="Duration"><select value={duration} onChange={(event) => setDuration(Number(event.target.value))} className="input"><option value={15}>15 minutes</option><option value={30}>30 minutes</option><option value={45}>45 minutes</option><option value={60}>60 minutes</option></select></Field></div><Button type="submit" className="w-full" disabled={saving}>{saving ? <Loader2 className="animate-spin" size={17} /> : <CalendarDays size={17} />} Schedule meeting</Button></form></Dialog>
 

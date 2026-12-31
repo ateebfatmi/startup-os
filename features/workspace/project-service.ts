@@ -1,6 +1,7 @@
 import { mergeLegacyDemoTasks } from "./legacy-task-migration";
 import { DEMO_WORKSPACE, isLocalWorkspaceId, isUuid } from "./workspace-service";
 import { notifyWorkspaceRecordsChanged } from "./workspace-record-events";
+import { recordLocalActivity } from "./activity-service";
 import { createSupabaseBrowserClient, hasSupabaseConfig } from "@/lib/supabase/client";
 import {
   CreateCommentSchema,
@@ -294,6 +295,7 @@ export async function createProject(input: {
     };
     const projects = getStoredLocalProjects();
     saveStoredLocalProjects([newProject, ...projects]);
+    recordLocalActivity({ workspaceId: validated.workspaceId, verb: "insert", objectType: "projects", objectId: newProject.id, name: newProject.name });
     notifyWorkspaceRecordsChanged(validated.workspaceId);
     return newProject;
   }
@@ -360,6 +362,7 @@ export async function updateProject(input: {
       };
     });
     saveStoredLocalProjects(projects);
+    recordLocalActivity({ workspaceId: validated.workspaceId, verb: "update", objectType: "projects", objectId: validated.projectId, name: validated.name ?? null });
     notifyWorkspaceRecordsChanged(validated.workspaceId);
     return;
   }
@@ -387,8 +390,10 @@ export async function updateProject(input: {
 
 export async function deleteProject(workspaceId: string, projectId: string): Promise<void> {
   if (isLocalWorkspace(workspaceId)) {
+    const existing = getStoredLocalProjects().find((p) => p.id === projectId && p.workspaceId === workspaceId);
     const projects = getStoredLocalProjects().filter((p) => p.id !== projectId || p.workspaceId !== workspaceId);
     saveStoredLocalProjects(projects);
+    recordLocalActivity({ workspaceId, verb: "delete", objectType: "projects", objectId: projectId, name: existing?.name ?? null });
     const updatedTasks = getStoredLocalTasks().map((t) =>
       t.workspaceId === workspaceId && t.projectId === projectId
         ? { ...t, projectId: null, projectName: null, updatedAt: new Date().toISOString() }
@@ -511,6 +516,7 @@ export async function createTask(input: {
 
     const tasks = getStoredLocalTasks();
     saveStoredLocalTasks([newTask, ...tasks]);
+    recordLocalActivity({ workspaceId: validated.workspaceId, verb: "insert", objectType: "tasks", objectId: newTask.id, name: newTask.title });
     notifyWorkspaceRecordsChanged(validated.workspaceId);
     return newTask;
   }
@@ -589,6 +595,8 @@ export async function updateTask(input: {
       };
     });
     saveStoredLocalTasks(tasks);
+    const updatedTask = tasks.find((t) => t.id === validated.taskId);
+    recordLocalActivity({ workspaceId: validated.workspaceId, verb: "update", objectType: "tasks", objectId: validated.taskId, name: updatedTask?.title ?? null });
     notifyWorkspaceRecordsChanged(validated.workspaceId);
     return;
   }
@@ -619,8 +627,10 @@ export async function updateTask(input: {
 
 export async function deleteTask(workspaceId: string, taskId: string): Promise<void> {
   if (isLocalWorkspace(workspaceId)) {
+    const existing = getStoredLocalTasks().find((t) => t.id === taskId && t.workspaceId === workspaceId);
     const tasks = getStoredLocalTasks().filter((t) => t.id !== taskId || t.workspaceId !== workspaceId);
     saveStoredLocalTasks(tasks);
+    recordLocalActivity({ workspaceId, verb: "delete", objectType: "tasks", objectId: taskId, name: existing?.title ?? null });
     const remainingComments = getStoredLocalComments().filter((c) => c.taskId !== taskId);
     saveStoredLocalComments(remainingComments);
     notifyWorkspaceRecordsChanged(workspaceId);

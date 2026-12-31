@@ -8,10 +8,11 @@ import { hasSupabaseConfig } from "@/lib/supabase/client";
 
 export default function SignUpPage() {
   const [showShieldsNotice, setShowShieldsNotice] = useState(false);
-  const [nextPath, setNextPath] = useState("/office");
+  const [nextPath, setNextPath] = useState("/onboarding");
 
   useEffect(() => {
-    setNextPath(safeNextPath(new URLSearchParams(window.location.search).get("next")));
+    const requestedNext = new URLSearchParams(window.location.search).get("next");
+    setNextPath(requestedNext ? safeNextPath(requestedNext) : "/onboarding");
     const timer = setTimeout(() => setShowShieldsNotice(true), 3500);
     return () => clearTimeout(timer);
   }, []);

@@ -51,6 +51,28 @@ const PRIORITY_STYLES: Record<TaskPriority, string> = {
   low: "bg-gray-100 text-gray-600",
 };
 
+type ChecklistItem = { text: string; done: boolean };
+
+function parseTaskChecklist(description: string): { bodyText: string; items: ChecklistItem[] } {
+  const lines = (description || "").split("\n");
+  const bodyLines: string[] = [];
+  const items: ChecklistItem[] = [];
+  for (const line of lines) {
+    const match = line.match(/^\s*-\s+\[([ xX])\]\s+(.+)$/);
+    if (match) {
+      items.push({ done: match[1].toLowerCase() === "x", text: match[2].trim() });
+    } else {
+      bodyLines.push(line);
+    }
+  }
+  return { bodyText: bodyLines.join("\n").trim(), items };
+}
+
+function serializeTaskChecklist(bodyText: string, items: ChecklistItem[]): string {
+  const checklistLines = items.map((item) => `- [${item.done ? "x" : " "}] ${item.text}`);
+  return [bodyText.trim(), checklistLines.join("\n")].filter(Boolean).join("\n\n");
+}
+
 export function KanbanView({
   initialProjectId,
 }: {
@@ -62,6 +84,7 @@ export function KanbanView({
   const [error, setError] = useState<string | null>(null);
 
   // Filters
+  const [layoutMode, setLayoutMode] = useState<"board" | "list">("board");
   const [selectedProject, setSelectedProject] = useState<string>(initialProjectId || "all");
   const [selectedAssignee, setSelectedAssignee] = useState<string>("all");
   const [selectedPriority, setSelectedPriority] = useState<string>("all");
@@ -85,6 +108,11 @@ export function KanbanView({
 
   // Task Detail Modal
   const [activeTask, setActiveTask] = useState<TaskItem | null>(null);
+  const [editingDetails, setEditingDetails] = useState(false);
+  const [editTitle, setEditTitle] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [savingDetails, setSavingDetails] = useState(false);
+  const [newSubtask, setNewSubtask] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [comments, setComments] = useState<TaskComment[]>([]);
   const [loadingComments, setLoadingComments] = useState(false);
@@ -117,12 +145,49 @@ export function KanbanView({
     }
   };
 
+  const updateChecklist = async (task: TaskItem, nextItems: ChecklistItem[]) => {
+    const { bodyText } = parseTaskChecklist(task.description);
+    const nextDescription = serializeTaskChecklist(bodyText, nextItems);
+    setActiveTask((prev) => (prev && prev.id === task.id ? { ...prev, description: nextDescription } : prev));
+    try {
+      await updateTask({ workspaceId, taskId: task.id, description: nextDescription });
+      await reload();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to update checklist");
+      await reload();
+    }
+  };
+
   const openTaskDetail = (task: TaskItem) => {
     activeTaskIdRef.current = task.id;
     setComments([]);
     setActiveTask(task);
+    setEditingDetails(false);
+    setEditTitle(task.title);
+    setEditDescription(task.description);
     setConfirmDelete(false);
     void loadComments(task.id);
+  };
+
+  const saveTaskDetails = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeTask || !editTitle.trim()) return;
+    setSavingDetails(true);
+    try {
+      await updateTask({
+        workspaceId,
+        taskId: activeTask.id,
+        title: editTitle.trim(),
+        description: editDescription.trim(),
+      });
+      setActiveTask((prev) => (prev ? { ...prev, title: editTitle.trim(), description: editDescription.trim() } : null));
+      setEditingDetails(false);
+      await reload();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to save task details");
+    } finally {
+      setSavingDetails(false);
+    }
   };
 
   const handleCreateTask = async (e: React.FormEvent) => {
@@ -270,7 +335,25 @@ export function KanbanView({
             Database-backed workflow board with task comments, assignments, deadlines, and priorities.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex rounded-xl border border-black/10 bg-white p-0.5 text-xs font-semibold">
+            <button
+              type="button"
+              aria-pressed={layoutMode === "board"}
+              onClick={() => setLayoutMode("board")}
+              className={`rounded-lg px-2.5 py-1 cursor-pointer ${layoutMode === "board" ? "bg-[#173f2b] text-[#c8f560]" : "text-[#526057]"}`}
+            >
+              Board
+            </button>
+            <button
+              type="button"
+              aria-pressed={layoutMode === "list"}
+              onClick={() => setLayoutMode("list")}
+              className={`rounded-lg px-2.5 py-1 cursor-pointer ${layoutMode === "list" ? "bg-[#173f2b] text-[#c8f560]" : "text-[#526057]"}`}
+            >
+              List
+            </button>
+          </div>
           <Button variant="outline" size="sm" onClick={() => { setError(null); void reload(); }} disabled={loading}>
             <RefreshCw size={15} className={loading ? "animate-spin" : ""} /> Refresh
           </Button>
@@ -386,11 +469,54 @@ export function KanbanView({
         </div>
       )}
 
-      {/* Kanban Board Columns */}
+      {/* Kanban Board / List View */}
       {loading ? (
         <div className="flex items-center justify-center py-16 text-[#68736b]">
           <Loader2 className="animate-spin" size={24} />
           <span className="ml-2 text-sm font-medium">Loading workspace tasks…</span>
+        </div>
+      ) : layoutMode === "list" ? (
+        <div className="overflow-hidden rounded-[24px] border border-black/[.08] bg-[#fffdf7] shadow-sm">
+          {filteredTasks.length === 0 ? (
+            <div className="p-12 text-center text-sm text-[#68736b]">No tasks match your current filters.</div>
+          ) : (
+            <div className="divide-y divide-black/[.06]">
+              {filteredTasks.map((t) => {
+                const isOverdue = t.dueAt && t.status !== "done" && new Date(t.dueAt).getTime() < nowMs;
+                return (
+                  <div
+                    key={t.id}
+                    onClick={() => openTaskDetail(t)}
+                    className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm transition hover:bg-black/[.02] cursor-pointer"
+                  >
+                    <Badge className={`text-[10px] shrink-0 ${PRIORITY_STYLES[t.priority]}`}>{t.priority}</Badge>
+                    <div className="min-w-48 flex-1">
+                      <div className="font-semibold text-[#17211b]">{t.title}</div>
+                      <div className="mt-0.5 text-xs text-[#68736b]">{t.projectName || "General"} · {t.assigneeName || "Unassigned"}</div>
+                    </div>
+                    {t.dueAt && (
+                      <span className={`text-xs ${isOverdue ? "font-bold text-red-700" : "text-[#68736b]"}`}>
+                        {new Date(t.dueAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                        {isOverdue ? " · Overdue" : ""}
+                      </span>
+                    )}
+                    <select
+                      value={t.status}
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={(e) => void handleMoveTask(t.id, e.target.value as TaskDbStatus)}
+                      className="rounded-lg border border-black/15 bg-white px-2 py-1 text-xs font-semibold outline-none"
+                      aria-label={`Change status for ${t.title}`}
+                    >
+                      <option value="todo">Todo</option>
+                      <option value="in_progress">In progress</option>
+                      <option value="in_review">In review</option>
+                      <option value="done">Done</option>
+                    </select>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
@@ -515,11 +641,24 @@ export function KanbanView({
                           {t.title}
                         </h4>
 
-                        {t.description && (
-                          <p className="mt-1 text-xs text-[#68736b] line-clamp-2">
-                            {t.description}
-                          </p>
-                        )}
+                        {(() => {
+                          const { bodyText, items } = parseTaskChecklist(t.description);
+                          const doneSub = items.filter((i) => i.done).length;
+                          return (
+                            <>
+                              {bodyText && (
+                                <p className="mt-1 text-xs text-[#68736b] line-clamp-2">
+                                  {bodyText}
+                                </p>
+                              )}
+                              {items.length > 0 && (
+                                <div className="mt-2 inline-flex items-center gap-1 rounded-md bg-black/[.045] px-2 py-0.5 text-[10px] font-semibold text-[#315e45]">
+                                  <Check size={11} /> {doneSub}/{items.length} subtasks
+                                </div>
+                              )}
+                            </>
+                          );
+                        })()}
 
                         <div className="mt-4 flex items-center justify-between border-t border-black/5 pt-2 text-[11px] text-[#68736b]">
                           <div className="flex items-center gap-1">
@@ -528,17 +667,21 @@ export function KanbanView({
                           </div>
 
                           <div className="flex items-center gap-2">
-                            {t.dueAt && (
-                              <div className="flex items-center gap-1">
+                            {t.dueAt && (() => {
+                              const isOverdue = t.status !== "done" && new Date(t.dueAt).getTime() < Date.now();
+                              return (
+                              <div className={`flex items-center gap-1 ${isOverdue ? "font-bold text-red-700" : ""}`}>
                                 <CalendarDays size={13} />
                                 <span>
                                   {new Date(t.dueAt).toLocaleDateString(undefined, {
                                     month: "short",
                                     day: "numeric",
                                   })}
+                                  {isOverdue ? " · Overdue" : ""}
                                 </span>
                               </div>
-                            )}
+                              );
+                            })()}
 
                             {/* Status Quick Changer */}
                             <select
@@ -561,6 +704,17 @@ export function KanbanView({
                     ))
                   )}
                 </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewStatus(col.id);
+                    if (selectedProject !== "all") setNewProjectId(selectedProject);
+                    setCreateModalOpen(true);
+                  }}
+                  className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-black/10 py-2 text-xs font-semibold text-[#526057] transition hover:border-[#173f2b]/30 hover:bg-white hover:text-[#173f2b] cursor-pointer"
+                >
+                  <Plus size={13} /> Add to {col.title}
+                </button>
               </section>
             );
           })}
@@ -706,13 +860,124 @@ export function KanbanView({
               <span className="ml-auto text-[#68736b]">
                 Assigned to: <strong>{activeTask.assigneeName || "Unassigned"}</strong>
               </span>
+              {!editingDetails && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditTitle(activeTask.title);
+                    setEditDescription(activeTask.description);
+                    setEditingDetails(true);
+                  }}
+                  className="rounded-lg border border-black/10 px-2 py-0.5 text-[11px] font-semibold text-[#173f2b] hover:bg-black/5 cursor-pointer"
+                >
+                  Edit details
+                </button>
+              )}
             </div>
 
-            {activeTask.description && (
-              <p className="rounded-xl bg-[#f4f1e8] p-3.5 text-xs leading-6 text-[#17211b]">
-                {activeTask.description}
-              </p>
+            {editingDetails ? (
+              <form onSubmit={(e) => void saveTaskDetails(e)} className="space-y-3 rounded-2xl border border-black/10 bg-[#faf8f2] p-3.5">
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#68736b]">Title</label>
+                  <input
+                    required
+                    value={editTitle}
+                    onChange={(e) => setEditTitle(e.target.value)}
+                    className="mt-1 h-10 w-full rounded-xl border border-black/15 bg-white px-3 text-sm font-semibold outline-none focus:border-[#173f2b]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#68736b]">Description</label>
+                  <textarea
+                    rows={3}
+                    value={editDescription}
+                    onChange={(e) => setEditDescription(e.target.value)}
+                    placeholder="Add task details or acceptance criteria…"
+                    className="mt-1 w-full rounded-xl border border-black/15 bg-white p-2.5 text-xs leading-5 outline-none focus:border-[#173f2b]"
+                  />
+                </div>
+                <div className="flex justify-end gap-2">
+                  <Button type="button" size="sm" variant="ghost" onClick={() => setEditingDetails(false)}>Cancel</Button>
+                  <Button type="submit" size="sm" disabled={savingDetails || !editTitle.trim()}>
+                    {savingDetails ? <Loader2 className="animate-spin" size={14} /> : "Save"}
+                  </Button>
+                </div>
+              </form>
+            ) : (
+              activeTask.description && parseTaskChecklist(activeTask.description).bodyText && (
+                <p className="rounded-xl bg-[#f4f1e8] p-3.5 text-xs leading-6 text-[#17211b]">
+                  {parseTaskChecklist(activeTask.description).bodyText}
+                </p>
+              )
             )}
+
+            {/* Subtasks / Checklist */}
+            {!editingDetails && (() => {
+              const { items } = parseTaskChecklist(activeTask.description);
+              const doneSub = items.filter((i) => i.done).length;
+              return (
+                <div className="rounded-2xl border border-black/10 bg-white p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase tracking-wider text-[#68736b]">
+                      Subtasks {items.length > 0 ? `(${doneSub}/${items.length})` : ""}
+                    </span>
+                    {items.length > 0 && (
+                      <span className="text-[11px] font-bold text-[#315e45]">
+                        {Math.round((doneSub / items.length) * 100)}%
+                      </span>
+                    )}
+                  </div>
+                  {items.length > 0 && (
+                    <div className="space-y-1.5">
+                      {items.map((item, idx) => (
+                        <div key={`${idx}-${item.text}`} className="flex items-center gap-2 rounded-xl bg-black/[.025] px-2.5 py-1.5 text-xs">
+                          <input
+                            type="checkbox"
+                            checked={item.done}
+                            onChange={() => {
+                              const next = items.map((it, i) => (i === idx ? { ...it, done: !it.done } : it));
+                              void updateChecklist(activeTask, next);
+                            }}
+                            className="h-3.5 w-3.5 accent-[#173f2b] cursor-pointer"
+                          />
+                          <span className={`flex-1 ${item.done ? "line-through text-[#68736b]" : "text-[#17211b]"}`}>
+                            {item.text}
+                          </span>
+                          <button
+                            type="button"
+                            aria-label={`Remove subtask ${item.text}`}
+                            onClick={() => void updateChecklist(activeTask, items.filter((_, i) => i !== idx))}
+                            className="text-[#8b4a43] hover:text-red-700 cursor-pointer"
+                          >
+                            <X size={12} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const clean = newSubtask.trim();
+                      if (!clean) return;
+                      setNewSubtask("");
+                      void updateChecklist(activeTask, [...items, { text: clean, done: false }]);
+                    }}
+                    className="flex gap-2"
+                  >
+                    <input
+                      value={newSubtask}
+                      onChange={(e) => setNewSubtask(e.target.value)}
+                      placeholder="Add a subtask…"
+                      className="h-8 flex-1 rounded-xl border border-black/10 bg-[#faf8f2] px-2.5 text-xs outline-none focus:border-[#173f2b]"
+                    />
+                    <Button type="submit" size="sm" variant="outline" disabled={!newSubtask.trim()}>
+                      <Plus size={13} /> Add
+                    </Button>
+                  </form>
+                </div>
+              );
+            })()}
 
             {/* Task Controls */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-y border-black/10 py-3 text-xs">

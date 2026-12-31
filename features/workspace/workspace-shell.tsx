@@ -53,7 +53,7 @@ import { loadOfficeDesign } from "./office-design-service";
 import { OfficeDesignView } from "./office-design-view";
 import { MeetingsView } from "./meetings-view";
 import { GoalsView } from "./goals-view";
-import { fetchMeetings, fetchNotifications, markNotificationRead, type Meeting, type WorkspaceNotification } from "./operating-system-service";
+import { fetchMeetings, fetchNotifications, fetchObjectives, markNotificationRead, type Meeting, type Objective, type WorkspaceNotification } from "./operating-system-service";
 import { BillingView } from "./billing-view";
 import { AnalyticsView } from "./analytics-view";
 import { IntegrationsView } from "./integrations-view";
@@ -121,7 +121,18 @@ export function WorkspaceShell() {
     let active = true;
     void (async () => {
       const supabase = createSupabaseBrowserClient();
-      const { data: { user } } = await supabase.auth.getUser();
+      let { data: { user } } = await supabase.auth.getUser();
+      if (!user && clerkUser) {
+        try {
+          const bridgeRes = await fetch("/api/auth/supabase-bridge", { method: "POST" });
+          if (bridgeRes.ok) {
+            const refreshed = await supabase.auth.getUser();
+            user = refreshed.data.user;
+          }
+        } catch {
+          // Non-fatal: falls back to client-scoped session if bridge is unavailable
+        }
+      }
       const effectiveUser =
         user ||
         (clerkUser ? { id: clerkUser.id, email: clerkUser.primaryEmailAddress?.emailAddress } : null);
@@ -134,7 +145,8 @@ export function WorkspaceShell() {
         profilePromise,
         fetchMyWorkspaces(),
       ]);
-      if (user && availableWorkspaces.length === 0) {
+      const isDemoQuery = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("demo") === "true";
+      if (!isDemoQuery && effectiveUser && availableWorkspaces.length === 0) {
         router.replace("/onboarding");
         return;
       }
@@ -462,7 +474,7 @@ function Sidebar({ view, setView, mobileNav, onClose, taskCount, workspaceName, 
 
       <button type="button" onClick={() => setWorkspaceMenu((value) => !value)} aria-expanded={workspaceMenu} title={workspaceName} className={`mt-3 flex items-center rounded-2xl border border-white/10 bg-white/[.07] text-left shadow-sm transition hover:border-white/15 hover:bg-white/[.1] ${isCollapsed ? "justify-center p-2" : "gap-3 p-3"}`}>
         <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#ff8a4c] text-sm font-bold text-[#311b13]">{initialsFor(workspaceName)}</div>
-        {!isCollapsed && <div className="min-w-0 flex-1"><div className="truncate text-sm font-semibold">{workspaceName}</div><div className="text-xs text-white/55">{isLocalDemo ? "Local demo" : "Private workspace"}</div></div>}
+        {!isCollapsed && <div className="min-w-0 flex-1"><div className="truncate text-sm font-semibold">{workspaceName}</div><div className="text-xs text-white/55">{isLocalDemo ? "Local demo" : (typeof window !== "undefined" && window.localStorage.getItem("crewvilla-team-size")) ? `${window.localStorage.getItem("crewvilla-team-size")} people · Private` : "Private workspace"}</div></div>}
         {!isCollapsed && <ChevronDown size={16} className="text-white/50" />}
       </button>
       {workspaceMenu && <div className="mb-3 mt-1 rounded-2xl border border-white/10 bg-[#214d38] p-1.5 shadow-xl">{workspaces.map((workspace) => <button key={workspace.id} onClick={() => { onSelectWorkspace(workspace); setWorkspaceMenu(false); }} className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm ${workspace.id === workspaceId ? "bg-[#c8f560] text-[#173f2b]" : "text-white/75 hover:bg-white/10"}`}><span className="min-w-0 flex-1 truncate font-semibold">{workspace.name}</span><span className="text-[10px] uppercase opacity-60">{workspace.role}</span></button>)}</div>}
@@ -490,7 +502,7 @@ function Topbar({ view, onMenu, onHelp, displayName, onNavigate, onOpenAvatarCus
   const teammateCount = useOfficeStore((state) => Object.keys(state.remotePlayers).length);
   const availability = useOfficeStore((state) => state.avatarStatus);
   const setAvailability = useOfficeStore((state) => state.setAvatarStatus);
-  const { tasks } = useWorkspaceRecords();
+  const { tasks, projects } = useWorkspaceRecords();
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -514,6 +526,9 @@ function Topbar({ view, onMenu, onHelp, displayName, onNavigate, onOpenAvatarCus
     : [];
   const taskMatches = normalizedQuery
     ? tasks.filter((task) => task.title.toLowerCase().includes(normalizedQuery) || (task.projectName || "").toLowerCase().includes(normalizedQuery)).slice(0, 4)
+    : [];
+  const projectMatches = normalizedQuery
+    ? projects.filter((proj) => proj.name.toLowerCase().includes(normalizedQuery) || proj.description.toLowerCase().includes(normalizedQuery)).slice(0, 4)
     : [];
   const quickCommands = [
     { id: "cmd-copilot", label: "Ask AI Startup Copilot", hint: "Action", run: () => useOfficeStore.getState().openPanel("ai_assistant") },
@@ -542,6 +557,7 @@ function Topbar({ view, onMenu, onHelp, displayName, onNavigate, onOpenAvatarCus
       setQuery("");
     }),
     ...taskMatches.map((task) => () => { onNavigate("tasks", task.projectId ?? null); setSearchOpen(false); setQuery(""); }),
+    ...projectMatches.map((proj) => () => { onNavigate("tasks", proj.id); setSearchOpen(false); setQuery(""); }),
     ...quickCommands.map((cmd) => () => { cmd.run(); setSearchOpen(false); setQuery(""); }),
   ];
 
@@ -652,11 +668,31 @@ function Topbar({ view, onMenu, onHelp, displayName, onNavigate, onOpenAvatarCus
                 })}
               </>
             )}
+            {projectMatches.length > 0 && (
+              <>
+                <div className="px-3 pb-1.5 pt-3 text-[10px] font-bold uppercase tracking-[.16em] text-[#7a857d]">Projects</div>
+                {projectMatches.map((proj, pIdx) => {
+                  const flatIdx = matches.length + roomMatches.length + taskMatches.length + pIdx;
+                  return (
+                    <button
+                      key={proj.id}
+                      type="button"
+                      onClick={() => flatActions[flatIdx]?.()}
+                      className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm ${activeIndex === flatIdx ? "bg-[#edf3e7]" : "hover:bg-[#edf3e7]"}`}
+                    >
+                      <span className="grid h-8 w-8 place-items-center rounded-xl bg-emerald-50 text-[#326447]"><FolderKanban size={16} /></span>
+                      <span className="flex-1 truncate font-semibold">{proj.name}</span>
+                      <span className="text-xs text-[#8a938d] capitalize">{proj.status}</span>
+                    </button>
+                  );
+                })}
+              </>
+            )}
             {quickCommands.length > 0 && (
               <>
                 <div className="px-3 pb-1.5 pt-3 text-[10px] font-bold uppercase tracking-[.16em] text-[#7a857d]">Quick Actions</div>
                 {quickCommands.map((cmd, cIdx) => {
-                  const flatIdx = matches.length + roomMatches.length + taskMatches.length + cIdx;
+                  const flatIdx = matches.length + roomMatches.length + taskMatches.length + projectMatches.length + cIdx;
                   return (
                     <button
                       key={cmd.id}
@@ -1828,13 +1864,33 @@ function DashboardView({
 }
 
 function Overview({ view, tasks, moveTask, addTask, displayName, workspaceName, onNavigate }: { view: Exclude<View, "office" | "projects" | "tasks">; tasks: ReturnType<typeof useWorkspaceData>["tasks"]; moveTask: ReturnType<typeof useWorkspaceData>["moveTask"]; addTask: ReturnType<typeof useWorkspaceData>["addTask"]; displayName: string; workspaceName: string; onNavigate: (view: View) => void }) {
-  const { projects } = useWorkspaceRecords();
+  const { workspaceId, projects } = useWorkspaceRecords();
   const onlineCount = useOfficeStore((state) => Object.keys(state.remotePlayers).length + 1);
   const [actionError, setActionError] = useState<string | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
   const [quickTitle, setQuickTitle] = useState("");
   const [quickPriority, setQuickPriority] = useState<"High" | "Medium" | "Low">("Medium");
   const [creating, setCreating] = useState(false);
+  const [upcomingMeetings, setUpcomingMeetings] = useState<Meeting[]>([]);
+  const [activeObjectives, setActiveObjectives] = useState<Objective[]>([]);
+
+  useEffect(() => {
+    if (!workspaceId) return;
+    let active = true;
+    void Promise.all([fetchMeetings(workspaceId), fetchObjectives(workspaceId)])
+      .then(([meetings, objectives]) => {
+        if (!active) return;
+        const now = Date.now();
+        setUpcomingMeetings(meetings.filter((m) => new Date(m.endsAt).getTime() >= now).slice(0, 3));
+        setActiveObjectives(objectives.filter((o) => o.status !== "completed").slice(0, 3));
+      })
+      .catch(() => {
+        // Non-blocking overview preview
+      });
+    return () => {
+      active = false;
+    };
+  }, [workspaceId]);
 
   const todayIso = new Date().toISOString().slice(0, 10);
   const weekEndIso = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
@@ -1918,8 +1974,79 @@ function Overview({ view, tasks, moveTask, addTask, displayName, workspaceName, 
         <div className="mt-5 flex flex-wrap gap-2 border-t border-black/[.06] pt-4">
           <Button type="button" variant="outline" size="sm" onClick={() => onNavigate("projects")}>Projects</Button>
           <Button type="button" variant="outline" size="sm" onClick={() => onNavigate("goals")}>Goals</Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => onNavigate("whiteboard")}>Whiteboard</Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => onNavigate("files")}>Files</Button>
           <Button type="button" variant="outline" size="sm" onClick={() => onNavigate("analytics")}>Analytics</Button>
         </div>
+      </section>
+    </div>
+    <div className="mt-4 grid gap-4 md:grid-cols-2">
+      <section className="surface-card rounded-[24px] p-5 md:p-6">
+        <div className="mb-4 flex items-center justify-between">
+          <div><div className="eyebrow">Schedule</div><h3 className="mt-1 font-bold">Upcoming meetings</h3></div>
+          <Button type="button" variant="ghost" size="sm" onClick={() => onNavigate("meetings")}>View all</Button>
+        </div>
+        {upcomingMeetings.length > 0 ? (
+          <div className="space-y-2.5">
+            {upcomingMeetings.map((meeting) => (
+              <div key={meeting.id} className="flex items-center justify-between gap-3 rounded-2xl border border-black/[.055] bg-white/75 p-3">
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-semibold">{meeting.title}</div>
+                  <div className="mt-0.5 text-xs text-[#68736b]">
+                    {new Date(meeting.startsAt).toLocaleDateString()} · {new Date(meeting.startsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                  </div>
+                </div>
+                <Button type="button" size="sm" variant="outline" onClick={() => useOfficeStore.getState().openPanel("meeting")}>Huddle</Button>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-dashed border-black/10 bg-white/50 p-5 text-center text-xs text-[#68736b]">
+            No upcoming meetings scheduled. <button type="button" className="font-semibold text-[#173f2b] underline" onClick={() => onNavigate("meetings")}>Schedule one</button>
+          </div>
+        )}
+      </section>
+      <section className="surface-card rounded-[24px] p-5 md:p-6">
+        <div className="mb-4 flex items-center justify-between">
+          <div><div className="eyebrow">Alignment</div><h3 className="mt-1 font-bold">Active goals (OKRs)</h3></div>
+          <Button type="button" variant="ghost" size="sm" onClick={() => onNavigate("goals")}>View all</Button>
+        </div>
+        {activeObjectives.length > 0 ? (
+          <div className="space-y-3">
+            {activeObjectives.map((obj) => {
+              const objPct = obj.keyResults.length
+                ? Math.round(
+                    (obj.keyResults.reduce(
+                      (sum, kr) => sum + Math.max(0, Math.min(1, (kr.currentValue - kr.startValue) / Math.max(1, kr.targetValue - kr.startValue))),
+                      0,
+                    ) /
+                      obj.keyResults.length) *
+                      100,
+                  )
+                : 0;
+              return (
+                <button
+                  key={obj.id}
+                  type="button"
+                  onClick={() => onNavigate("goals")}
+                  className="w-full rounded-2xl border border-black/[.055] bg-white/75 p-3 text-left transition hover:border-black/15 hover:bg-white cursor-pointer"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-sm font-semibold">{obj.title}</span>
+                    <span className="text-xs font-bold tabular-nums text-[#315e45]">{objPct}%</span>
+                  </div>
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-black/[.06]">
+                    <div className="h-full rounded-full bg-[#173f2b]" style={{ width: `${objPct}%` }} />
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-dashed border-black/10 bg-white/50 p-5 text-center text-xs text-[#68736b]">
+            No active objectives yet. <button type="button" className="font-semibold text-[#173f2b] underline" onClick={() => onNavigate("goals")}>Set company goals</button>
+          </div>
+        )}
       </section>
     </div>
     {view !== "overview" && <div className="mt-4 rounded-[24px] border border-dashed border-black/15 bg-white/45 p-10 text-center"><h3 className="font-bold capitalize">{view} workspace</h3><p className="mt-2 text-sm text-[#68736b]">This view is wired into the shared application shell and ready for Supabase data.</p></div>}

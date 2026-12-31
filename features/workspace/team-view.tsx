@@ -108,6 +108,11 @@ export function TeamView({ workspaceId }: { workspaceId: string }) {
         <div>
           <div className="mb-2 flex items-center gap-2">
             <Badge className="bg-[#e0edbe] text-[#39571c]">TEAM MANAGEMENT</Badge>
+            {typeof window !== "undefined" && window.localStorage.getItem("crewvilla-team-size") && (
+              <Badge className="bg-[#eef6e6] text-[#173f2b]">
+                {members.length} / {window.localStorage.getItem("crewvilla-team-size")} office seats
+              </Badge>
+            )}
             {isLocalDemo && (
               <Badge className="bg-[#ffeedd] text-[#a84b17]">Local Demo Data</Badge>
             )}

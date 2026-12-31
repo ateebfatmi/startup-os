@@ -23,6 +23,23 @@ import {
 
 const QUICK_REACTIONS = ["👍", "🚀", "❤️", "🔥"] as const;
 
+function renderFormattedMessage(content: string) {
+  const parts = content.split(/(`[^`]+`|\*\*[^*]+\*\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
+      return (
+        <code key={idx} className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[11px] text-[#173f2b]">
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return <strong key={idx}>{part.slice(2, -2)}</strong>;
+    }
+    return <span key={idx}>{part}</span>;
+  });
+}
+
 export function ChatView({
   workspaceId,
   displayName,
@@ -49,6 +66,7 @@ export function ChatView({
   const [newChannelName, setNewChannelName] = useState("");
   const [newChannelDesc, setNewChannelDesc] = useState("");
   const [newChannelPrivate, setNewChannelPrivate] = useState(false);
+  const [lastSeenAt, setLastSeenAt] = useState<Record<string, number>>(() => ({ "channel:c-general": Date.now() }));
 
   useEffect(() => {
     let active = true;
@@ -122,6 +140,8 @@ export function ChatView({
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    const key = `${activeTarget.kind}:${activeTarget.id}`;
+    setLastSeenAt((prev) => ({ ...prev, [key]: Date.now() }));
   }, [activeTarget.id, activeTarget.kind, filteredMessages.length]);
 
   const handleSend = (e: React.FormEvent) => {
@@ -245,19 +265,30 @@ export function ChatView({
           </div>
           {visibleChannels.map((channel) => {
             const isActive = activeTarget.kind === "channel" && channel.id === activeChannel?.id;
+            const seenAt = lastSeenAt[`channel:${channel.id}`] ?? 0;
+            const unread = isActive
+              ? 0
+              : messages.filter((m) => m.channelId === channel.id && m.senderId !== currentUserId && m.createdAt > seenAt).length;
             return (
               <button
                 type="button"
                 key={channel.id}
                 onClick={() => { setActiveTarget({ kind: "channel", id: channel.id }); setMobileSidebarOpen(false); }}
-                className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold transition cursor-pointer text-left ${
+                className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-semibold transition cursor-pointer text-left ${
                   isActive
                     ? "bg-[#173f2b] text-[#c8f560]"
                     : "text-[#17211b] hover:bg-black/5"
                 }`}
               >
-                {channel.isPrivate ? <Lock size={14} /> : <Hash size={14} />}
-                <span className="truncate">{channel.name}</span>
+                <span className="flex min-w-0 items-center gap-2">
+                  {channel.isPrivate ? <Lock size={14} /> : <Hash size={14} />}
+                  <span className="truncate">{channel.name}</span>
+                </span>
+                {unread > 0 && (
+                  <span className="rounded-full bg-[#c8f560] px-1.5 py-0.5 text-[10px] font-bold text-[#173f2b]">
+                    {unread}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -410,7 +441,7 @@ export function ChatView({
                       ))}
                     </div>
                   </div>
-                  <p className="mt-1 text-xs text-[#2c3830] leading-relaxed break-words">{msg.content}</p>
+                  <p className="mt-1 text-xs text-[#2c3830] leading-relaxed break-words">{renderFormattedMessage(msg.content)}</p>
                   {msg.reactions && Object.keys(msg.reactions).length > 0 && (
                     <div className="mt-1.5 flex flex-wrap gap-1">
                       {Object.entries(msg.reactions).map(([emoji, users]) => (

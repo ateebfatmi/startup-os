@@ -1,5 +1,6 @@
 "use client";
 
+import { useUser } from "@clerk/nextjs";
 import { createLocalWorkspace } from "@/features/workspace/workspace-service";
 import { useOfficeStore } from "@/features/virtual-office/store";
 
@@ -16,21 +17,39 @@ const templates = [
   { id: "client-lab", title: "Client lab", note: "Project zones with a larger presentation room" },
 ] as const;
 
+const teamSizePresets = [
+  { label: "1–5", value: 5, hint: "Boutique studio" },
+  { label: "6–15", value: 12, hint: "Startup HQ" },
+  { label: "16–30", value: 24, hint: "Growing floor" },
+  { label: "31–50", value: 40, hint: "Multi-team office" },
+  { label: "50+", value: 60, hint: "Enterprise HQ" },
+] as const;
+
 const workspaceTypes = ["Startup", "Agency", "Remote team", "Community"] as const;
 const avatarColors = ["#ff8a4c", "#58a77b", "#6c86d9", "#d06fa9", "#7863c6"] as const;
 
 function safeStorageGet(key: string): string | null {
-  try { return window.localStorage.getItem(key); } catch { return null; }
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
 }
 
 function safeStorageSet(key: string, value: string): void {
-  try { window.localStorage.setItem(key, value); } catch { /* Ignore storage quota/private mode errors */ }
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    /* Ignore storage quota/private mode errors */
+  }
 }
 
 export default function OnboardingPage() {
   const router = useRouter();
+  const { user: clerkUser } = useUser();
   const [displayName, setDisplayName] = useState("");
-  const [name, setName] = useState("Northstar Labs");
+  const [name, setName] = useState("");
+  const [employeeCount, setEmployeeCount] = useState<number>(8);
   const [workspaceType, setWorkspaceType] = useState<(typeof workspaceTypes)[number]>("Startup");
   const [template, setTemplate] = useState<(typeof templates)[number]["id"]>("remote-hq");
   const [avatarColor, setAvatarColor] = useState<(typeof avatarColors)[number]>("#ff8a4c");
@@ -41,54 +60,125 @@ export default function OnboardingPage() {
     let active = true;
     const storedName = safeStorageGet("crewvilla-display-name");
     if (storedName) setDisplayName(storedName);
+    const clerkName = clerkUser?.fullName || clerkUser?.primaryEmailAddress?.emailAddress?.split("@")[0];
+    if (clerkName) setDisplayName((current) => current || clerkName);
+
     if (!hasSupabaseConfig) return;
-    void createSupabaseBrowserClient().auth.getUser().then(({ data }) => {
-      if (!active) return;
-      const fallback = data.user?.user_metadata.display_name as string | undefined;
-      if (fallback) setDisplayName((current) => current || fallback);
-    }).catch(() => {});
-    return () => { active = false; };
-  }, []);
+    void createSupabaseBrowserClient()
+      .auth.getUser()
+      .then(({ data }) => {
+        if (!active) return;
+        const fallback = data.user?.user_metadata.display_name as string | undefined;
+        if (fallback) setDisplayName((current) => current || fallback);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [clerkUser]);
+
+  const handleTeamSizeChange = (count: number) => {
+    const normalized = Math.max(1, Math.min(5000, Math.round(count) || 1));
+    setEmployeeCount(normalized);
+    if (normalized <= 5) setTemplate("product-studio");
+    else if (normalized <= 25) setTemplate("remote-hq");
+    else setTemplate("client-lab");
+  };
 
   const createWorkspace = async () => {
     const profileName = displayName.trim();
     const workspaceName = name.trim();
-    if (!profileName) { setMessage("Enter the name your teammates should see."); return; }
-    if (!workspaceName) { setMessage("Name your workspace before continuing."); return; }
+    if (!profileName) {
+      setMessage("Enter the name your teammates should see.");
+      return;
+    }
+    if (!workspaceName) {
+      setMessage("Enter your organization name before continuing.");
+      return;
+    }
+    if (!Number.isFinite(employeeCount) || employeeCount < 1) {
+      setMessage("Enter the number of people in your office.");
+      return;
+    }
     setSubmitting(true);
     setMessage(null);
 
     try {
-      if (!hasSupabaseConfig) {
-        const workspace = await createLocalWorkspace(workspaceName);
-        safeStorageSet("crewvilla-workspace-id", workspace.id);
+      const persistLocalMetadata = (workspaceId: string) => {
+        safeStorageSet("crewvilla-workspace-id", workspaceId);
         safeStorageSet("crewvilla-display-name", profileName);
         safeStorageSet("crewvilla-workspace-name", workspaceName);
+        safeStorageSet("crewvilla-team-size", String(employeeCount));
         safeStorageSet("crewvilla-workspace-type", workspaceType);
         safeStorageSet("crewvilla-office-template", template);
         safeStorageSet("crewvilla-avatar-color", avatarColor);
+        safeStorageSet("crewvilla-onboarding-complete", "true");
         useOfficeStore.getState().setAvatarOutfit({ jacketColor: avatarColor });
+      };
+
+      if (!hasSupabaseConfig) {
+        const workspace = await createLocalWorkspace(workspaceName, { teamSize: employeeCount });
+        persistLocalMetadata(workspace.id);
         router.push("/office");
         return;
       }
 
       const supabase = createSupabaseBrowserClient();
-      const { data: { user }, error: userError } = await supabase.auth.getUser();
-      if (userError || !user) { setMessage("Your session expired. Sign in again to continue."); return; }
-      const { error: profileError } = await supabase.from("profiles").upsert({ id: user.id, display_name: profileName, avatar_config: { model: "crewvilla-avatar-v1", color: avatarColor } }, { onConflict: "id" });
-      if (profileError) { setMessage(profileError.message); return; }
+      let {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      if (!user && clerkUser) {
+        const bridgeRes = await fetch("/api/auth/supabase-bridge", { method: "POST" });
+        if (bridgeRes.ok) {
+          const refreshed = await supabase.auth.getUser();
+          user = refreshed.data.user;
+        }
+      }
+
+      if (!user) {
+        if (!clerkUser) {
+          setMessage("Your session expired. Sign in again to continue.");
+          return;
+        }
+        const workspace = await createLocalWorkspace(workspaceName, {
+          teamSize: employeeCount,
+          allowClientFallback: true,
+        });
+        persistLocalMetadata(workspace.id);
+        router.push("/office");
+        router.refresh();
+        return;
+      }
+
+      const { error: profileError } = await supabase
+        .from("profiles")
+        .upsert(
+          {
+            id: user.id,
+            display_name: profileName,
+            avatar_config: { model: "crewvilla-avatar-v1", color: avatarColor },
+          },
+          { onConflict: "id" },
+        );
+      if (profileError) {
+        setMessage(profileError.message);
+        return;
+      }
 
       const slug = buildWorkspaceSlug(workspaceName, user.id);
-      const { data: workspaceId, error } = await supabase.rpc("create_workspace", { workspace_name: workspaceName, workspace_slug: slug, template_key: template, workspace_type: workspaceType });
-      if (error || !workspaceId) { setMessage(error?.message ?? "The workspace could not be created."); return; }
+      const { data: workspaceId, error } = await supabase.rpc("create_workspace", {
+        workspace_name: workspaceName,
+        workspace_slug: slug,
+        template_key: template,
+        workspace_type: workspaceType,
+      });
+      if (error || !workspaceId) {
+        setMessage(error?.message ?? "The workspace could not be created.");
+        return;
+      }
 
-      safeStorageSet("crewvilla-display-name", profileName);
-      safeStorageSet("crewvilla-workspace-name", workspaceName);
-      safeStorageSet("crewvilla-workspace-type", workspaceType);
-      safeStorageSet("crewvilla-office-template", template);
-      safeStorageSet("crewvilla-avatar-color", avatarColor);
-      useOfficeStore.getState().setAvatarOutfit({ jacketColor: avatarColor });
-      safeStorageSet("crewvilla-workspace-id", String(workspaceId));
+      persistLocalMetadata(String(workspaceId));
       router.push("/office");
       router.refresh();
     } catch (cause) {
@@ -98,18 +188,229 @@ export default function OnboardingPage() {
     }
   };
 
-  return <main className="ambient-auth min-h-screen bg-[#f4f1e8] p-5 md:p-10"><div className="mx-auto max-w-5xl"><div className="flex items-center gap-2.5 font-extrabold tracking-tight"><div className="grid h-9 w-9 place-items-center rounded-xl bg-[#173f2b] text-[#c8f560]"><Command size={19} /></div>CrewVilla</div><div className="mt-10 grid gap-8 lg:grid-cols-[.68fr_1.32fr]"><aside><span className="eyebrow">Workspace setup</span><h1 className="mt-3 text-4xl font-extrabold tracking-[-.05em]">Give your team a place to meet.</h1><p className="mt-4 leading-7 text-[#68736b]">Set your identity, choose a workspace style, and enter a ready-to-use 3D office.</p><div className="mt-7 space-y-3 text-sm"><CheckLine>Persistent member profile</CheckLine><CheckLine>Private workspace membership</CheckLine><CheckLine>Keyboard-ready 3D office</CheckLine><CheckLine>Project and meeting spaces</CheckLine></div></aside>
-    <form onSubmit={(e) => { e.preventDefault(); void createWorkspace(); }} className="surface-card rounded-[28px] p-5 shadow-panel md:p-7">
-      <div className="grid gap-5 sm:grid-cols-2"><Field label="Your display name" icon={<UserRound size={18} />}><input value={displayName} onChange={(event) => setDisplayName(event.target.value)} autoComplete="name" className="h-12 w-full bg-transparent pl-11 pr-4 outline-none" placeholder="Ateeb Fatmi" /></Field><Field label="Workspace name" icon={<Building2 size={18} />}><input value={name} onChange={(event) => setName(event.target.value)} className="h-12 w-full bg-transparent pl-11 pr-4 outline-none" /></Field></div>
-      <fieldset className="mt-7"><legend className="text-sm font-bold">What kind of team is this?</legend><div className="mt-3 flex flex-wrap gap-2">{workspaceTypes.map((item) => <button type="button" key={item} aria-pressed={workspaceType === item} onClick={() => setWorkspaceType(item)} className={`rounded-full border px-4 py-2 text-sm font-semibold transition ${workspaceType === item ? "border-[#315e45] bg-[#173f2b] text-white" : "border-black/10 bg-white text-[#68736b] hover:border-black/25"}`}>{item}</button>)}</div></fieldset>
-      <fieldset className="mt-7"><legend className="text-sm font-bold">Choose your avatar jacket</legend><div className="mt-3 flex gap-3">{avatarColors.map((color) => <button type="button" key={color} aria-label={`Avatar color ${color}`} aria-pressed={avatarColor === color} onClick={() => setAvatarColor(color)} className={`grid h-12 w-12 place-items-center rounded-2xl border-4 border-white shadow-md ${avatarColor === color ? "ring-2 ring-[#173f2b]" : ""}`} style={{ background: color }}>{avatarColor === color && <Check size={17} className="text-white" />}</button>)}</div></fieldset>
-      <fieldset className="mt-7"><legend className="text-sm font-bold">Choose an office layout</legend><div className="mt-3 grid gap-3">{templates.map((item) => <button type="button" key={item.id} aria-pressed={template === item.id} onClick={() => setTemplate(item.id)} className={`flex items-center gap-4 rounded-2xl border p-4 text-left transition ${template === item.id ? "border-[#315e45] bg-[#eef6e6]" : "border-black/[.08] bg-white hover:border-black/20"}`}><span className={`grid h-11 w-11 place-items-center rounded-xl ${template === item.id ? "bg-[#173f2b] text-[#c8f560]" : "bg-black/5 text-[#68736b]"}`}><Users size={19} /></span><span className="flex-1"><strong className="block text-sm">{item.title}</strong><span className="mt-1 block text-xs leading-5 text-[#68736b]">{item.note}</span></span>{template === item.id && <Check size={18} className="text-[#315e45]" />}</button>)}</div></fieldset>
-      {message && <p className="mt-5 rounded-xl bg-red-50 p-3 text-sm text-red-800">{message}</p>}
-      <Button type="submit" className="mt-7 w-full" disabled={submitting || !name.trim() || !displayName.trim()}>{submitting ? <><Loader2 className="animate-spin" size={17} /> Creating your office…</> : hasSupabaseConfig ? "Create workspace" : "Enter local demo"}</Button>
-      <button type="button" className="mt-3 w-full py-2 text-sm text-[#68736b] hover:underline" onClick={() => router.push("/login")}>{hasSupabaseConfig ? "Use another account" : "Back to sign in"}</button>
-    </form></div></div></main>;
+  return (
+    <main className="ambient-auth min-h-screen bg-[#f4f1e8] p-5 md:p-10">
+      <div className="mx-auto max-w-5xl">
+        <div className="flex items-center gap-2.5 font-extrabold tracking-tight">
+          <div className="grid h-9 w-9 place-items-center rounded-xl bg-[#173f2b] text-[#c8f560]">
+            <Command size={19} />
+          </div>
+          CrewVilla
+        </div>
+        <div className="mt-10 grid gap-8 lg:grid-cols-[.68fr_1.32fr]">
+          <aside>
+            <span className="eyebrow">Founder &amp; Organization Setup</span>
+            <h1 className="mt-3 text-4xl font-extrabold tracking-[-.05em]">Give your team a place to meet.</h1>
+            <p className="mt-4 leading-7 text-[#68736b]">
+              Tell us your organization name and how many people will work in your office so we can size your 3D headquarters.
+            </p>
+            <div className="mt-7 space-y-3 text-sm">
+              <CheckLine>Custom organization headquarters</CheckLine>
+              <CheckLine>Right-sized desks &amp; meeting rooms</CheckLine>
+              <CheckLine>Keyboard-ready 3D &amp; 2D office</CheckLine>
+              <CheckLine>Project, chat, and whiteboard spaces</CheckLine>
+            </div>
+          </aside>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void createWorkspace();
+            }}
+            className="surface-card rounded-[28px] p-5 shadow-panel md:p-7"
+          >
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Field label="Your display name" icon={<UserRound size={18} />}>
+                <input
+                  value={displayName}
+                  onChange={(event) => setDisplayName(event.target.value)}
+                  autoComplete="name"
+                  className="h-12 w-full bg-transparent pl-11 pr-4 outline-none"
+                  placeholder="Ateeb Fatmi"
+                />
+              </Field>
+              <Field label="Organization name" icon={<Building2 size={18} />}>
+                <input
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  autoComplete="organization"
+                  className="h-12 w-full bg-transparent pl-11 pr-4 outline-none"
+                  placeholder="e.g. Acme Studio"
+                />
+              </Field>
+            </div>
+
+            <fieldset className="mt-7">
+              <legend className="text-sm font-bold">How many people / employees are in your office?</legend>
+              <p className="mt-1 text-xs text-[#68736b]">
+                We&apos;ll configure workstations, meeting rooms, and collaboration zones for your team size.
+              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                {teamSizePresets.map((preset) => {
+                  const active =
+                    (preset.label === "1–5" && employeeCount <= 5) ||
+                    (preset.label === "6–15" && employeeCount >= 6 && employeeCount <= 15) ||
+                    (preset.label === "16–30" && employeeCount >= 16 && employeeCount <= 30) ||
+                    (preset.label === "31–50" && employeeCount >= 31 && employeeCount <= 50) ||
+                    (preset.label === "50+" && employeeCount > 50);
+                  return (
+                    <button
+                      type="button"
+                      key={preset.label}
+                      aria-pressed={active}
+                      onClick={() => handleTeamSizeChange(preset.value)}
+                      className={`rounded-full border px-4 py-2 text-sm font-semibold transition ${
+                        active
+                          ? "border-[#315e45] bg-[#173f2b] text-white"
+                          : "border-black/10 bg-white text-[#68736b] hover:border-black/25"
+                      }`}
+                    >
+                      {preset.label} people
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <label className="flex items-center gap-2 rounded-xl border border-black/10 bg-white px-3.5 py-2 text-sm focus-within:border-[#4b7a5e]">
+                  <Users size={16} className="text-[#68736b]" />
+                  <span className="font-semibold text-[#536058]">Exact count:</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={5000}
+                    aria-label="Number of employees"
+                    value={employeeCount}
+                    onChange={(event) => handleTeamSizeChange(Number(event.target.value))}
+                    className="w-20 bg-transparent font-bold text-[#17211b] outline-none"
+                  />
+                </label>
+                <span className="rounded-full bg-[#eef6e6] px-3 py-1.5 text-xs font-semibold text-[#173f2b]">
+                  Recommended:{" "}
+                  {employeeCount <= 5
+                    ? "Product studio (up to 6 desks)"
+                    : employeeCount <= 25
+                      ? "Remote HQ (8–25 desks + conference room)"
+                      : "Client lab (multi-zone floor for 25+ people)"}
+                </span>
+              </div>
+            </fieldset>
+
+            <fieldset className="mt-7">
+              <legend className="text-sm font-bold">What kind of team is this?</legend>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {workspaceTypes.map((item) => (
+                  <button
+                    type="button"
+                    key={item}
+                    aria-pressed={workspaceType === item}
+                    onClick={() => setWorkspaceType(item)}
+                    className={`rounded-full border px-4 py-2 text-sm font-semibold transition ${
+                      workspaceType === item
+                        ? "border-[#315e45] bg-[#173f2b] text-white"
+                        : "border-black/10 bg-white text-[#68736b] hover:border-black/25"
+                    }`}
+                  >
+                    {item}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+
+            <fieldset className="mt-7">
+              <legend className="text-sm font-bold">Choose your avatar jacket</legend>
+              <div className="mt-3 flex gap-3">
+                {avatarColors.map((color) => (
+                  <button
+                    type="button"
+                    key={color}
+                    aria-label={`Avatar color ${color}`}
+                    aria-pressed={avatarColor === color}
+                    onClick={() => setAvatarColor(color)}
+                    className={`grid h-12 w-12 place-items-center rounded-2xl border-4 border-white shadow-md ${
+                      avatarColor === color ? "ring-2 ring-[#173f2b]" : ""
+                    }`}
+                    style={{ background: color }}
+                  >
+                    {avatarColor === color && <Check size={17} className="text-white" />}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+
+            <fieldset className="mt-7">
+              <legend className="text-sm font-bold">Choose an office layout</legend>
+              <div className="mt-3 grid gap-3">
+                {templates.map((item) => (
+                  <button
+                    type="button"
+                    key={item.id}
+                    aria-pressed={template === item.id}
+                    onClick={() => setTemplate(item.id)}
+                    className={`flex items-center gap-4 rounded-2xl border p-4 text-left transition ${
+                      template === item.id
+                        ? "border-[#315e45] bg-[#eef6e6]"
+                        : "border-black/[.08] bg-white hover:border-black/20"
+                    }`}
+                  >
+                    <span
+                      className={`grid h-11 w-11 place-items-center rounded-xl ${
+                        template === item.id ? "bg-[#173f2b] text-[#c8f560]" : "bg-black/5 text-[#68736b]"
+                      }`}
+                    >
+                      <Users size={19} />
+                    </span>
+                    <span className="flex-1">
+                      <strong className="block text-sm">{item.title}</strong>
+                      <span className="mt-1 block text-xs leading-5 text-[#68736b]">{item.note}</span>
+                    </span>
+                    {template === item.id && <Check size={18} className="text-[#315e45]" />}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+
+            {message && <p className="mt-5 rounded-xl bg-red-50 p-3 text-sm text-red-800">{message}</p>}
+            <Button type="submit" className="mt-7 w-full" disabled={submitting || !name.trim() || !displayName.trim()}>
+              {submitting ? (
+                <>
+                  <Loader2 className="animate-spin" size={17} /> Creating your office…
+                </>
+              ) : (
+                "Create organization office"
+              )}
+            </Button>
+            <button
+              type="button"
+              className="mt-3 w-full py-2 text-sm text-[#68736b] hover:underline"
+              onClick={() => router.push("/login")}
+            >
+              {hasSupabaseConfig ? "Use another account" : "Back to sign in"}
+            </button>
+          </form>
+        </div>
+      </div>
+    </main>
+  );
 }
 
-function CheckLine({ children }: { children: React.ReactNode }) { return <div className="flex items-center gap-3"><span className="grid h-7 w-7 place-items-center rounded-full bg-[#c8f560]"><Check size={15} /></span>{children}</div>; }
+function CheckLine({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex items-center gap-3">
+      <span className="grid h-7 w-7 place-items-center rounded-full bg-[#c8f560]">
+        <Check size={15} />
+      </span>
+      {children}
+    </div>
+  );
+}
 
-function Field({ label, icon, children }: { label: string; icon: React.ReactNode; children: React.ReactNode }) { return <label className="text-sm font-bold">{label}<div className="relative mt-2 flex h-12 items-center rounded-xl border border-black/10 bg-white focus-within:border-[#4b7a5e]"><span className="pointer-events-none absolute left-4 text-[#68736b]">{icon}</span>{children}</div></label>; }
+function Field({ label, icon, children }: { label: string; icon: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <label className="text-sm font-bold">
+      {label}
+      <div className="relative mt-2 flex h-12 items-center rounded-xl border border-black/10 bg-white focus-within:border-[#4b7a5e]">
+        <span className="pointer-events-none absolute left-4 text-[#68736b]">{icon}</span>
+        {children}
+      </div>
+    </label>
+  );
+}

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { createSupabaseBrowserClient, hasSupabaseConfig } from "@/lib/supabase/client";
 import { isLocalWorkspaceId } from "./workspace-service";
+import { recordLocalActivity } from "./activity-service";
 
 export type Meeting = { id: string; workspaceId: string; title: string; agenda: string; startsAt: string; endsAt: string; timezone: string; status: "scheduled" | "active" | "completed" | "cancelled"; createdBy: string };
 export type KeyResult = { id: string; objectiveId: string; title: string; unit: "number" | "percent" | "currency" | "boolean"; startValue: number; currentValue: number; targetValue: number };
@@ -8,7 +9,7 @@ export type Objective = { id: string; workspaceId: string; title: string; descri
 export type WorkspaceNotification = { id: string; title: string; body: string; kind: string; readAt: string | null; createdAt: string };
 
 const MeetingInput = z.object({ workspaceId: z.string().min(1), title: z.string().trim().min(1).max(180), agenda: z.string().trim().max(5000).default(""), startsAt: z.string().datetime(), endsAt: z.string().datetime(), timezone: z.string().min(1).max(80) }).refine((value) => new Date(value.endsAt) > new Date(value.startsAt), { message: "Meeting end must be after its start" });
-const ObjectiveInput = z.object({ workspaceId: z.string().min(1), title: z.string().trim().min(1).max(180), description: z.string().trim().max(3000).default(""), dueAt: z.string().nullable(), keyResultTitle: z.string().trim().min(1).max(220), targetValue: z.number().positive() });
+const ObjectiveInput = z.object({ workspaceId: z.string().min(1), title: z.string().trim().min(1).max(180), description: z.string().trim().max(3000).default(""), dueAt: z.string().nullable(), keyResultTitle: z.string().trim().min(1).max(220), targetValue: z.number().positive(), keyResultUnit: z.enum(["number", "percent", "currency", "boolean"]).optional().default("number") });
 const KeyResultInput = z.object({ workspaceId: z.string().min(1), objectiveId: z.string().min(1), title: z.string().trim().min(1).max(220), targetValue: z.number().positive(), unit: z.enum(["number", "percent", "currency", "boolean"]).default("number") });
 
 const meetingsKey = (workspaceId: string) => `crewvilla-meetings:${workspaceId}`;
@@ -37,7 +38,7 @@ export async function fetchMeetings(workspaceId: string): Promise<Meeting[]> {
 
 export async function createMeeting(input: z.input<typeof MeetingInput>): Promise<void> {
   const value = MeetingInput.parse(input);
-  if (isLocalOsWorkspace(value.workspaceId)) { const current = readLocalList(meetingsKey(value.workspaceId), demoMeetings(value.workspaceId)); writeLocal(meetingsKey(value.workspaceId), [...current, { id: crypto.randomUUID(), ...value, status: "scheduled", createdBy: "demo-user-1" }].sort((a, b) => a.startsAt.localeCompare(b.startsAt))); return; }
+  if (isLocalOsWorkspace(value.workspaceId)) { const current = readLocalList(meetingsKey(value.workspaceId), demoMeetings(value.workspaceId)); const id = crypto.randomUUID(); writeLocal(meetingsKey(value.workspaceId), [...current, { id, ...value, status: "scheduled", createdBy: "demo-user-1" }].sort((a, b) => a.startsAt.localeCompare(b.startsAt))); recordLocalActivity({ workspaceId: value.workspaceId, verb: "insert", objectType: "meetings", objectId: id, name: value.title }); return; }
   const supabase = createSupabaseBrowserClient(); const { data: { user } } = await supabase.auth.getUser(); if (!user) throw new Error("Authentication required");
   const { error } = await supabase.from("meetings").insert({ workspace_id: value.workspaceId, title: value.title, agenda: value.agenda, starts_at: value.startsAt, ends_at: value.endsAt, timezone: value.timezone, created_by: user.id });
   if (error) throw new Error(error.message);
@@ -82,7 +83,7 @@ export async function fetchObjectives(workspaceId: string): Promise<Objective[]>
 
 export async function createObjective(input: z.input<typeof ObjectiveInput>): Promise<void> {
   const value = ObjectiveInput.parse(input);
-  if (isLocalOsWorkspace(value.workspaceId)) { const current = readLocalList(objectivesKey(value.workspaceId), demoObjectives(value.workspaceId)); const id = crypto.randomUUID(); const objective: Objective = { id, workspaceId: value.workspaceId, title: value.title, description: value.description, status: "active", ownerId: "demo-user-1", startsAt: new Date().toISOString().slice(0, 10), dueAt: value.dueAt, createdBy: "demo-user-1", keyResults: [{ id: crypto.randomUUID(), objectiveId: id, title: value.keyResultTitle, unit: "number", startValue: 0, currentValue: 0, targetValue: value.targetValue }] }; writeLocal(objectivesKey(value.workspaceId), [objective, ...current]); return; }
+  if (isLocalOsWorkspace(value.workspaceId)) { const current = readLocalList(objectivesKey(value.workspaceId), demoObjectives(value.workspaceId)); const id = crypto.randomUUID(); const objective: Objective = { id, workspaceId: value.workspaceId, title: value.title, description: value.description, status: "active", ownerId: "demo-user-1", startsAt: new Date().toISOString().slice(0, 10), dueAt: value.dueAt, createdBy: "demo-user-1", keyResults: [{ id: crypto.randomUUID(), objectiveId: id, title: value.keyResultTitle, unit: value.keyResultUnit, startValue: 0, currentValue: 0, targetValue: value.targetValue }] }; writeLocal(objectivesKey(value.workspaceId), [objective, ...current]); recordLocalActivity({ workspaceId: value.workspaceId, verb: "insert", objectType: "objectives", objectId: id, name: value.title }); return; }
   const { error } = await createSupabaseBrowserClient().rpc("create_workspace_objective", {
     target_workspace: value.workspaceId,
     objective_title: value.title,
@@ -105,6 +106,29 @@ export async function updateObjectiveStatus(workspaceId: string, objectiveId: st
   const { error } = await createSupabaseBrowserClient()
     .from("objectives")
     .update({ status, updated_at: new Date().toISOString() })
+    .eq("id", objectiveId)
+    .eq("workspace_id", workspaceId);
+  if (error) throw new Error(error.message);
+}
+
+export async function updateObjective(
+  workspaceId: string,
+  objectiveId: string,
+  patch: { title: string; description: string; dueAt: string | null },
+): Promise<void> {
+  const cleanTitle = patch.title.trim();
+  if (!cleanTitle) throw new Error("Objective title is required");
+  if (isLocalOsWorkspace(workspaceId)) {
+    const current = readLocalList(objectivesKey(workspaceId), demoObjectives(workspaceId)).map((obj) =>
+      obj.id === objectiveId ? { ...obj, title: cleanTitle, description: patch.description.trim(), dueAt: patch.dueAt } : obj,
+    );
+    writeLocal(objectivesKey(workspaceId), current);
+    recordLocalActivity({ workspaceId, verb: "update", objectType: "objectives", objectId: objectiveId, name: cleanTitle });
+    return;
+  }
+  const { error } = await createSupabaseBrowserClient()
+    .from("objectives")
+    .update({ title: cleanTitle, description: patch.description.trim(), due_at: patch.dueAt, updated_at: new Date().toISOString() })
     .eq("id", objectiveId)
     .eq("workspace_id", workspaceId);
   if (error) throw new Error(error.message);

@@ -15,6 +15,13 @@ type ProjectBreakdown = {
   pct: number;
 };
 
+type AssigneeBreakdown = {
+  name: string;
+  total: number;
+  done: number;
+  pct: number;
+};
+
 type Metrics = {
   projects: number;
   tasks: number;
@@ -26,6 +33,7 @@ type Metrics = {
   byStatus: Record<string, number>;
   byPriority: Record<string, number>;
   projectBreakdown: ProjectBreakdown[];
+  assigneeBreakdown: AssigneeBreakdown[];
 };
 
 export function AnalyticsView({ workspaceId }: { workspaceId: string }) {
@@ -66,6 +74,22 @@ export function AnalyticsView({ workspaceId }: { workspaceId: string }) {
           pct: scoped.length ? Math.round((done / scoped.length) * 100) : 0,
         };
       });
+      const assigneeMap = new Map<string, { total: number; done: number }>();
+      for (const task of tasks) {
+        const key = task.assigneeName || "Unassigned";
+        const entry = assigneeMap.get(key) || { total: 0, done: 0 };
+        entry.total += 1;
+        if (task.status === "done") entry.done += 1;
+        assigneeMap.set(key, entry);
+      }
+      const assigneeBreakdown: AssigneeBreakdown[] = [...assigneeMap.entries()]
+        .map(([name, counts]) => ({
+          name,
+          total: counts.total,
+          done: counts.done,
+          pct: counts.total ? Math.round((counts.done / counts.total) * 100) : 0,
+        }))
+        .sort((a, b) => b.total - a.total);
       setMetrics({
         projects: projects.filter((project) => project.status === "active").length,
         tasks: tasks.length,
@@ -77,6 +101,7 @@ export function AnalyticsView({ workspaceId }: { workspaceId: string }) {
         byStatus: tasks.reduce<Record<string, number>>((result, task) => ({ ...result, [task.status]: (result[task.status] || 0) + 1 }), {}),
         byPriority: tasks.reduce<Record<string, number>>((result, task) => ({ ...result, [task.priority]: (result[task.priority] || 0) + 1 }), {}),
         projectBreakdown,
+        assigneeBreakdown,
       });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not load analytics");
@@ -123,6 +148,9 @@ export function AnalyticsView({ workspaceId }: { workspaceId: string }) {
       [],
       ["Project", "Done / Total", "Completion", "Overdue"],
       ...metrics.projectBreakdown.map((p) => [p.name, `${p.done}/${p.total}`, `${p.pct}%`, String(p.overdue)]),
+      [],
+      ["Teammate", "Done / Assigned", "Completion"],
+      ...metrics.assigneeBreakdown.map((m) => [m.name, `${m.done}/${m.total}`, `${m.pct}%`]),
     ];
     const csv = rows.map((row) => row.map(sanitizeCsvCell).join(",")).join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
@@ -188,6 +216,27 @@ export function AnalyticsView({ workspaceId }: { workspaceId: string }) {
               <div className="mt-2 flex items-center justify-between text-[11px] text-[#68736b]">
                 <span>{project.done} / {project.total} tasks</span>
                 {project.overdue > 0 && <span className="font-semibold text-red-600">{project.overdue} overdue</span>}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+    )}
+    {metrics.assigneeBreakdown.length > 0 && (
+      <section className="rounded-[24px] border border-black/[.07] bg-[#fffdf7] p-5">
+        <h3 className="font-bold">Team workload</h3>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {metrics.assigneeBreakdown.map((member) => (
+            <div key={member.name} className="rounded-2xl border border-black/[.06] bg-white p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="truncate text-sm font-bold text-[#17211b]">{member.name}</span>
+                <span className="text-xs font-bold tabular-nums text-[#315e45]">{member.pct}%</span>
+              </div>
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-black/[.06]">
+                <div className="h-full rounded-full bg-[#52aa72] transition-all" style={{ width: `${member.pct}%` }} />
+              </div>
+              <div className="mt-2 text-[11px] text-[#68736b]">
+                {member.done} / {member.total} assigned tasks completed
               </div>
             </div>
           ))}

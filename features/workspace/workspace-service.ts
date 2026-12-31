@@ -5,6 +5,7 @@ export type WorkspaceSummary = {
   name: string;
   slug: string;
   role: "owner" | "admin" | "member" | "guest";
+  teamSize?: number;
 };
 
 export const DEMO_WORKSPACE: WorkspaceSummary = {
@@ -43,7 +44,7 @@ export async function fetchMyWorkspaces(): Promise<WorkspaceSummary[]> {
   const supabase = createSupabaseBrowserClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) {
-    return [];
+    return readLocalWorkspaces().filter((workspace) => workspace.id !== DEMO_WORKSPACE.id);
   }
 
   const { data, error } = await supabase
@@ -66,12 +67,18 @@ export async function fetchMyWorkspaces(): Promise<WorkspaceSummary[]> {
   });
 }
 
-export async function createLocalWorkspace(name: string): Promise<WorkspaceSummary> {
-  if (hasSupabaseConfig) throw new Error("Local workspaces are only available in demo mode");
+export async function createLocalWorkspace(name: string, options?: { teamSize?: number; allowClientFallback?: boolean }): Promise<WorkspaceSummary> {
+  if (hasSupabaseConfig && !options?.allowClientFallback) throw new Error("Local workspaces are only available in demo mode");
   const cleanName = name.trim() || "New Workspace";
   const slug = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "workspace";
-  const workspace: WorkspaceSummary = { id: `local-${crypto.randomUUID()}`, name: cleanName, slug, role: "owner" };
-  const workspaces = await fetchMyWorkspaces();
+  const workspace: WorkspaceSummary = {
+    id: `local-${crypto.randomUUID()}`,
+    name: cleanName,
+    slug,
+    role: "owner",
+    teamSize: options?.teamSize,
+  };
+  const workspaces = readLocalWorkspaces();
   if (typeof window !== "undefined") {
     try {
       window.localStorage.setItem("crewvilla-local-workspaces", JSON.stringify([...workspaces.filter((item) => item.id !== DEMO_WORKSPACE.id), workspace]));

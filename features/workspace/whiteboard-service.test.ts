@@ -18,4 +18,23 @@ describe("whiteboard operation merge", () => {
   it("rejects malformed persisted documents", () => {
     expect(parseWhiteboardDocument({ version: 2, elements: [{ type: "script" }] })).toEqual({ version: 2, elements: [] });
   });
+
+  it("parses and merges directional arrow elements", () => {
+    const arrow: WhiteboardElement = {
+      id: "arrow-1",
+      type: "arrow",
+      x1: 10,
+      y1: 20,
+      x2: 120,
+      y2: 80,
+      size: 3,
+      color: "#173f2b",
+      clock: 5,
+      clientId: "client-a",
+      deleted: false,
+    };
+    const parsed = parseWhiteboardDocument({ version: 2, elements: [arrow] });
+    expect(parsed.elements).toHaveLength(1);
+    expect(mergeWhiteboardElement([], arrow)[0]).toEqual(arrow);
+  });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, FileImage, FileSpreadsheet, FileText, Loader2, RefreshCw, Search, Trash2, UploadCloud } from "lucide-react";
+import { Download, Eye, FileImage, FileSpreadsheet, FileText, Loader2, RefreshCw, Search, Trash2, UploadCloud } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -38,6 +38,7 @@ export function DocumentsView({ workspaceId }: { workspaceId: string }) {
   const [category, setCategory] = useState<FileCategory>("all");
   const [deletingDoc, setDeletingDoc] = useState<WorkspaceDocument | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [preview, setPreview] = useState<{ document: WorkspaceDocument; url: string; textContent?: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
@@ -68,10 +69,44 @@ export function DocumentsView({ workspaceId }: { workspaceId: string }) {
   const open = async (document: WorkspaceDocument) => {
     try {
       const url = await getWorkspaceDocumentUrl(document);
-      if (url) window.open(url, "_blank", "noopener,noreferrer");
-      else setError("Demo files store metadata only. Connect Supabase for private file downloads.");
+      if (url) {
+        if (url.startsWith("data:") || url.startsWith("blob:")) {
+          const link = window.document.createElement("a");
+          link.href = url;
+          link.download = document.fileName;
+          link.click();
+        } else {
+          window.open(url, "_blank", "noopener,noreferrer");
+        }
+      } else {
+        setError("File content unavailable for this older local entry. Upload again to store locally.");
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Download failed");
+    }
+  };
+
+  const openPreview = async (document: WorkspaceDocument) => {
+    setError(null);
+    try {
+      const url = await getWorkspaceDocumentUrl(document);
+      if (!url) {
+        setError("File content unavailable for this older local entry. Upload again to store locally.");
+        return;
+      }
+      const isText = document.mimeType.startsWith("text/") || /\.(json|md|csv|txt|ts|tsx|js|yml|yaml|svg)$/i.test(document.fileName);
+      let textContent: string | undefined;
+      if (isText) {
+        try {
+          const res = await fetch(url);
+          if (res.ok) textContent = (await res.text()).slice(0, 40_000);
+        } catch {
+          // Fallback to download/link view
+        }
+      }
+      setPreview({ document, url, textContent });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not preview file");
     }
   };
 
@@ -182,7 +217,8 @@ export function DocumentsView({ workspaceId }: { workspaceId: string }) {
                   <h3 className="truncate text-sm font-bold">{document.fileName}</h3>
                   <p className="mt-1 text-xs text-[#68736b]">{readableBytes(document.size)} · {document.createdByName} · {new Date(document.createdAt).toLocaleDateString()}</p>
                 </div>
-                <Button variant="ghost" size="icon" onClick={() => void open(document)} aria-label={`Download ${document.fileName}`}><Download size={16} /></Button>
+                <Button variant="ghost" size="icon" onClick={() => void openPreview(document)} aria-label={`Preview ${document.fileName}`} title="Preview"><Eye size={16} /></Button>
+                <Button variant="ghost" size="icon" onClick={() => void open(document)} aria-label={`Download ${document.fileName}`} title="Download"><Download size={16} /></Button>
                 <Button variant="ghost" size="icon" onClick={() => setDeletingDoc(document)} aria-label={`Delete ${document.fileName}`} className="text-red-600"><Trash2 size={16} /></Button>
               </article>
             );
@@ -193,6 +229,29 @@ export function DocumentsView({ workspaceId }: { workspaceId: string }) {
             </div>
           )}
         </div>
+      )}
+
+      {preview && (
+        <Dialog open title={preview.document.fileName} onClose={() => setPreview(null)}>
+          <div className="space-y-4">
+            <div className="flex items-center justify-between text-xs text-[#68736b]">
+              <span>{readableBytes(preview.document.size)} · {preview.document.mimeType}</span>
+              <Button size="sm" variant="outline" onClick={() => void open(preview.document)}>
+                <Download size={14} /> Download
+              </Button>
+            </div>
+            {preview.document.mimeType.startsWith("image/") ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={preview.url} alt={preview.document.fileName} className="max-h-[420px] w-full rounded-xl border border-black/10 bg-[#faf7f0] object-contain" />
+            ) : preview.textContent !== undefined ? (
+              <pre className="max-h-[400px] overflow-auto rounded-xl border border-black/10 bg-[#faf7f0] p-4 font-mono text-xs leading-relaxed text-[#17211b]">{preview.textContent}</pre>
+            ) : (
+              <div className="rounded-xl border border-dashed border-black/15 bg-[#faf7f0] p-8 text-center text-sm text-[#68736b]">
+                Inline preview is available for images and text files. Click Download to open this file locally.
+              </div>
+            )}
+          </div>
+        </Dialog>
       )}
 
       {deletingDoc && (

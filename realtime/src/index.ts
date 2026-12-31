@@ -4,11 +4,22 @@ import { MovementUpdateSchema, type ServerPlayer } from "./types.js";
 import { SpatialPartitioning } from "./spatial.js";
 
 const PORT = Number(process.env.PORT) || 4001;
+const STALE_PLAYER_MS = 120_000;
+const allowedOrigins = process.env.ALLOWED_ORIGINS
+  ? process.env.ALLOWED_ORIGINS.split(",").map((origin) => origin.trim()).filter(Boolean)
+  : "*";
 
 const httpServer = createServer((req, res) => {
   if (req.url === "/health") {
     res.writeHead(200, { "Content-Type": "application/json" });
-    res.end(JSON.stringify({ status: "healthy", timestamp: Date.now() }));
+    res.end(
+      JSON.stringify({
+        status: "healthy",
+        activeConnections: players.size,
+        uptimeSeconds: Math.round(process.uptime()),
+        timestamp: Date.now(),
+      }),
+    );
     return;
   }
   res.writeHead(404);
@@ -17,7 +28,7 @@ const httpServer = createServer((req, res) => {
 
 const io = new Server(httpServer, {
   cors: {
-    origin: "*",
+    origin: allowedOrigins,
     methods: ["GET", "POST"],
   },
   pingInterval: 10000,
@@ -104,6 +115,17 @@ io.on("connection", (socket: Socket) => {
     });
   });
 
+  socket.on("player:heartbeat", () => {
+    const player = players.get(socket.id);
+    if (player) player.updatedAt = Date.now();
+  });
+
+  socket.on("office:event", (event: unknown) => {
+    const player = players.get(socket.id);
+    if (!player || !event || typeof event !== "object") return;
+    socket.to(`workspace:${player.workspaceId}`).emit("office:event", event);
+  });
+
   socket.on("disconnect", () => {
     const player = players.get(socket.id);
     if (player) {
@@ -113,6 +135,29 @@ io.on("connection", (socket: Socket) => {
     }
   });
 });
+
+// Prune stale sessions every 30s
+const staleSweepTimer = setInterval(() => {
+  const cutoff = Date.now() - STALE_PLAYER_MS;
+  for (const [socketId, player] of players.entries()) {
+    if (player.updatedAt < cutoff) {
+      spatial.removePlayer(player.id);
+      players.delete(socketId);
+      io.to(`workspace:${player.workspaceId}`).emit("player:left", player.id);
+    }
+  }
+}, 30_000);
+
+const shutdown = () => {
+  clearInterval(staleSweepTimer);
+  void io.close(() => {
+    httpServer.close(() => process.exit(0));
+  });
+  setTimeout(() => process.exit(0), 5_000).unref();
+};
+
+process.on("SIGTERM", shutdown);
+process.on("SIGINT", shutdown);
 
 httpServer.listen(PORT, () => {
   console.log(`[CrewVilla Realtime] Socket.IO Multiplayer service running on port ${PORT}`);

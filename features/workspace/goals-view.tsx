@@ -11,6 +11,7 @@ import {
   deleteObjective,
   fetchObjectives,
   updateKeyResult,
+  updateObjective,
   updateObjectiveStatus,
   type KeyResult,
   type Objective,
@@ -36,11 +37,16 @@ export function GoalsView({ workspaceId }: { workspaceId: string }) {
   const [dueAt, setDueAt] = useState("");
   const [krTitle, setKrTitle] = useState("");
   const [target, setTarget] = useState(100);
+  const [krUnit, setKrUnit] = useState<KeyResult["unit"]>("number");
   const [addingKrForId, setAddingKrForId] = useState<string | null>(null);
   const [extraKrTitle, setExtraKrTitle] = useState("");
   const [extraKrTarget, setExtraKrTarget] = useState(100);
   const [extraKrUnit, setExtraKrUnit] = useState<KeyResult["unit"]>("number");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [editingObjective, setEditingObjective] = useState<Objective | null>(null);
+  const [editObjTitle, setEditObjTitle] = useState("");
+  const [editObjDesc, setEditObjDesc] = useState("");
+  const [editObjDue, setEditObjDue] = useState("");
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -58,9 +64,9 @@ export function GoalsView({ workspaceId }: { workspaceId: string }) {
     setSaving(true);
     setError(null);
     try {
-      await createObjective({ workspaceId, title: title.trim(), description: description.trim(), dueAt: dueAt || null, keyResultTitle: krTitle.trim(), targetValue: target });
+      await createObjective({ workspaceId, title: title.trim(), description: description.trim(), dueAt: dueAt || null, keyResultTitle: krTitle.trim(), targetValue: target, keyResultUnit: krUnit });
       setOpen(false);
-      setTitle(""); setDescription(""); setDueAt(""); setKrTitle(""); setTarget(100);
+      setTitle(""); setDescription(""); setDueAt(""); setKrTitle(""); setTarget(100); setKrUnit("number");
       await reload();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not create objective");
@@ -131,6 +137,26 @@ export function GoalsView({ workspaceId }: { workspaceId: string }) {
       await reload();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not delete objective");
+    }
+  };
+
+  const submitEditObjective = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!editingObjective || !editObjTitle.trim()) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await updateObjective(workspaceId, editingObjective.id, {
+        title: editObjTitle.trim(),
+        description: editObjDesc.trim(),
+        dueAt: editObjDue || null,
+      });
+      setEditingObjective(null);
+      await reload();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not update objective");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -213,6 +239,18 @@ export function GoalsView({ workspaceId }: { workspaceId: string }) {
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
+                      onClick={() => {
+                        setEditingObjective(objective);
+                        setEditObjTitle(objective.title);
+                        setEditObjDesc(objective.description || "");
+                        setEditObjDue(objective.dueAt ? objective.dueAt.slice(0, 10) : "");
+                      }}
+                      className="rounded-xl border border-black/10 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#17211b] hover:bg-black/5 cursor-pointer"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => void toggleObjectiveStatus(objective)}
                       title={objective.status === "completed" ? "Reopen objective" : "Mark completed"}
                       className="inline-flex items-center gap-1 rounded-xl border border-black/10 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#17211b] hover:bg-black/5 cursor-pointer"
@@ -257,48 +295,57 @@ export function GoalsView({ workspaceId }: { workspaceId: string }) {
                 <div className="h-full rounded-full bg-[#c8f560] transition-all duration-300" style={{ width: `${pct}%` }} />
               </div>
               <div className="mt-4 space-y-2">
-                {objective.keyResults.map((kr) => (
-                  <div key={kr.id} className="flex flex-wrap items-center gap-3 rounded-2xl bg-black/[.025] p-3">
-                    <TrendingUp size={16} className="text-[#4b7a5e]" />
-                    <span className="min-w-48 flex-1 text-sm font-medium">{kr.title}</span>
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        aria-label={`Decrease ${kr.title}`}
-                        onClick={() => void changeProgress(objective, kr.id, kr.currentValue - 1)}
-                        className="grid h-8 w-8 place-items-center rounded-lg border border-black/10 bg-white text-[#173f2b] hover:bg-black/5 cursor-pointer"
-                      >
-                        <Minus size={13} />
-                      </button>
-                      <input
-                        aria-label={`Progress for ${kr.title}`}
-                        type="number"
-                        value={kr.currentValue}
-                        onChange={(e) => void changeProgress(objective, kr.id, Number(e.target.value))}
-                        className="w-20 rounded-lg border border-black/10 bg-white px-2 py-1 text-right text-sm tabular-nums"
-                      />
-                      <button
-                        type="button"
-                        aria-label={`Increase ${kr.title}`}
-                        onClick={() => void changeProgress(objective, kr.id, kr.currentValue + 1)}
-                        className="grid h-8 w-8 place-items-center rounded-lg border border-black/10 bg-white text-[#173f2b] hover:bg-black/5 cursor-pointer"
-                      >
-                        <Plus size={13} />
-                      </button>
+                {objective.keyResults.map((kr) => {
+                  const krPct = Math.round(Math.max(0, Math.min(1, (kr.currentValue - kr.startValue) / Math.max(1, kr.targetValue - kr.startValue))) * 100);
+                  return (
+                  <div key={kr.id} className="rounded-2xl bg-black/[.025] p-3">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <TrendingUp size={16} className="text-[#4b7a5e]" />
+                      <span className="min-w-48 flex-1 text-sm font-medium">{kr.title}</span>
+                      <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-bold tabular-nums text-[#315e45]">{krPct}%</span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          aria-label={`Decrease ${kr.title}`}
+                          onClick={() => void changeProgress(objective, kr.id, kr.currentValue - 1)}
+                          className="grid h-8 w-8 place-items-center rounded-lg border border-black/10 bg-white text-[#173f2b] hover:bg-black/5 cursor-pointer"
+                        >
+                          <Minus size={13} />
+                        </button>
+                        <input
+                          aria-label={`Progress for ${kr.title}`}
+                          type="number"
+                          value={kr.currentValue}
+                          onChange={(e) => void changeProgress(objective, kr.id, Number(e.target.value))}
+                          className="w-20 rounded-lg border border-black/10 bg-white px-2 py-1 text-right text-sm tabular-nums"
+                        />
+                        <button
+                          type="button"
+                          aria-label={`Increase ${kr.title}`}
+                          onClick={() => void changeProgress(objective, kr.id, kr.currentValue + 1)}
+                          className="grid h-8 w-8 place-items-center rounded-lg border border-black/10 bg-white text-[#173f2b] hover:bg-black/5 cursor-pointer"
+                        >
+                          <Plus size={13} />
+                        </button>
+                      </div>
+                      <span className="min-w-16 text-right text-xs text-[#68736b]">/ {formatKrValue(kr.targetValue, kr.unit)}</span>
+                      {objective.keyResults.length > 1 && (
+                        <button
+                          type="button"
+                          aria-label={`Remove key result ${kr.title}`}
+                          onClick={() => void handleDeleteKr(objective.id, kr.id)}
+                          className="grid h-7 w-7 place-items-center rounded-lg text-[#8b4a43] hover:bg-red-50 cursor-pointer"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      )}
                     </div>
-                    <span className="min-w-16 text-right text-xs text-[#68736b]">/ {formatKrValue(kr.targetValue, kr.unit)}</span>
-                    {objective.keyResults.length > 1 && (
-                      <button
-                        type="button"
-                        aria-label={`Remove key result ${kr.title}`}
-                        onClick={() => void handleDeleteKr(objective.id, kr.id)}
-                        className="grid h-7 w-7 place-items-center rounded-lg text-[#8b4a43] hover:bg-red-50 cursor-pointer"
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    )}
+                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-black/[.06]">
+                      <div className="h-full rounded-full bg-[#315e45] transition-all duration-300" style={{ width: `${krPct}%` }} />
+                    </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
               {addingKrForId === objective.id ? (
                 <form
@@ -352,7 +399,26 @@ export function GoalsView({ workspaceId }: { workspaceId: string }) {
         })}
       </div>
     )}
-    <Dialog open={open} title="Create an objective" onClose={() => setOpen(false)}><form className="space-y-4" onSubmit={submit}><Input label="Objective" value={title} onChange={setTitle} placeholder="Launch a lovable private beta" /><Input label="Description" value={description} onChange={setDescription} placeholder="What outcome matters and why?" /><label className="block text-sm font-semibold">Due date<input type="date" value={dueAt} onChange={(e) => setDueAt(e.target.value)} className="input mt-2" /></label><Input label="First key result" value={krTitle} onChange={setKrTitle} placeholder="Activate 20 startup teams" /><label className="block text-sm font-semibold">Target value<input type="number" min="1" value={target} onChange={(e) => { const n = Number(e.target.value); if (Number.isFinite(n)) setTarget(Math.max(1, n)); }} className="input mt-2" /></label><Button type="submit" className="w-full" disabled={saving || !title.trim() || !krTitle.trim()}>{saving ? <Loader2 className="animate-spin" size={17} /> : <Target size={17} />} Create objective</Button></form></Dialog>
+    <Dialog open={open} title="Create an objective" onClose={() => setOpen(false)}><form className="space-y-4" onSubmit={submit}><Input label="Objective" value={title} onChange={setTitle} placeholder="Launch a lovable private beta" /><Input label="Description" value={description} onChange={setDescription} placeholder="What outcome matters and why?" /><label className="block text-sm font-semibold">Due date<input type="date" value={dueAt} onChange={(e) => setDueAt(e.target.value)} className="input mt-2" /></label><Input label="First key result" value={krTitle} onChange={setKrTitle} placeholder="Activate 20 startup teams" /><div className="grid gap-3 sm:grid-cols-2"><label className="block text-sm font-semibold">Target value<input type="number" min="1" value={target} onChange={(e) => { const n = Number(e.target.value); if (Number.isFinite(n)) setTarget(Math.max(1, n)); }} className="input mt-2" /></label><label className="block text-sm font-semibold">Unit<select value={krUnit} onChange={(e) => setKrUnit(e.target.value as KeyResult["unit"])} className="input mt-2"><option value="number">Count</option><option value="percent">Percent (%)</option><option value="currency">Currency ($)</option></select></label></div><Button type="submit" className="w-full" disabled={saving || !title.trim() || !krTitle.trim()}>{saving ? <Loader2 className="animate-spin" size={17} /> : <Target size={17} />} Create objective</Button></form></Dialog>
+    <Dialog open={Boolean(editingObjective)} title="Edit objective" onClose={() => setEditingObjective(null)}>
+      <form className="space-y-4" onSubmit={(e) => void submitEditObjective(e)}>
+        <Input label="Objective" value={editObjTitle} onChange={setEditObjTitle} placeholder="Launch a lovable private beta" />
+        <label className="block text-sm font-semibold">
+          Description
+          <textarea value={editObjDesc} onChange={(e) => setEditObjDesc(e.target.value)} className="mt-2 min-h-24 w-full rounded-xl border border-black/10 p-3 text-sm outline-none" />
+        </label>
+        <label className="block text-sm font-semibold">
+          Due date
+          <input type="date" value={editObjDue} onChange={(e) => setEditObjDue(e.target.value)} className="input mt-2" />
+        </label>
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="outline" onClick={() => setEditingObjective(null)}>Cancel</Button>
+          <Button type="submit" disabled={saving || !editObjTitle.trim()}>
+            {saving ? <Loader2 className="animate-spin" size={16} /> : "Save changes"}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
   </div>;
 }
 function Input({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (value: string) => void; placeholder: string }) { return <label className="block text-sm font-semibold">{label}<input required value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className="input mt-2" /></label>; }

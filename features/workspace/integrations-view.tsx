@@ -8,10 +8,10 @@ import { isLocalWorkspaceId } from "./workspace-service";
 
 type OAuthProvider = "github" | "spotify" | "google_calendar";
 type ProviderStatus = { provider: OAuthProvider; configured: boolean; connection: null | { external_account_name: string | null; scopes: string[]; updated_at: string } };
-const catalog: Record<OAuthProvider, { name: string; description: string; icon: typeof Plug }> = {
-  github: { name: "GitHub", description: "Connect repositories, issues, and engineering delivery context.", icon: Github },
-  spotify: { name: "Spotify", description: "Connect a Spotify account and check current playback status.", icon: Music },
-  google_calendar: { name: "Google Calendar", description: "Bring upcoming events and availability into CrewVilla meetings.", icon: CalendarDays },
+const catalog: Record<OAuthProvider, { name: string; description: string; icon: typeof Plug; envVars: string[] }> = {
+  github: { name: "GitHub", description: "Connect repositories, issues, and engineering delivery context.", icon: Github, envVars: ["GITHUB_OAUTH_CLIENT_ID", "GITHUB_OAUTH_CLIENT_SECRET"] },
+  spotify: { name: "Spotify", description: "Connect a Spotify account and check current playback status.", icon: Music, envVars: ["SPOTIFY_CLIENT_ID", "SPOTIFY_CLIENT_SECRET"] },
+  google_calendar: { name: "Google Calendar", description: "Bring upcoming events and availability into CrewVilla meetings.", icon: CalendarDays, envVars: ["GOOGLE_CALENDAR_CLIENT_ID", "GOOGLE_CALENDAR_CLIENT_SECRET"] },
 };
 const oauthOrder: OAuthProvider[] = ["github", "spotify", "google_calendar"];
 
@@ -19,6 +19,7 @@ export function IntegrationsView({ workspaceId, canManage }: { workspaceId: stri
   const [providers, setProviders] = useState<ProviderStatus[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState<string | null>(null);
   const [activeProvider, setActiveProvider] = useState<OAuthProvider | null>(null); const [notice, setNotice] = useState<string | null>(null);
   const [storageUnconfigured, setStorageUnconfigured] = useState(false);
+  const [setupOpenFor, setSetupOpenFor] = useState<OAuthProvider | null>(null);
   const reload = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -83,10 +84,23 @@ export function IntegrationsView({ workspaceId, canManage }: { workspaceId: stri
               </Button>
             </div>
           </div>
-        ) : (
-          <Button type="button" className="mt-5 w-full" disabled={!canManage || !status.configured} onClick={() => window.location.assign(`/api/integrations/${status.provider}/connect?workspaceId=${encodeURIComponent(workspaceId)}`)}>
-            <Plug size={16} /> {status.configured ? `Connect ${item.name}` : "Configure credentials first"}
+        ) : status.configured ? (
+          <Button type="button" className="mt-5 w-full" disabled={!canManage} onClick={() => window.location.assign(`/api/integrations/${status.provider}/connect?workspaceId=${encodeURIComponent(workspaceId)}`)}>
+            <Plug size={16} /> Connect {item.name}
           </Button>
+        ) : (
+          <div className="mt-5 space-y-2">
+            <Button type="button" variant="outline" className="w-full" onClick={() => setSetupOpenFor((cur) => (cur === status.provider ? null : status.provider))}>
+              <Plug size={16} /> {setupOpenFor === status.provider ? "Hide setup guide" : "Setup guide"}
+            </Button>
+            {setupOpenFor === status.provider && (
+              <div className="rounded-xl border border-black/10 bg-white p-3 text-xs text-[#4b5a52] space-y-1.5">
+                <div className="font-bold text-[#17211b]">Required server environment variables:</div>
+                <div className="font-mono text-[11px]">{item.envVars.join(", ")}</div>
+                <div className="text-[11px] text-[#68736b]">Callback: <code className="font-mono">/api/integrations/{status.provider}/callback</code></div>
+              </div>
+            )}
+          </div>
         )}
       </article>
     );
