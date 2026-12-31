@@ -3,10 +3,10 @@ import { expect, test } from "@playwright/test";
 test("creates a personalized local workspace and exits the demo", async ({ page }) => {
   await page.goto("/onboarding");
   await page.getByLabel("Your display name").fill("Maya Chen");
-  await page.getByLabel("Workspace name").fill("Arc Studio");
+  await page.getByLabel("Organization name").fill("Arc Studio");
   await page.getByRole("button", { name: "Avatar color #6c86d9" }).click();
   await page.getByRole("button", { name: "Client lab" }).click();
-  await page.getByRole("button", { name: "Enter local demo" }).click();
+  await page.getByRole("button", { name: "Create organization office" }).click();
   await expect(page.getByRole("button", { name: /Arc Studio/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Maya Chen profile" })).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.localStorage.getItem("crewvilla-avatar-color"))).toBe("#6c86d9");
@@ -184,14 +184,14 @@ test("merges and persists whiteboard changes across two tabs", async ({ context 
     first.getByRole("button", { name: "Whiteboard" }).click(),
     second.getByRole("button", { name: "Whiteboard" }).click(),
   ]);
-  await expect(first.getByText("Live · saved")).toBeVisible();
-  await expect(second.getByText("Live · saved")).toBeVisible();
+  await expect(first.getByText(/Live · saved|Local sync · saved/)).toBeVisible();
+  await expect(second.getByText(/Live · saved|Local sync · saved/)).toBeVisible();
   await first.getByRole("button", { name: "Note" }).click();
   await expect(second.getByLabel("Sticky note")).toBeVisible();
   await first.getByLabel("Sticky note").fill("Interview five design partners");
   await first.getByLabel("Sticky note").blur();
   await expect(second.getByLabel("Sticky note")).toHaveValue("Interview five design partners");
-  await expect(first.getByText("Live · saved")).toBeVisible();
+  await expect(first.getByText(/Live · saved|Local sync · saved/)).toBeVisible();
   await first.getByRole("button", { name: "Overview" }).click();
   await first.getByRole("button", { name: "Whiteboard" }).click();
   await expect(first.getByLabel("Sticky note")).toHaveValue("Interview five design partners");

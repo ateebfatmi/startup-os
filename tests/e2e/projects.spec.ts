@@ -215,8 +215,8 @@ test.describe("Projects & Task Management E2E", () => {
     // Create a second local workspace via onboarding and verify undo state resets cleanly
     await page.goto("/onboarding");
     await page.getByLabel("Your display name").fill("Ateeb Tester");
-    await page.getByLabel("Workspace name").fill("Isolated Studio");
-    await page.getByRole("button", { name: /Enter local demo/ }).click();
+    await page.getByLabel("Organization name").fill("Isolated Studio");
+    await page.getByRole("button", { name: /Create organization office/ }).click();
     await expect(page).toHaveURL(/\/office$/);
 
     await page.getByRole("button", { name: "Whiteboard" }).click();

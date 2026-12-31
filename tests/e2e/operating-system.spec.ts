@@ -54,7 +54,7 @@ test("opens and reads workspace notifications", async ({ page }) => {
 test("keeps commercial billing inert in local demo mode", async ({ page }) => {
   await page.goto("/office");
   await page.getByRole("button", { name: "Billing" }).click();
-  await expect(page.getByText("Billing is safely disabled in local demo mode.")).toBeVisible();
+  await expect(page.getByText("Billing checkout is disabled in local/preview mode.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Choose Pro" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Choose Business" })).toBeDisabled();
 });
@@ -79,7 +79,8 @@ test("shows secure integration setup without exposing connect actions in demo mo
   await expect(page.getByText("Google Calendar", { exact: true })).toBeVisible();
   await expect(page.getByText("Slack", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Linear", { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Configure credentials first" }).first()).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Setup guide" }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Connect / })).toHaveCount(0);
 });
 
 test("supports multi-KR goals, objective completion, and meeting deletion", async ({ page }) => {
