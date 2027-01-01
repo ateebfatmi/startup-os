@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Hash, Lock, Send, Smile, MessageSquare, Plus, Search } from "lucide-react";
+import { Check, Copy, Hash, Lock, Send, Smile, MessageSquare, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import type { ChatChannel, ChatMessage } from "./messaging-types";
@@ -66,6 +66,7 @@ export function ChatView({
   const [newChannelName, setNewChannelName] = useState("");
   const [newChannelDesc, setNewChannelDesc] = useState("");
   const [newChannelPrivate, setNewChannelPrivate] = useState(false);
+  const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
   const [lastSeenAt, setLastSeenAt] = useState<Record<string, number>>(() => ({ "channel:c-general": Date.now() }));
 
   useEffect(() => {
@@ -439,6 +440,20 @@ export function ChatView({
                           {emoji}
                         </button>
                       ))}
+                      <button
+                        type="button"
+                        aria-label="Copy message"
+                        title="Copy message"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(msg.content).then(() => {
+                            setCopiedMsgId(msg.id);
+                            window.setTimeout(() => setCopiedMsgId((cur) => (cur === msg.id ? null : cur)), 1500);
+                          }).catch(() => {});
+                        }}
+                        className="rounded px-1 py-0.5 text-[#526057] hover:bg-black/5 cursor-pointer"
+                      >
+                        {copiedMsgId === msg.id ? <Check size={12} className="text-emerald-600" /> : <Copy size={12} />}
+                      </button>
                     </div>
                   </div>
                   <p className="mt-1 text-xs text-[#2c3830] leading-relaxed break-words">{renderFormattedMessage(msg.content)}</p>

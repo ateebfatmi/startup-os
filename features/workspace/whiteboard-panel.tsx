@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import {
   ArrowUpRight,
   Circle,
+  Copy,
   Download,
   Eraser,
   Hand,
@@ -423,6 +424,20 @@ export function WhiteboardPanel({ workspaceId }: { workspaceId: string }) {
     setSelectedId(null);
   };
 
+  const duplicateElement = useCallback((element: WhiteboardElement) => {
+    if (!("x" in element) || !("y" in element)) return;
+    const copy = {
+      ...element,
+      id: crypto.randomUUID(),
+      x: Math.min(WIDTH - 100, element.x + 28),
+      y: Math.min(HEIGHT - 80, element.y + 28),
+      ...nextRevision(),
+    } as WhiteboardElement;
+    emit(copy);
+    setSelectedId(copy.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [board]);
+
   const move = (element: WhiteboardElement, offset: { x: number; y: number }) => {
     if (!("x" in element) || !("y" in element)) return;
     const rect = boardAreaRef.current?.getBoundingClientRect();
@@ -477,6 +492,12 @@ export function WhiteboardPanel({ workspaceId }: { workspaceId: string }) {
         event.preventDefault();
         if (event.shiftKey) redo();
         else undo();
+      } else if ((event.metaKey || event.ctrlKey) && lower === "d" && selectedId) {
+        const active = visibleElements.find((element) => element.id === selectedId);
+        if (active) {
+          event.preventDefault();
+          duplicateElement(active);
+        }
       } else if ((event.key === "Delete" || event.key === "Backspace") && selectedId) {
         const active = visibleElements.find((element) => element.id === selectedId);
         if (active) {
@@ -647,7 +668,13 @@ export function WhiteboardPanel({ workspaceId }: { workspaceId: string }) {
               type="button"
               aria-label={`Use ${value}`}
               aria-pressed={color === value}
-              onClick={() => setColor(value)}
+              onClick={() => {
+                setColor(value);
+                if (selectedId) {
+                  const active = visibleElements.find((el) => el.id === selectedId);
+                  if (active) emit(revise(active, { color: value }));
+                }
+              }}
               className={`h-5 w-5 rounded-full transition ${color === value ? "ring-2 ring-[#173f2b] ring-offset-1" : "hover:scale-110"}`}
               style={{ background: value }}
             />
@@ -760,6 +787,7 @@ export function WhiteboardPanel({ workspaceId }: { workspaceId: string }) {
                 onMove={(offset) => move(element, offset)}
                 onResize={(w, h) => resizeElement(element, w, h)}
                 onText={(text) => updateText(element, text)}
+                onDuplicate={() => duplicateElement(element)}
                 onDelete={() => remove(element)}
               />
             ))}
@@ -815,6 +843,7 @@ function BoardObject({
   onMove,
   onResize,
   onText,
+  onDuplicate,
   onDelete,
 }: {
   element: Exclude<WhiteboardElement, { type: "stroke" } | { type: "arrow" }>;
@@ -824,6 +853,7 @@ function BoardObject({
   onMove: (offset: { x: number; y: number }) => void;
   onResize: (width: number, height: number) => void;
   onText: (text: string) => void;
+  onDuplicate: () => void;
   onDelete: () => void;
 }) {
   const [text, setText] = useState("text" in element ? element.text : "");
@@ -915,6 +945,18 @@ function BoardObject({
       )}
       {selected && (
         <>
+          <button
+            type="button"
+            aria-label="Duplicate selected element"
+            title="Duplicate (Cmd/Ctrl+D)"
+            onClick={(event) => {
+              event.stopPropagation();
+              onDuplicate();
+            }}
+            className="absolute -left-3 -top-3 grid h-6 w-6 place-items-center rounded-full bg-[#173f2b] text-[#c8f560] shadow"
+          >
+            <Copy size={12} />
+          </button>
           <button
             type="button"
             aria-label="Delete selected element"
