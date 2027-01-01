@@ -576,8 +576,8 @@ function Topbar({ view, onMenu, onHelp, displayName, onNavigate, onOpenAvatarCus
     <NotificationMenu />
     <label className="hidden items-center gap-2 rounded-xl border border-black/10 bg-white px-2 py-1.5 text-xs font-semibold text-[#4d5a52] lg:flex"><span className={`h-2 w-2 rounded-full ${availability === "available" ? "bg-[#55ac74]" : availability === "focus" ? "bg-blue-500" : availability === "away" ? "bg-amber-500" : "bg-red-500"}`} /><select aria-label="Availability" value={availability} onChange={(event) => setAvailability(event.target.value as Availability)} className="bg-transparent outline-none"><option value="available">Available</option><option value="focus">Focusing</option><option value="do_not_disturb">Do not disturb</option><option value="away">Away</option></select></label>
     <button
-      onClick={() => (onOpenAvatarCustomizer && view === "office" ? onOpenAvatarCustomizer() : onNavigate("team"))}
-      title={view === "office" ? "Customize 3D Avatar" : "View Team & Profile"}
+      onClick={() => (onOpenAvatarCustomizer ? onOpenAvatarCustomizer() : onNavigate("team"))}
+      title="Profile & Avatar Settings"
       className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#efad73] text-xs font-bold ring-2 ring-transparent transition hover:ring-[#173f2b]/25"
       aria-label={`${displayName} profile`}
     >
@@ -2104,6 +2104,8 @@ function QuickStartDialog({ open, onClose, onNavigate }: { open: boolean; onClos
         <Shortcut keys="C" label="Quick chat" />
         <Shortcut keys="⌘ U" label="Quiet mode" />
         <Shortcut keys="⌘ K" label="Command bar" />
+        <Shortcut keys="P / A" label="Draw / Arrow" />
+        <Shortcut keys="⌘ Z" label="Board undo" />
       </div>
     </div>
     <div className="mt-5 flex flex-wrap justify-end gap-2"><Button variant="outline" onClick={() => onNavigate("team")}><Users size={17} /> View team</Button><Button onClick={() => onNavigate("tasks")}><CheckSquare2 size={17} /> Open my tasks</Button></div>
