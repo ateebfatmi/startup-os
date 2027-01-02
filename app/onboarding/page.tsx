@@ -19,7 +19,15 @@ import {
   readCompanyIntakeDraft,
   recommendedTemplateForSize,
 } from "@/features/auth/company-intake";
+import { DEFAULT_OFFICE_DESIGN, type OfficeTheme } from "@/features/virtual-office/office-design";
+import { saveOfficeDesign } from "@/features/workspace/office-design-service";
 import { createSupabaseBrowserClient, hasSupabaseConfig } from "@/lib/supabase/client";
+
+const templateThemeMap: Record<OfficeTemplateId, OfficeTheme> = {
+  "product-studio": "atelier",
+  "remote-hq": "biophilic",
+  "client-lab": "midnight",
+};
 
 const templates = [
   { id: "product-studio", title: "Product studio", note: "Open tables, two focus pods, one meeting room" },
@@ -130,6 +138,11 @@ export default function OnboardingPage() {
 
       if (!hasSupabaseConfig) {
         const workspace = await createLocalWorkspace(workspaceName, { teamSize: employeeCount });
+        await saveOfficeDesign(workspace.id, {
+          ...DEFAULT_OFFICE_DESIGN,
+          theme: templateThemeMap[template],
+          accentColor: avatarColor,
+        }).catch(() => {});
         persistLocalMetadata(workspace.id);
         router.push("/office");
         return;
@@ -208,6 +221,12 @@ export default function OnboardingPage() {
       }
       clearInviteEmailsDraft();
 
+      await saveOfficeDesign(String(workspaceId), {
+        ...DEFAULT_OFFICE_DESIGN,
+        theme: templateThemeMap[template],
+        accentColor: avatarColor,
+      }).catch(() => {});
+
       persistLocalMetadata(String(workspaceId));
       router.push("/office");
       router.refresh();
@@ -217,6 +236,10 @@ export default function OnboardingPage() {
       setSubmitting(false);
     }
   };
+
+  const recommendedTemplate = recommendedTemplateForSize(employeeCount);
+  const selectedTemplate = templates.find((item) => item.id === template) || templates[1];
+  const sizedDesks = Math.max(4, Math.min(24, employeeCount));
 
   return (
     <main className="ambient-auth min-h-screen bg-[#f4f1e8] p-5 md:p-10">
@@ -230,15 +253,43 @@ export default function OnboardingPage() {
         <div className="mt-10 grid gap-8 lg:grid-cols-[.68fr_1.32fr]">
           <aside>
             <span className="eyebrow">Founder &amp; Organization Setup</span>
-            <h1 className="mt-3 text-4xl font-extrabold tracking-[-.05em]">Give your team a place to meet.</h1>
+            <h1 className="mt-3 text-4xl font-extrabold tracking-[-.05em]">
+              {name.trim() ? `Build ${name.trim()} HQ.` : "Give your team a place to meet."}
+            </h1>
             <p className="mt-4 leading-7 text-[#68736b]">
-              Tell us your organization name and how many people will work in your office so we can size your 3D headquarters.
+              Sizing your {selectedTemplate.title} layout for {employeeCount}{" "}
+              {employeeCount === 1 ? "person" : "people"} ({sizedDesks} workstations + shared meeting rooms).
             </p>
-            <div className="mt-7 space-y-3 text-sm">
-              <CheckLine>Custom organization headquarters</CheckLine>
-              <CheckLine>Right-sized desks &amp; meeting rooms</CheckLine>
-              <CheckLine>Keyboard-ready 3D &amp; 2D office</CheckLine>
-              <CheckLine>Project, chat, and whiteboard spaces</CheckLine>
+            <div className="mt-6 rounded-2xl border border-black/10 bg-[#fffdf7] p-4 shadow-sm">
+              <div className="flex items-center gap-3">
+                <span
+                  className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-sm font-bold text-white shadow-sm"
+                  style={{ background: avatarColor }}
+                >
+                  {(displayName.trim() || name.trim() || "CV").slice(0, 2).toUpperCase()}
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold text-[#17211b]">{name.trim() || "Your Organization"}</p>
+                  <p className="truncate text-xs text-[#68736b]">
+                    {displayName.trim() || "Founder"} · {workspaceType}
+                  </p>
+                </div>
+              </div>
+              <div className="mt-4 space-y-2.5 text-xs text-[#4a5b51]">
+                <CheckLine>
+                  <span>
+                    <strong>{selectedTemplate.title}</strong> ({sizedDesks} desks sized for {employeeCount})
+                  </span>
+                </CheckLine>
+                <CheckLine>
+                  <span>
+                    {inviteEmails.length > 0
+                      ? `${inviteEmails.length} teammate invite${inviteEmails.length > 1 ? "s" : ""} ready to send`
+                      : "Add teammates anytime from Team settings"}
+                  </span>
+                </CheckLine>
+                <CheckLine>Keyboard-ready 3D &amp; 2D office with spatial audio</CheckLine>
+              </div>
             </div>
           </aside>
           <form
@@ -414,7 +465,14 @@ export default function OnboardingPage() {
                       <Users size={19} />
                     </span>
                     <span className="flex-1">
-                      <strong className="block text-sm">{item.title}</strong>
+                      <span className="flex items-center gap-2">
+                        <strong className="text-sm">{item.title}</strong>
+                        {item.id === recommendedTemplate && (
+                          <span className="rounded-full bg-[#eef6e6] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#173f2b]">
+                            Recommended
+                          </span>
+                        )}
+                      </span>
                       <span className="mt-1 block text-xs leading-5 text-[#68736b]">{item.note}</span>
                     </span>
                     {template === item.id && <Check size={18} className="text-[#315e45]" />}
