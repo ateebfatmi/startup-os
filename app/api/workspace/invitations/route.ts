@@ -10,6 +10,7 @@ import {
 } from "@/features/workspace/invitations";
 import { isLocalWorkspaceId } from "@/features/workspace/workspace-service";
 import { getSiteOrigin } from "@/lib/site-url";
+import { sendWorkspaceInviteEmail } from "@/lib/invite-email";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -69,6 +70,7 @@ export async function POST(request: Request) {
         },
         rawToken,
         inviteUrl: `${origin}/invite/accept?token=${rawToken}`,
+        emailDelivery: { sent: false, reason: "Local demo mode does not send real emails." },
         isLocalDemo: true,
       });
     }
@@ -104,10 +106,28 @@ export async function POST(request: Request) {
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
 
     const origin = getSiteOrigin(request.url);
+    const inviteUrl = `${origin}/invite/accept?token=${rawToken}`;
+
+    const [{ data: workspaceRow }, { data: inviterProfile }] = await Promise.all([
+      supabase.from("workspaces").select("name").eq("id", validated.workspaceId).maybeSingle(),
+      supabase.from("profiles").select("display_name").eq("id", user.id).maybeSingle(),
+    ]);
+
+    const workspaceName = workspaceRow?.name || "CrewVilla";
+    const inviterName = inviterProfile?.display_name || user.email || "A teammate";
+    const emailDelivery = await sendWorkspaceInviteEmail({
+      to: validated.email,
+      inviteUrl,
+      workspaceName,
+      inviterName,
+      role: validated.role,
+    });
+
     return NextResponse.json({
       invitation: data,
       rawToken,
-      inviteUrl: `${origin}/invite/accept?token=${rawToken}`,
+      inviteUrl,
+      emailDelivery,
     });
   } catch (err: unknown) {
     const message = err instanceof z.ZodError

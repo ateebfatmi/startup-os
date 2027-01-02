@@ -58,6 +58,7 @@ export function TeamView({ workspaceId }: { workspaceId: string }) {
   const [inviteRole, setInviteRole] = useState<WorkspaceRole>("member");
   const [inviting, setInviting] = useState(false);
   const [createdInviteUrl, setCreatedInviteUrl] = useState<string | null>(null);
+  const [createdInviteEmailStatus, setCreatedInviteEmailStatus] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [activeTab, setActiveTab] = useState<"members" | "invitations">("members");
   const [invitationFilter, setInvitationFilter] = useState<InvitationStatus | "all">("all");
@@ -70,9 +71,16 @@ export function TeamView({ workspaceId }: { workspaceId: string }) {
     setInviting(true);
     clearMessages();
     setCreatedInviteUrl(null);
+    setCreatedInviteEmailStatus(null);
     try {
-      const res = await inviteMember(inviteEmail.trim(), inviteRole);
+      const submittedEmail = inviteEmail.trim();
+      const res = await inviteMember(submittedEmail, inviteRole);
       setCreatedInviteUrl(res.inviteUrl);
+      setCreatedInviteEmailStatus(
+        res.emailDelivery?.sent
+          ? `Invitation email sent directly to ${submittedEmail}.`
+          : res.emailDelivery?.reason || "Share this single-use link with your invited teammate.",
+      );
       setInviteEmail("");
     } catch {
       // Error handled by hook state
@@ -446,7 +454,9 @@ export function TeamView({ workspaceId }: { workspaceId: string }) {
                   <Check size={16} /> Invitation Link Generated!
                 </div>
                 <p className="text-xs text-emerald-800">
-                  {isLocalDemo ? "This link works in this browser’s local demo." : "Share this single-use link with your invited teammate."}
+                  {isLocalDemo
+                    ? "This link works in this browser’s local demo."
+                    : createdInviteEmailStatus || "Share this single-use link with your invited teammate."}
                 </p>
                 <div className="flex items-center gap-2">
                   <input

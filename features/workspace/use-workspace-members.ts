@@ -54,7 +54,11 @@ export function useWorkspaceMembers(workspaceId: string) {
     setActionSuccess(null);
     try {
       const res = await createWorkspaceInvitation({ workspaceId, email, role });
-      setActionSuccess(`Invitation created for ${email}`);
+      setActionSuccess(
+        res.emailDelivery?.sent
+          ? `Invitation email sent to ${email}`
+          : `Invitation created for ${email}`,
+      );
       await reload();
       return res;
     } catch (err: unknown) {

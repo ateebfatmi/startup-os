@@ -230,7 +230,12 @@ export async function createWorkspaceInvitation(input: {
   workspaceId: string;
   email: string;
   role: WorkspaceRole;
-}): Promise<{ invitation: WorkspaceInvitation; rawToken: string; inviteUrl: string }> {
+}): Promise<{
+  invitation: WorkspaceInvitation;
+  rawToken: string;
+  inviteUrl: string;
+  emailDelivery?: { sent: boolean; provider?: string; reason?: string };
+}> {
   const validated = CreateInvitationSchema.parse(input);
   const rawToken = generateRawToken();
   const tokenHash = hashToken(rawToken);
@@ -256,41 +261,37 @@ export async function createWorkspaceInvitation(input: {
       invitation: newInvitation,
       rawToken,
       inviteUrl: `${origin}/invite/accept?token=${rawToken}`,
+      emailDelivery: { sent: false, reason: "Local demo mode does not send real emails." },
     };
   }
 
-  const supabase = createSupabaseBrowserClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error("Authentication required");
+  const response = await fetch("/api/workspace/invitations", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(validated),
+  });
+  const payload = (await response.json().catch(() => ({}))) as {
+    error?: string;
+    invitation?: {
+      id: string;
+      workspace_id: string;
+      email: string;
+      role: string;
+      token_hash: string;
+      invited_by: string;
+      expires_at: string;
+      created_at: string;
+    };
+    rawToken?: string;
+    inviteUrl?: string;
+    emailDelivery?: { sent: boolean; provider?: string; reason?: string };
+  };
 
-  // Verify caller role in workspace
-  const { data: membership } = await supabase
-    .from("workspace_members")
-    .select("role")
-    .eq("workspace_id", validated.workspaceId)
-    .eq("user_id", user.id)
-    .maybeSingle();
-
-  if (!membership || !["owner", "admin"].includes(membership.role)) {
-    throw new Error("Unauthorized: Only owners and admins can create workspace invitations");
+  if (!response.ok || !payload.invitation || !payload.rawToken || !payload.inviteUrl) {
+    throw new Error(payload.error || "Failed to create workspace invitation");
   }
 
-  const { data, error } = await supabase
-    .from("workspace_invitations")
-    .insert({
-      workspace_id: validated.workspaceId,
-      email: validated.email,
-      role: validated.role,
-      token_hash: tokenHash,
-      invited_by: user.id,
-      expires_at: expiresAt,
-    })
-    .select()
-    .single();
-
-  if (error) throw new Error(error.message);
-
-  const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
+  const data = payload.invitation;
   const created: WorkspaceInvitation = {
     id: data.id,
     workspaceId: data.workspace_id,
@@ -305,8 +306,9 @@ export async function createWorkspaceInvitation(input: {
 
   return {
     invitation: created,
-    rawToken,
-    inviteUrl: `${origin}/invite/accept?token=${rawToken}`,
+    rawToken: payload.rawToken,
+    inviteUrl: payload.inviteUrl,
+    emailDelivery: payload.emailDelivery,
   };
 }
 
