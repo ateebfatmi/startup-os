@@ -49,6 +49,7 @@ export default function OnboardingPage() {
   const router = useRouter();
   const { user: clerkUser } = useUser();
   const [displayName, setDisplayName] = useState("");
+  const [committedDisplayName, setCommittedDisplayName] = useState("");
   const [name, setName] = useState("");
   const [committedName, setCommittedName] = useState("");
   const [employeeCount, setEmployeeCount] = useState<number>(8);
@@ -63,7 +64,10 @@ export default function OnboardingPage() {
   useEffect(() => {
     let active = true;
     const draft = readCompanyIntakeDraft();
-    if (draft.displayName) setDisplayName(draft.displayName);
+    if (draft.displayName) {
+      setDisplayName(draft.displayName);
+      setCommittedDisplayName(draft.displayName);
+    }
     if (draft.companyName) {
       setName(draft.companyName);
       setCommittedName(draft.companyName);
@@ -73,7 +77,10 @@ export default function OnboardingPage() {
     if (draft.template) setTemplate(draft.template);
     if (draft.inviteEmails) setInviteEmails(draft.inviteEmails);
     const clerkName = clerkUser?.fullName || clerkUser?.primaryEmailAddress?.emailAddress?.split("@")[0];
-    if (clerkName) setDisplayName((current) => current || clerkName);
+    if (clerkName) {
+      setDisplayName((current) => current || clerkName);
+      setCommittedDisplayName((current) => current || clerkName);
+    }
 
     if (!hasSupabaseConfig) return;
     void createSupabaseBrowserClient()
@@ -81,7 +88,10 @@ export default function OnboardingPage() {
       .then(({ data }) => {
         if (!active) return;
         const fallback = data.user?.user_metadata.display_name as string | undefined;
-        if (fallback) setDisplayName((current) => current || fallback);
+        if (fallback) {
+          setDisplayName((current) => current || fallback);
+          setCommittedDisplayName((current) => current || fallback);
+        }
       })
       .catch(() => {});
     return () => {
@@ -270,12 +280,12 @@ export default function OnboardingPage() {
                   className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-sm font-bold text-white shadow-sm"
                   style={{ background: avatarColor }}
                 >
-                  {(displayName.trim() || name.trim() || "CV").slice(0, 2).toUpperCase()}
+                  {(committedDisplayName.trim() || committedName.trim() || "CV").slice(0, 2).toUpperCase()}
                 </span>
                 <div className="min-w-0">
                   <p className="truncate text-sm font-bold text-[#17211b]">{committedName.trim() || "Your Organization"}</p>
                   <p className="truncate text-xs text-[#68736b]">
-                    {displayName.trim() || "Founder"} · {workspaceType}
+                    {committedDisplayName.trim() || "Founder"} · {workspaceType}
                   </p>
                 </div>
               </div>
@@ -308,10 +318,26 @@ export default function OnboardingPage() {
                 <input
                   value={displayName}
                   onChange={(event) => setDisplayName(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      setCommittedDisplayName(displayName.trim());
+                    }
+                  }}
                   autoComplete="name"
-                  className="h-12 w-full bg-transparent pl-11 pr-4 outline-none"
+                  className="h-12 w-full bg-transparent pl-11 pr-11 outline-none"
                   placeholder="Ateeb Fatmi"
                 />
+                {displayName.trim() && displayName.trim() !== committedDisplayName && (
+                  <button
+                    type="button"
+                    aria-label="Apply display name"
+                    onClick={() => setCommittedDisplayName(displayName.trim())}
+                    className="mr-2 grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#173f2b] text-[#c8f560] transition hover:bg-[#205339]"
+                  >
+                    <Check size={15} strokeWidth={2.6} />
+                  </button>
+                )}
               </Field>
               <Field label="Organization name" icon={<Building2 size={18} />}>
                 <input
