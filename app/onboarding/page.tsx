@@ -50,6 +50,7 @@ export default function OnboardingPage() {
   const { user: clerkUser } = useUser();
   const [displayName, setDisplayName] = useState("");
   const [name, setName] = useState("");
+  const [committedName, setCommittedName] = useState("");
   const [employeeCount, setEmployeeCount] = useState<number>(8);
   const [workspaceType, setWorkspaceType] = useState<WorkspaceType>("Startup");
   const [template, setTemplate] = useState<OfficeTemplateId>("remote-hq");
@@ -63,7 +64,10 @@ export default function OnboardingPage() {
     let active = true;
     const draft = readCompanyIntakeDraft();
     if (draft.displayName) setDisplayName(draft.displayName);
-    if (draft.companyName) setName(draft.companyName);
+    if (draft.companyName) {
+      setName(draft.companyName);
+      setCommittedName(draft.companyName);
+    }
     if (draft.teamSize) setEmployeeCount(draft.teamSize);
     if (draft.workspaceType) setWorkspaceType(draft.workspaceType);
     if (draft.template) setTemplate(draft.template);
@@ -253,8 +257,8 @@ export default function OnboardingPage() {
         <div className="mt-10 grid gap-8 lg:grid-cols-[.68fr_1.32fr]">
           <aside>
             <span className="eyebrow">Founder &amp; Organization Setup</span>
-            <h1 className="mt-3 text-4xl font-extrabold tracking-[-.05em]">
-              {name.trim() ? `Build ${name.trim()} HQ.` : "Give your team a place to meet."}
+            <h1 className="mt-3 break-words text-4xl font-extrabold tracking-[-.05em]">
+              {committedName.trim() ? `Build ${committedName.trim()} HQ.` : "Give your team a place to meet."}
             </h1>
             <p className="mt-4 leading-7 text-[#68736b]">
               Sizing your {selectedTemplate.title} layout for {employeeCount}{" "}
@@ -269,7 +273,7 @@ export default function OnboardingPage() {
                   {(displayName.trim() || name.trim() || "CV").slice(0, 2).toUpperCase()}
                 </span>
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-bold text-[#17211b]">{name.trim() || "Your Organization"}</p>
+                  <p className="truncate text-sm font-bold text-[#17211b]">{committedName.trim() || "Your Organization"}</p>
                   <p className="truncate text-xs text-[#68736b]">
                     {displayName.trim() || "Founder"} · {workspaceType}
                   </p>
@@ -313,10 +317,26 @@ export default function OnboardingPage() {
                 <input
                   value={name}
                   onChange={(event) => setName(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      setCommittedName(name.trim());
+                    }
+                  }}
                   autoComplete="organization"
-                  className="h-12 w-full bg-transparent pl-11 pr-4 outline-none"
+                  className="h-12 w-full bg-transparent pl-11 pr-11 outline-none"
                   placeholder="e.g. Acme Studio"
                 />
+                {name.trim() && name.trim() !== committedName && (
+                  <button
+                    type="button"
+                    aria-label="Apply organization name"
+                    onClick={() => setCommittedName(name.trim())}
+                    className="mr-2 grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#173f2b] text-[#c8f560] transition hover:bg-[#205339]"
+                  >
+                    <Check size={15} strokeWidth={2.6} />
+                  </button>
+                )}
               </Field>
             </div>
 
