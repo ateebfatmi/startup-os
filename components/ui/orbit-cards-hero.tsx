@@ -164,9 +164,17 @@ const P: Panel[] = [[-18.1,33.5,-34.3,84.2,'card',['ic-g','Focus','Deep work, bi
   [-127.3,16,72.5,78,'glass'],[115.5,25,120,70,'card',['ic-k','Goals','Track progress.']],[150,22,-30,92,'card',['ic-t','Calm','Breathe, reset.']],
   [178,26,70,84,'tile','m'],[-150,22,-25,100,'glass'],[-175,18,150,50,'glass']];
 
+function escapeHtml(value: string) {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 function inner(k: string, x: PanelExtra | undefined, W: string, H: number) {
   if (k === 'card' && Array.isArray(x)) { const hz = x[3] ? 'background:linear-gradient(90deg,rgba(251,251,250,.96) 38%,rgba(251,251,250,.3)),url(' + IMG.h + ') center/cover;' : '';
-    return '<div class="pn glass" style="width:' + W + 'px;height:' + H + 'px;' + hz + '"><div class="ct"><i class="' + x[0] + '">' + CHAT + '</i><b style="top:' + (H / 2 - 21) + 'px">' + x[1] + '</b><small style="top:' + (H / 2 + 4) + 'px">' + x[2] + '</small></div></div>'; }
+    return '<div class="pn glass" style="width:' + W + 'px;height:' + H + 'px;' + hz + '"><div class="ct"><i class="' + escapeHtml(x[0]) + '">' + CHAT + '</i><b style="top:' + (H / 2 - 21) + 'px">' + escapeHtml(x[1]) + '</b><small style="top:' + (H / 2 + 4) + 'px">' + escapeHtml(x[2]) + '</small></div></div>'; }
   if (k === 'tile' && typeof x === 'string') return '<div class="pn tile" style="width:' + W + 'px;height:' + H + 'px;background-image:url(' + IMG[x] + ');background-position:' + (x === 'n' ? '70% 100%' : '50% 40%') + '"></div>';
   return '<div class="pn ' + k + '" style="width:' + W + 'px;height:' + H + 'px"></div>';
 }
@@ -174,6 +182,22 @@ function inner(k: string, x: PanelExtra | undefined, W: string, H: number) {
 const Arrow = ({ d }: { d: string }) => (
   <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
 );
+
+export interface OrbitNavItem {
+  label: string;
+  href: string;
+  active?: boolean;
+}
+
+export interface OrbitFloatingCard {
+  title: string;
+  description: string;
+}
+
+export interface OrbitRingCard {
+  title: string;
+  subtitle: string;
+}
 
 export interface OrbitHeroProps {
   brand?: string;
@@ -189,10 +213,24 @@ export interface OrbitHeroProps {
   appHref?: string;
   hideNav?: boolean;
   centerImageSrc?: string;
+  navItems?: OrbitNavItem[];
+  leftCard?: OrbitFloatingCard;
+  rightCard?: OrbitFloatingCard;
+  badgeText?: string;
+  trustedText?: string;
+  cornerTagline?: string;
+  orbitCards?: OrbitRingCard[];
   /** Seconds for one full turn of the card ring. */
   ringSeconds?: number;
   className?: string;
 }
+
+const DEFAULT_NAV_ITEMS: OrbitNavItem[] = [
+  { label: "Features", href: "/office?demo=true" },
+  { label: "How it works", href: "/office?demo=true" },
+  { label: "Integrations", href: "/office?demo=true", active: true },
+  { label: "Pricing", href: "/sign-up" },
+];
 
 export function OrbitHero({
   brand = "Mindly",
@@ -207,6 +245,19 @@ export function OrbitHero({
   appHref,
   hideNav = false,
   centerImageSrc = "/images/orbit-hq.jpg?v=3",
+  navItems = DEFAULT_NAV_ITEMS,
+  leftCard = {
+    title: "Turn thoughts\ninto progress.",
+    description: "Capture, organise and\ndo more.",
+  },
+  rightCard = {
+    title: "Ideas, anytime,\nanywhere.",
+    description: "Sync across all\nyour devices.",
+  },
+  badgeText = "A MORE FOCUSED YOU • EVERYDAY —",
+  trustedText = "Trusted by 50,000+\ncreators worldwide.",
+  cornerTagline = "Less chaos.\nMore clarity.",
+  orbitCards,
   ringSeconds = 46,
   className,
 }: OrbitHeroProps) {
@@ -232,14 +283,23 @@ export function OrbitHero({
     const path = document.createElement("div"); path.className = "path";
     path.style.cssText = "width:" + 2 * (R + 3) + "px;height:" + 2 * (R + 3) + "px;left:" + -(R + 3) + "px;top:" + -(R + 3) + "px;transform:translateY(-52px) rotateX(90deg)";
     spin.parentNode!.insertBefore(path, spin);
+    let cardIndex = 0;
     const panels = P.map((p) => {
       const phi = p[0], arc = p[1], y = p[2], H = p[3], k = p[4], n = Math.ceil(arc / MAXSTEP), d = arc / n, rad = Math.PI / 180,
         W = R * arc * rad, slice = W / n, chord = 2 * R * Math.sin(d * rad / 2) + 1.2, el = document.createElement("div");
+      let extra = p[5];
+      if (k === "card" && Array.isArray(extra)) {
+        const override = orbitCards?.[cardIndex];
+        cardIndex += 1;
+        if (override) {
+          extra = [extra[0], override.title, override.subtitle, extra[3]] as PanelExtra;
+        }
+      }
       let html = "";
       el.className = "pnl";
       for (let i = 0; i < n; i++) {
         const a = phi - arc / 2 + d * (i + .5);
-        html += '<div class="st" style="width:' + chord.toFixed(2) + 'px;height:' + H + 'px;left:' + (-chord / 2).toFixed(2) + 'px;top:' + (y - H / 2) + 'px;transform:rotateY(' + a.toFixed(3) + 'deg) translateZ(' + (R * Math.cos(d * rad / 2)).toFixed(2) + 'px)"><div style="position:absolute;top:0;left:' + (-(i * slice) - (chord - slice) / 2).toFixed(2) + 'px">' + inner(k, p[5], W.toFixed(1), H) + '</div></div>';
+        html += '<div class="st" style="width:' + chord.toFixed(2) + 'px;height:' + H + 'px;left:' + (-chord / 2).toFixed(2) + 'px;top:' + (y - H / 2) + 'px;transform:rotateY(' + a.toFixed(3) + 'deg) translateZ(' + (R * Math.cos(d * rad / 2)).toFixed(2) + 'px)"><div style="position:absolute;top:0;left:' + (-(i * slice) - (chord - slice) / 2).toFixed(2) + 'px">' + inner(k, extra, W.toFixed(1), H) + '</div></div>';
       }
       el.innerHTML = html; spin.appendChild(el);
       return { el, phi, back: null as boolean | null };
@@ -255,7 +315,15 @@ export function OrbitHero({
     const f = (now: number) => { place((now - t0) / 1000 * SPEED); raf = requestAnimationFrame(f); };
     f(t0);
     return () => { cancelAnimationFrame(raf); path.remove(); };
-  }, [ringSeconds]);
+  }, [ringSeconds, orbitCards]);
+
+  const renderLines = (text: string) =>
+    text.split("\n").map((l, i) => (
+      <span key={i}>
+        {i > 0 && <br />}
+        {l}
+      </span>
+    ));
 
   const sub = subtitle.split("\n");
   return (
@@ -265,7 +333,13 @@ export function OrbitHero({
         {!hideNav && (
           <>
             <Link className="abs logo in-nav" href="/">{brand}<sup>°</sup></Link>
-            <nav className="abs menu in-nav"><Link href="/office?demo=true">Features</Link><Link href="/office?demo=true">How it works</Link><Link className="on" href="/office?demo=true">Integrations</Link><Link href="/sign-up">Pricing</Link></nav>
+            <nav className="abs menu in-nav">
+              {navItems.map((item) => (
+                <Link key={item.label} href={item.href} className={item.active ? "on" : undefined}>
+                  {item.label}
+                </Link>
+              ))}
+            </nav>
             <Link className="abs app in-nav" href={appHref ?? "#"}>{appLabel} <Arrow d="M3 9L9 3M4 3h5v5" /></Link>
           </>
         )}
@@ -289,28 +363,28 @@ export function OrbitHero({
 
         <div className="card cardL"><div className="float card" style={{ position: "absolute", inset: 0, boxShadow: "none", background: "transparent" }}>
           <span className="wave"><b /><b /><b /><b /><b /></span>
-          <h4>Turn thoughts<br />into progress.</h4>
-          <p>Capture, organise and<br />do more.</p>
+          <h4>{renderLines(leftCard.title)}</h4>
+          <p>{renderLines(leftCard.description)}</p>
         </div></div>
         <div className="card cardR"><div className="float card" style={{ position: "absolute", inset: 0, boxShadow: "none", background: "transparent" }}>
           <span className="stack">{CARD_AVATARS.map((a) => <i key={a.slice(-24)} style={{ backgroundImage: `url(${a})` }} />)}<i className="plus">+</i></span>
-          <h4>Ideas, anytime,<br />anywhere.</h4>
-          <p>Sync across all<br />your devices.</p>
+          <h4>{renderLines(rightCard.title)}</h4>
+          <p>{renderLines(rightCard.description)}</p>
         </div></div>
 
         <div className="abs badge">
           <svg className="orb" viewBox="0 0 90 90"><defs><path id="oh-circ" d="M45 45m-36 0a36 36 0 1 1 72 0a36 36 0 1 1 -72 0" /></defs>
-            <text><textPath href="#oh-circ" startOffset="0" textLength="222">A MORE FOCUSED YOU • EVERYDAY —</textPath></text></svg>
+            <text><textPath href="#oh-circ" startOffset="0" textLength="222">{badgeText}</textPath></text></svg>
           <svg className="star" viewBox="-15 -15 30 30"><path d="M0-15C1-4 3-1.6 13 0C3 1.6 1 4 0 15C-1 4-3 1.6-13 0C-3-1.6-1-4 0-15Z" fill="#141414" /></svg>
         </div>
 
         <span className="abs tl-line corner" />
-        <p className="abs trusted corner">Trusted by 50,000+<br />creators worldwide.</p>
+        <p className="abs trusted corner">{renderLines(trustedText)}</p>
         <div className="abs avs">{TRUST_AVATARS.map((a) => <i key={a.slice(-24)} style={{ backgroundImage: `url(${a})` }} />)}<i className="plus">+</i></div>
 
         <svg className="abs br-star" viewBox="-11 -12 22 24"><path d="M0-12C.8-3.2 2.4-1.2 10 0C2.4 1.2.8 3.2 0 12C-.8 3.2-2.4 1.2-10 0C-2.4-1.2-.8-3.2 0-12Z" fill="#141414" /></svg>
         <span className="abs br-line corner" />
-        <p className="abs calm corner">Less chaos.<br />More clarity.</p>
+        <p className="abs calm corner">{renderLines(cornerTagline)}</p>
       </div>
     </section>
   );

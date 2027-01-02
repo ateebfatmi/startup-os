@@ -2,7 +2,15 @@
 
 import { Command } from "lucide-react";
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { OrbitHero } from "@/components/ui/orbit-cards-hero";
+import {
+  CREWVILLA_BADGE_TEXT,
+  CREWVILLA_CORNER_TAGLINE,
+  CREWVILLA_LEFT_CARD,
+  CREWVILLA_ORBIT_CARDS,
+  CREWVILLA_RIGHT_CARD,
+} from "@/lib/hero-config";
 
 function splitHeadline(headline: string): [string, string] {
   const words = headline.trim().split(/\s+/);
@@ -27,6 +35,24 @@ export function AuthShell({
   children: React.ReactNode;
 }) {
   const [titleLine1, titleLine2] = splitHeadline(headline);
+  const [trustedText, setTrustedText] = useState("Built for distributed\nstartup teams.");
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/public/hero-stats", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { trustedText?: string } | null) => {
+        if (active && data?.trustedText) {
+          setTrustedText(data.trustedText);
+        }
+      })
+      .catch(() => {
+        // Keep fallback copy if stats endpoint is unavailable
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <main className="grid min-h-screen bg-[#f4f1e8] lg:grid-cols-[1.15fr_.85fr]">
@@ -55,6 +81,12 @@ export function AuthShell({
             primaryHref="/office?demo=true"
             secondaryCta="Home"
             secondaryHref="/"
+            leftCard={CREWVILLA_LEFT_CARD}
+            rightCard={CREWVILLA_RIGHT_CARD}
+            badgeText={CREWVILLA_BADGE_TEXT}
+            trustedText={trustedText}
+            cornerTagline={CREWVILLA_CORNER_TAGLINE}
+            orbitCards={CREWVILLA_ORBIT_CARDS}
             hideNav
             ringSeconds={46}
           />

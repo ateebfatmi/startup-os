@@ -4,21 +4,16 @@ import { useUser } from "@clerk/nextjs";
 import { createLocalWorkspace } from "@/features/workspace/workspace-service";
 import { useOfficeStore } from "@/features/virtual-office/store";
 
-import { Building2, Check, Command, Loader2, Plus, UserPlus, UserRound, Users, X } from "lucide-react";
+import { Building2, Check, Command, Loader2, UserRound, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { buildWorkspaceSlug } from "@/features/auth/auth-utils";
 import {
-  TEAM_SIZE_PRESETS,
-  WORKSPACE_TYPES,
   type OfficeTemplateId,
   type WorkspaceType,
   clearInviteEmailsDraft,
-  normalizeTeamSize,
-  parseInviteEmails,
   readCompanyIntakeDraft,
-  recommendedTemplateForSize,
 } from "@/features/auth/company-intake";
 import { createSupabaseBrowserClient, hasSupabaseConfig } from "@/lib/supabase/client";
 
@@ -47,8 +42,8 @@ export default function OnboardingPage() {
   const [workspaceType, setWorkspaceType] = useState<WorkspaceType>("Startup");
   const [template, setTemplate] = useState<OfficeTemplateId>("remote-hq");
   const [avatarColor, setAvatarColor] = useState<(typeof avatarColors)[number]>("#ff8a4c");
-  const [inviteInput, setInviteInput] = useState("");
   const [inviteEmails, setInviteEmails] = useState<string[]>([]);
+  const [hasSignUpDraft, setHasSignUpDraft] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -61,6 +56,9 @@ export default function OnboardingPage() {
     if (draft.workspaceType) setWorkspaceType(draft.workspaceType);
     if (draft.template) setTemplate(draft.template);
     if (draft.inviteEmails) setInviteEmails(draft.inviteEmails);
+    if (draft.companyName || draft.teamSize || (draft.inviteEmails && draft.inviteEmails.length > 0)) {
+      setHasSignUpDraft(true);
+    }
     const clerkName = clerkUser?.fullName || clerkUser?.primaryEmailAddress?.emailAddress?.split("@")[0];
     if (clerkName) setDisplayName((current) => current || clerkName);
 
@@ -77,26 +75,6 @@ export default function OnboardingPage() {
       active = false;
     };
   }, [clerkUser]);
-
-  const handleTeamSizeChange = (count: number) => {
-    const normalized = normalizeTeamSize(count);
-    setEmployeeCount(normalized);
-    setTemplate(recommendedTemplateForSize(normalized));
-  };
-
-  const addInviteEmails = (raw: string): string[] => {
-    if (!raw.trim()) return inviteEmails;
-    const { valid, invalid } = parseInviteEmails(raw, inviteEmails);
-    if (invalid.length > 0) {
-      setMessage(`Invalid teammate email: ${invalid[0]}`);
-      return inviteEmails;
-    }
-    const next = [...inviteEmails, ...valid];
-    setInviteEmails(next);
-    setInviteInput("");
-    setMessage(null);
-    return next;
-  };
 
   const createWorkspace = async () => {
     const profileName = displayName.trim();
@@ -191,10 +169,9 @@ export default function OnboardingPage() {
         return;
       }
 
-      const finalInviteEmails = inviteInput.trim() ? addInviteEmails(inviteInput) : inviteEmails;
-      if (finalInviteEmails.length > 0) {
+      if (inviteEmails.length > 0) {
         await Promise.allSettled(
-          finalInviteEmails.map((email) =>
+          inviteEmails.map((email) =>
             fetch("/api/workspace/invitations", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
@@ -249,6 +226,17 @@ export default function OnboardingPage() {
             }}
             className="surface-card rounded-[28px] p-5 shadow-panel md:p-7"
           >
+            {hasSignUpDraft && (
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#173f2b]/12 bg-[#eef6e6] px-4 py-2.5 text-xs font-semibold text-[#173f2b]">
+                <span>
+                  {workspaceType} · {employeeCount} people
+                  {inviteEmails.length > 0
+                    ? ` · ${inviteEmails.length} teammate invite${inviteEmails.length > 1 ? "s" : ""} queued`
+                    : ""}
+                </span>
+                <span className="text-[#4b7a5e]">Saved from sign-up</span>
+              </div>
+            )}
             <div className="grid gap-5 sm:grid-cols-2">
               <Field label="Your display name" icon={<UserRound size={18} />}>
                 <input
@@ -269,134 +257,6 @@ export default function OnboardingPage() {
                 />
               </Field>
             </div>
-
-            <fieldset className="mt-7">
-              <legend className="text-sm font-bold">How many people / employees are in your office?</legend>
-              <p className="mt-1 text-xs text-[#68736b]">
-                We&apos;ll configure workstations, meeting rooms, and collaboration zones for your team size.
-              </p>
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                {TEAM_SIZE_PRESETS.map((preset) => {
-                  const active =
-                    (preset.label === "1–5" && employeeCount <= 5) ||
-                    (preset.label === "6–15" && employeeCount >= 6 && employeeCount <= 15) ||
-                    (preset.label === "16–30" && employeeCount >= 16 && employeeCount <= 30) ||
-                    (preset.label === "31–50" && employeeCount >= 31 && employeeCount <= 50) ||
-                    (preset.label === "50+" && employeeCount > 50);
-                  return (
-                    <button
-                      type="button"
-                      key={preset.label}
-                      aria-pressed={active}
-                      onClick={() => handleTeamSizeChange(preset.value)}
-                      className={`rounded-full border px-4 py-2 text-sm font-semibold transition ${
-                        active
-                          ? "border-[#315e45] bg-[#173f2b] text-white"
-                          : "border-black/10 bg-white text-[#68736b] hover:border-black/25"
-                      }`}
-                    >
-                      {preset.label} people
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="mt-3 flex flex-wrap items-center gap-3">
-                <label className="flex items-center gap-2 rounded-xl border border-black/10 bg-white px-3.5 py-2 text-sm focus-within:border-[#4b7a5e]">
-                  <Users size={16} className="text-[#68736b]" />
-                  <span className="font-semibold text-[#536058]">Exact count:</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={5000}
-                    aria-label="Number of employees"
-                    value={employeeCount}
-                    onChange={(event) => handleTeamSizeChange(Number(event.target.value))}
-                    className="w-20 bg-transparent font-bold text-[#17211b] outline-none"
-                  />
-                </label>
-                <span className="rounded-full bg-[#eef6e6] px-3 py-1.5 text-xs font-semibold text-[#173f2b]">
-                  Recommended:{" "}
-                  {employeeCount <= 5
-                    ? "Product studio (up to 6 desks)"
-                    : employeeCount <= 25
-                      ? "Remote HQ (8–25 desks + conference room)"
-                      : "Client lab (multi-zone floor for 25+ people)"}
-                </span>
-              </div>
-            </fieldset>
-
-            <fieldset className="mt-7">
-              <legend className="text-sm font-bold">What kind of team is this?</legend>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {WORKSPACE_TYPES.map((item) => (
-                  <button
-                    type="button"
-                    key={item}
-                    aria-pressed={workspaceType === item}
-                    onClick={() => setWorkspaceType(item)}
-                    className={`rounded-full border px-4 py-2 text-sm font-semibold transition ${
-                      workspaceType === item
-                        ? "border-[#315e45] bg-[#173f2b] text-white"
-                        : "border-black/10 bg-white text-[#68736b] hover:border-black/25"
-                    }`}
-                  >
-                    {item}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-
-            <fieldset className="mt-7">
-              <legend className="flex items-center gap-2 text-sm font-bold">
-                <UserPlus size={16} className="text-[#4b7a5e]" /> Invite team members (optional)
-              </legend>
-              <p className="mt-1 text-xs text-[#68736b]">
-                Add teammate emails now and we&apos;ll prepare their workspace invites automatically.
-              </p>
-              <div className="mt-3 flex gap-2">
-                <input
-                  type="text"
-                  value={inviteInput}
-                  onChange={(event) => setInviteInput(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === ",") {
-                      event.preventDefault();
-                      addInviteEmails(inviteInput);
-                    }
-                  }}
-                  placeholder="teammate@company.com"
-                  aria-label="Teammate email"
-                  className="h-11 flex-1 rounded-xl border border-black/10 bg-white px-4 text-sm outline-none focus:border-[#4b7a5e]"
-                />
-                <button
-                  type="button"
-                  onClick={() => addInviteEmails(inviteInput)}
-                  className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-black/10 bg-white px-4 text-sm font-semibold text-[#173f2b] hover:border-black/25"
-                >
-                  <Plus size={15} /> Add
-                </button>
-              </div>
-              {inviteEmails.length > 0 && (
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {inviteEmails.map((email) => (
-                    <span
-                      key={email}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#eef6e6] px-3 py-1 text-xs font-semibold text-[#173f2b]"
-                    >
-                      {email}
-                      <button
-                        type="button"
-                        aria-label={`Remove ${email}`}
-                        onClick={() => setInviteEmails((current) => current.filter((item) => item !== email))}
-                        className="rounded-full p-0.5 hover:bg-black/10"
-                      >
-                        <X size={12} />
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              )}
-            </fieldset>
 
             <fieldset className="mt-7">
               <legend className="text-sm font-bold">Choose your avatar jacket</legend>
