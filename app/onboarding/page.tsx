@@ -4,11 +4,22 @@ import { useUser } from "@clerk/nextjs";
 import { createLocalWorkspace } from "@/features/workspace/workspace-service";
 import { useOfficeStore } from "@/features/virtual-office/store";
 
-import { Building2, Check, Command, Loader2, UserRound, Users } from "lucide-react";
+import { Building2, Check, Command, Loader2, Plus, UserPlus, UserRound, Users, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { buildWorkspaceSlug } from "@/features/auth/auth-utils";
+import {
+  TEAM_SIZE_PRESETS,
+  WORKSPACE_TYPES,
+  type OfficeTemplateId,
+  type WorkspaceType,
+  clearInviteEmailsDraft,
+  normalizeTeamSize,
+  parseInviteEmails,
+  readCompanyIntakeDraft,
+  recommendedTemplateForSize,
+} from "@/features/auth/company-intake";
 import { createSupabaseBrowserClient, hasSupabaseConfig } from "@/lib/supabase/client";
 
 const templates = [
@@ -17,24 +28,7 @@ const templates = [
   { id: "client-lab", title: "Client lab", note: "Project zones with a larger presentation room" },
 ] as const;
 
-const teamSizePresets = [
-  { label: "1–5", value: 5, hint: "Boutique studio" },
-  { label: "6–15", value: 12, hint: "Startup HQ" },
-  { label: "16–30", value: 24, hint: "Growing floor" },
-  { label: "31–50", value: 40, hint: "Multi-team office" },
-  { label: "50+", value: 60, hint: "Enterprise HQ" },
-] as const;
-
-const workspaceTypes = ["Startup", "Agency", "Remote team", "Community"] as const;
 const avatarColors = ["#ff8a4c", "#58a77b", "#6c86d9", "#d06fa9", "#7863c6"] as const;
-
-function safeStorageGet(key: string): string | null {
-  try {
-    return window.localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
 
 function safeStorageSet(key: string, value: string): void {
   try {
@@ -50,16 +44,23 @@ export default function OnboardingPage() {
   const [displayName, setDisplayName] = useState("");
   const [name, setName] = useState("");
   const [employeeCount, setEmployeeCount] = useState<number>(8);
-  const [workspaceType, setWorkspaceType] = useState<(typeof workspaceTypes)[number]>("Startup");
-  const [template, setTemplate] = useState<(typeof templates)[number]["id"]>("remote-hq");
+  const [workspaceType, setWorkspaceType] = useState<WorkspaceType>("Startup");
+  const [template, setTemplate] = useState<OfficeTemplateId>("remote-hq");
   const [avatarColor, setAvatarColor] = useState<(typeof avatarColors)[number]>("#ff8a4c");
+  const [inviteInput, setInviteInput] = useState("");
+  const [inviteEmails, setInviteEmails] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    const storedName = safeStorageGet("crewvilla-display-name");
-    if (storedName) setDisplayName(storedName);
+    const draft = readCompanyIntakeDraft();
+    if (draft.displayName) setDisplayName(draft.displayName);
+    if (draft.companyName) setName(draft.companyName);
+    if (draft.teamSize) setEmployeeCount(draft.teamSize);
+    if (draft.workspaceType) setWorkspaceType(draft.workspaceType);
+    if (draft.template) setTemplate(draft.template);
+    if (draft.inviteEmails) setInviteEmails(draft.inviteEmails);
     const clerkName = clerkUser?.fullName || clerkUser?.primaryEmailAddress?.emailAddress?.split("@")[0];
     if (clerkName) setDisplayName((current) => current || clerkName);
 
@@ -78,11 +79,23 @@ export default function OnboardingPage() {
   }, [clerkUser]);
 
   const handleTeamSizeChange = (count: number) => {
-    const normalized = Math.max(1, Math.min(5000, Math.round(count) || 1));
+    const normalized = normalizeTeamSize(count);
     setEmployeeCount(normalized);
-    if (normalized <= 5) setTemplate("product-studio");
-    else if (normalized <= 25) setTemplate("remote-hq");
-    else setTemplate("client-lab");
+    setTemplate(recommendedTemplateForSize(normalized));
+  };
+
+  const addInviteEmails = (raw: string): string[] => {
+    if (!raw.trim()) return inviteEmails;
+    const { valid, invalid } = parseInviteEmails(raw, inviteEmails);
+    if (invalid.length > 0) {
+      setMessage(`Invalid teammate email: ${invalid[0]}`);
+      return inviteEmails;
+    }
+    const next = [...inviteEmails, ...valid];
+    setInviteEmails(next);
+    setInviteInput("");
+    setMessage(null);
+    return next;
   };
 
   const createWorkspace = async () => {
@@ -178,6 +191,24 @@ export default function OnboardingPage() {
         return;
       }
 
+      const finalInviteEmails = inviteInput.trim() ? addInviteEmails(inviteInput) : inviteEmails;
+      if (finalInviteEmails.length > 0) {
+        await Promise.allSettled(
+          finalInviteEmails.map((email) =>
+            fetch("/api/workspace/invitations", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                workspaceId: String(workspaceId),
+                email,
+                role: "member",
+              }),
+            }),
+          ),
+        );
+      }
+      clearInviteEmailsDraft();
+
       persistLocalMetadata(String(workspaceId));
       router.push("/office");
       router.refresh();
@@ -245,7 +276,7 @@ export default function OnboardingPage() {
                 We&apos;ll configure workstations, meeting rooms, and collaboration zones for your team size.
               </p>
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                {teamSizePresets.map((preset) => {
+                {TEAM_SIZE_PRESETS.map((preset) => {
                   const active =
                     (preset.label === "1–5" && employeeCount <= 5) ||
                     (preset.label === "6–15" && employeeCount >= 6 && employeeCount <= 15) ||
@@ -297,7 +328,7 @@ export default function OnboardingPage() {
             <fieldset className="mt-7">
               <legend className="text-sm font-bold">What kind of team is this?</legend>
               <div className="mt-3 flex flex-wrap gap-2">
-                {workspaceTypes.map((item) => (
+                {WORKSPACE_TYPES.map((item) => (
                   <button
                     type="button"
                     key={item}
@@ -313,6 +344,58 @@ export default function OnboardingPage() {
                   </button>
                 ))}
               </div>
+            </fieldset>
+
+            <fieldset className="mt-7">
+              <legend className="flex items-center gap-2 text-sm font-bold">
+                <UserPlus size={16} className="text-[#4b7a5e]" /> Invite team members (optional)
+              </legend>
+              <p className="mt-1 text-xs text-[#68736b]">
+                Add teammate emails now and we&apos;ll prepare their workspace invites automatically.
+              </p>
+              <div className="mt-3 flex gap-2">
+                <input
+                  type="text"
+                  value={inviteInput}
+                  onChange={(event) => setInviteInput(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === ",") {
+                      event.preventDefault();
+                      addInviteEmails(inviteInput);
+                    }
+                  }}
+                  placeholder="teammate@company.com"
+                  aria-label="Teammate email"
+                  className="h-11 flex-1 rounded-xl border border-black/10 bg-white px-4 text-sm outline-none focus:border-[#4b7a5e]"
+                />
+                <button
+                  type="button"
+                  onClick={() => addInviteEmails(inviteInput)}
+                  className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-black/10 bg-white px-4 text-sm font-semibold text-[#173f2b] hover:border-black/25"
+                >
+                  <Plus size={15} /> Add
+                </button>
+              </div>
+              {inviteEmails.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {inviteEmails.map((email) => (
+                    <span
+                      key={email}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[#eef6e6] px-3 py-1 text-xs font-semibold text-[#173f2b]"
+                    >
+                      {email}
+                      <button
+                        type="button"
+                        aria-label={`Remove ${email}`}
+                        onClick={() => setInviteEmails((current) => current.filter((item) => item !== email))}
+                        className="rounded-full p-0.5 hover:bg-black/10"
+                      >
+                        <X size={12} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
             </fieldset>
 
             <fieldset className="mt-7">
