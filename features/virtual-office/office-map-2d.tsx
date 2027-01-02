@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { INTERACTION_ZONES, OFFICE_ROOMS, getOfficeRoomAt } from "./office-data";
+import { getCollidersForTemplate, getInteractionZonesForTemplate, getRoomsForTemplate } from "./office-templates";
+import { getOfficeSizingForTeamSize } from "./office-sizing";
 import { BLUEPRINT_BOUNDS, COLLIDERS, OFFICE_BOUNDS, resolveMovement } from "./collision";
 import { useOfficeStore } from "./store";
 import { OFFICE_OBJECT_CATALOG, officeObjectCollider, type OfficeObject } from "./office-object-catalog";
@@ -95,16 +97,18 @@ function useOfficeMovement() {
         const coffeeBoost = state.isCaffeinated ? 1.3 : 1.0;
         const ghostBoost = state.isGhost ? 1.15 : 1.0;
         const speed = 4.0 * sprintBoost * coffeeBoost * ghostBoost;
+        const baseColliders = getCollidersForTemplate(state.officeTemplate, COLLIDERS);
         const next = resolveMovement(state.player, {
           x: state.player.x + (dx / length) * speed * delta,
           z: state.player.z + (dz / length) * speed * delta,
-        }, state.officeObjects.length ? [...COLLIDERS, ...state.officeObjects.map(officeObjectCollider)] : COLLIDERS, state.isGhost);
+        }, state.officeObjects.length ? [...baseColliders, ...state.officeObjects.map(officeObjectCollider)] : baseColliders, state.isGhost);
         if (next.x === state.player.x && next.z === state.player.z && target) state.setClickTarget(null);
         state.setPlayerTransform(next.x, next.z, Math.atan2(dx, -dz));
       }
 
       const current = useOfficeStore.getState();
-      const nearest = INTERACTION_ZONES
+      const zones = getInteractionZonesForTemplate(current.officeTemplate, INTERACTION_ZONES);
+      const nearest = zones
         .map((zone) => ({ zone, distance: Math.hypot(zone.x - current.player.x, zone.z - current.player.z) }))
         .filter(({ zone, distance }) => distance <= zone.radius)
         .sort((a, b) => a.distance - b.distance)[0]?.zone;
@@ -347,6 +351,9 @@ function GatherAvatar({ player, local = false, isCaffeinated = false }: { player
 
 // Master component containing all 12 rooms rendered with rich architectural finishes matching media_1795281102875_7cf75968.jpg
 function ArchitecturalFurnishings() {
+  const teamSize = useOfficeStore((state) => state.teamSize);
+  const officeTemplate = useOfficeStore((state) => state.officeTemplate);
+  const sizing = useMemo(() => getOfficeSizingForTeamSize(teamSize), [teamSize]);
   return (
     <>
       {/* ========================================================
@@ -385,8 +392,17 @@ function ArchitecturalFurnishings() {
       </g>
 
       {/* ========================================================
-          2. DIRECTOR / FOUNDER CABIN (10' x 12') - TOP CENTER-LEFT
+          2. DIRECTOR / FOUNDER CABIN OR PRESENTATION EXTENSION
           ======================================================== */}
+      {officeTemplate === "client-lab" ? (
+        <g id="room-founder-cabin" aria-label="Presentation Hall Extension">
+          <rect x="424" y="36" width="194" height="258" rx="8" fill="url(#confCarpet)" stroke="#9fb8a5" strokeWidth="2.5" />
+          {/* Presentation Pitch Podium */}
+          <rect x="498" y="114" width="52" height="36" rx="6" fill="url(#darkWalnut)" stroke="#422515" strokeWidth="2.5" filter="url(#furnShadow)" />
+          <OfficeChair x={492} y={214} rotate={180} color="#35483f" />
+          <OfficeChair x={560} y={214} rotate={180} color="#35483f" />
+        </g>
+      ) : (
       <g id="room-founder-cabin" aria-label="Director / Founder Cabin">
         {/* Warm Walnut Parquet Floor Inlay */}
         <rect x="424" y="36" width="194" height="258" rx="8" fill="url(#walnutWood)" stroke="#c4a58b" strokeWidth="2" />
@@ -417,6 +433,7 @@ function ArchitecturalFurnishings() {
         {/* Corner Plant */}
         <ArchitecturalPlant x={450} y={60} scale={1.0} />
       </g>
+      )}
 
       {/* ========================================================
           3. MANAGER CABIN (10' x 12') - TOP CENTER-RIGHT
@@ -559,7 +576,7 @@ function ArchitecturalFurnishings() {
       </g>
 
       {/* ========================================================
-          7. WORKSTATIONS (20' x 14') - CENTER (8 DESKS)
+          7. WORKSTATIONS - DYNAMICALLY SIZED BY TEAM HEADCOUNT
           ======================================================== */}
       <g id="room-workstations" aria-label="Workstations Area">
         {/* Central Workspace Inlay Carpet */}
@@ -568,41 +585,27 @@ function ArchitecturalFurnishings() {
         {/* Central Acoustic Felt Privacy Partition between Desk Rows */}
         <rect x="412" y="446" width="382" height="9" rx="4.5" fill="#2d5241" stroke="#173125" strokeWidth="2" filter="url(#furnShadow)" />
 
-        {/* NORTH WORKSTATION ROW (4 Desks facing South) */}
-        {[426, 520, 614, 708].map((x, idx) => (
-          <g key={`north-workstation-${idx}`}>
-            {/* Desktop with Natural Wood Grain */}
+        {sizing.desks2D.map((desk) => (
+          <g
+            key={`workstation-${desk.deskIndex}`}
+            transform={`translate(${desk.x}, ${desk.y}) scale(${desk.scale})`}
+          >
             <g filter="url(#furnShadow)">
-              <rect x={x} y="394" width="86" height="50" rx="6" fill="url(#oakWood)" stroke="#523521" strokeWidth="3" />
-              <rect x={x + 6} y="400" width="74" height="38" rx="4" fill="#ba8054" />
+              <rect x={0} y={0} width="86" height="50" rx="6" fill="url(#oakWood)" stroke="#523521" strokeWidth="3" />
+              <rect x={6} y={6} width="74" height="38" rx="4" fill="#ba8054" />
               {/* Ultra-Thin Widescreen Monitor */}
-              <rect x={x + 18} y="433" width="50" height="8" rx="2" fill="#141d22" stroke="#2e3b43" strokeWidth="1" />
-              <rect x={x + 22} y="434" width="42" height="4" rx="1" fill="#38bdf8" opacity=".85" />
+              <rect x={18} y={desk.facing === "south" ? 39 : 3} width="50" height="8" rx="2" fill="#141d22" stroke="#2e3b43" strokeWidth="1" />
+              <rect x={22} y={desk.facing === "south" ? 40 : 5} width="42" height="4" rx="1" fill="#38bdf8" opacity=".85" />
               {/* Backlit Keyboard & Precision Mousepad */}
-              <rect x={x + 24} y="408" width="38" height="15" rx="2" fill="#1b2226" />
-              <rect x={x + 67} y="410" width="11" height="12" rx="2" fill="#283238" />
+              <rect x={24} y={desk.facing === "south" ? 14 : 22} width="38" height="15" rx="2" fill="#1b2226" />
+              <rect x={67} y={desk.facing === "south" ? 16 : 24} width="11" height="12" rx="2" fill="#283238" />
             </g>
-            {/* Ergonomic Office Task Chair (Facing South) */}
-            <OfficeChair x={x + 43} y={356} rotate={0} color="#214234" />
-          </g>
-        ))}
-
-        {/* SOUTH WORKSTATION ROW (4 Desks facing North) */}
-        {[426, 520, 614, 708].map((x, idx) => (
-          <g key={`south-workstation-${idx}`}>
-            {/* Desktop */}
-            <g filter="url(#furnShadow)">
-              <rect x={x} y="458" width="86" height="50" rx="6" fill="url(#oakWood)" stroke="#523521" strokeWidth="3" />
-              <rect x={x + 6} y="464" width="74" height="38" rx="4" fill="#ba8054" />
-              {/* Ultra-Thin Widescreen Monitor */}
-              <rect x={x + 18} y="461" width="50" height="8" rx="2" fill="#141d22" stroke="#2e3b43" strokeWidth="1" />
-              <rect x={x + 22} y="463" width="42" height="4" rx="1" fill="#38bdf8" opacity=".85" />
-              {/* Backlit Keyboard & Mousepad */}
-              <rect x={x + 24} y="480" width="38" height="15" rx="2" fill="#1b2226" />
-              <rect x={x + 67} y="482" width="11" height="12" rx="2" fill="#283238" />
-            </g>
-            {/* Ergonomic Office Task Chair (Facing North) */}
-            <OfficeChair x={x + 43} y={548} rotate={180} color="#214234" />
+            <OfficeChair
+              x={43}
+              y={desk.facing === "south" ? -38 : 90}
+              rotate={desk.facing === "south" ? 0 : 180}
+              color="#214234"
+            />
           </g>
         ))}
       </g>
@@ -807,19 +810,24 @@ export function OfficeMap2D() {
   const rotateOfficeObject = useOfficeStore((state) => state.rotateOfficeObject);
   const setOfficeObjects = useOfficeStore((state) => state.setOfficeObjects);
   const activeWorkspaceId = useOfficeStore((state) => state.activeWorkspaceId);
+  const teamSize = useOfficeStore((state) => state.teamSize);
+  const officeTemplate = useOfficeStore((state) => state.officeTemplate);
+  const sizing = useMemo(() => getOfficeSizingForTeamSize(teamSize), [teamSize]);
   const mapRef = useRef<SVGSVGElement>(null);
   const room = getOfficeRoomAt(player.x, player.z);
 
+  const activeRooms = useMemo(() => getRoomsForTemplate(officeTemplate, OFFICE_ROOMS), [officeTemplate]);
+  const activeZones = useMemo(() => getInteractionZonesForTemplate(officeTemplate, INTERACTION_ZONES), [officeTemplate]);
   const rooms = useMemo(
     () =>
-      OFFICE_ROOMS.map((item) => ({
+      activeRooms.map((item) => ({
         ...item,
         x: mapX(item.bounds.minX),
         y: mapY(item.bounds.minZ),
         w: mapX(item.bounds.maxX) - mapX(item.bounds.minX),
         h: mapY(item.bounds.maxZ) - mapY(item.bounds.minZ),
       })),
-    []
+    [activeRooms]
   );
 
   const walkToPointer = (event: React.PointerEvent<SVGSVGElement>) => {
@@ -1102,7 +1110,9 @@ export function OfficeMap2D() {
           <line x1={824} y1={294} x2={PAD + MAP_W} y2={294} stroke="#182126" strokeWidth="8" />
 
           {/* Vertical Interior Walls in North Row */}
-          <line x1={424} y1={PAD} x2={424} y2={294} stroke="#182126" strokeWidth="8" />
+          {officeTemplate !== "client-lab" && (
+            <line x1={424} y1={PAD} x2={424} y2={294} stroke="#182126" strokeWidth="8" />
+          )}
           <line x1={624} y1={PAD} x2={624} y2={294} stroke="#182126" strokeWidth="8" />
           <line x1={824} y1={PAD} x2={824} y2={294} stroke="#182126" strokeWidth="8" />
           <line x1={1024} y1={PAD} x2={1024} y2={294} stroke="#182126" strokeWidth="8" />
@@ -1122,23 +1132,64 @@ export function OfficeMap2D() {
           <line x1={545} y1={PAD + MAP_H} x2={655} y2={PAD + MAP_H} stroke="#faf8f2" strokeWidth="18" />
 
           {/* Elegant Architectural Room Badges */}
-          <RoomBadge x={227} y={270} title="CONFERENCE" subtitle="Client & Team Meetings (14' x 10')" />
-          <RoomBadge x={524} y={270} title="FOUNDER CABIN" subtitle="Private Office (10' x 12')" />
-          <RoomBadge x={724} y={270} title="MANAGER CABIN" subtitle="Workspace (10' x 12')" />
+          {officeTemplate === "client-lab" ? (
+            <RoomBadge x={326} y={270} title="PRESENTATION HALL" subtitle="Expanded Client Demos & Pitches (24' x 10')" />
+          ) : (
+            <>
+              <RoomBadge
+                x={227}
+                y={270}
+                title={officeTemplate === "product-studio" ? "STUDIO MEETING" : "CONFERENCE"}
+                subtitle={officeTemplate === "product-studio" ? "Cozy Team Syncs" : "Client & Team Meetings (14' x 10')"}
+              />
+              <RoomBadge
+                x={524}
+                y={270}
+                title={officeTemplate === "product-studio" ? "FOCUS POD A" : "FOUNDER CABIN"}
+                subtitle={officeTemplate === "product-studio" ? "Quiet Focus Booth" : "Private Office (10' x 12')"}
+              />
+            </>
+          )}
+          <RoomBadge
+            x={724}
+            y={270}
+            title={officeTemplate === "product-studio" ? "FOCUS POD B" : "MANAGER CABIN"}
+            subtitle={officeTemplate === "product-studio" ? "Quiet Focus Booth" : "Workspace (10' x 12')"}
+          />
           <RoomBadge x={920} y={270} title="PANTRY" subtitle="Coffee & Breaks (8' x 10')" />
           <RoomBadge x={1094} y={275} title="WASHROOMS" subtitle="Separate Facilities (6' x 7')" />
 
-          <RoomBadge x={195} y={560} title="COLLABORATION" subtitle="Brainstorming (12' x 10')" />
-          <RoomBadge x={603} y={568} title="WORKSTATIONS" subtitle="8 Focus Desks (20' x 14')" />
-          <RoomBadge x={996} y={566} title="PROJECT ROOM" subtitle="Plan & Launch (10' x 12')" />
+          <RoomBadge
+            x={195}
+            y={560}
+            title={officeTemplate === "product-studio" ? "OPEN STUDIO" : officeTemplate === "client-lab" ? "DISCOVERY ZONE" : "COLLABORATION"}
+            subtitle={officeTemplate === "product-studio" ? "Open Loft Tables" : officeTemplate === "client-lab" ? "Client Workshops" : "Brainstorming (12' x 10')"}
+          />
+          <RoomBadge x={603} y={568} title="WORKSTATIONS" subtitle={`${sizing.deskCount} Focus Desks`} />
+          <RoomBadge
+            x={996}
+            y={566}
+            title={officeTemplate === "client-lab" ? "CLIENT PROJECT LAB" : "PROJECT ROOM"}
+            subtitle={officeTemplate === "client-lab" ? "Client Delivery & Sprints" : "Plan & Launch (10' x 12')"}
+          />
 
-          <RoomBadge x={157} y={845} title="SERVER / IT" subtitle="Infrastructure (8' x 8')" />
+          <RoomBadge
+            x={157}
+            y={845}
+            title={officeTemplate === "product-studio" ? "MAKER CORNER" : "SERVER / IT"}
+            subtitle={officeTemplate === "product-studio" ? "Build & Infra" : "Infrastructure (8' x 8')"}
+          />
           <RoomBadge x={354} y={845} title="STORAGE" subtitle="Supplies & Utility (8' x 8')" />
           <RoomBadge x={600} y={830} title="RECEPTION" subtitle="Visitor Check-In (12' x 8')" />
-          <RoomBadge x={970} y={845} title="WAITING AREA" subtitle="Guest Seating (12' x 10')" />
+          <RoomBadge
+            x={970}
+            y={845}
+            title={officeTemplate === "client-lab" ? "CLIENT LOUNGE" : "WAITING AREA"}
+            subtitle={officeTemplate === "client-lab" ? "Client Hospitality Lounge" : "Guest Seating (12' x 10')"}
+          />
 
           {/* Interactive Zone Pulsing Rings */}
-          {INTERACTION_ZONES.map((zone) => {
+          {activeZones.map((zone) => {
             const isNear = Math.hypot(zone.x - player.x, zone.z - player.z) <= zone.radius;
             return (
               <g
@@ -1282,7 +1333,7 @@ export function OfficeMap2D() {
 
       {/* Bottom Room Jump Destinations Bar */}
       <nav className="office-room-jump" aria-label="Office destinations">
-        {OFFICE_ROOMS.filter((item) => !["washrooms", "storage-utility"].includes(item.id)).map((item) => (
+        {activeRooms.filter((item) => !["washrooms", "storage-utility"].includes(item.id)).map((item) => (
           <button
             key={item.id}
             type="button"

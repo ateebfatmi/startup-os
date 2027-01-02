@@ -7,6 +7,8 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Hand } from "lucide-react";
 import * as THREE from "three";
 import { COLLIDERS, OFFICE_BOUNDS, resolveMovement } from "./collision";
 import { INTERACTION_ZONES, OFFICE_ROOMS } from "./office-data";
+import { getCollidersForTemplate, getInteractionZonesForTemplate, getRoomsForTemplate } from "./office-templates";
+import { getOfficeSizingForTeamSize } from "./office-sizing";
 import { useOfficeStore } from "./store";
 import { useCallStore } from "@/features/communication/store";
 import { playChime, playCoffeeSound, playLofiMusic, playSlideClick, stopLofiMusic } from "./audio";
@@ -741,10 +743,11 @@ function LocalPlayer() {
     }
 
     const customObjects = useOfficeStore.getState().officeObjects;
+    const officeTemplate = useOfficeStore.getState().officeTemplate;
     const next = resolveMovement(
       { x: position.current.x, z: position.current.y },
       { x: position.current.x + velocity.current.x * delta, z: position.current.y + velocity.current.y * delta },
-      [...COLLIDERS, ...customObjects.map(officeObjectCollider)],
+      [...getCollidersForTemplate(officeTemplate, COLLIDERS), ...customObjects.map(officeObjectCollider)],
       isGhost
     );
 
@@ -772,7 +775,9 @@ function LocalPlayer() {
     }
 
     // Nearby interaction zone detection
-    const zone = INTERACTION_ZONES.find((item) => Math.hypot(item.x - next.x, item.z - next.z) <= item.radius);
+    const zone = getInteractionZonesForTemplate(officeTemplate, INTERACTION_ZONES).find(
+      (item) => Math.hypot(item.x - next.x, item.z - next.z) <= item.radius,
+    );
     const customAction = customObjects.find((item) => item.interaction && Math.hypot(item.transform.x - next.x, item.transform.z - next.z) <= 1.45);
 
     // AI Teammates proximity
@@ -1398,8 +1403,10 @@ function OfficeEnvironment() {
 }
 
 function RoomWayfinding() {
+  const officeTemplate = useOfficeStore((state) => state.officeTemplate);
+  const rooms = useMemo(() => getRoomsForTemplate(officeTemplate, OFFICE_ROOMS), [officeTemplate]);
   return <group>
-    {OFFICE_ROOMS.map((room) => <group key={room.id} position={[room.labelPosition.x, 0.055, room.labelPosition.z]}>
+    {rooms.map((room) => <group key={room.id} position={[room.labelPosition.x, 0.055, room.labelPosition.z]}>
       <mesh rotation-x={-Math.PI / 2}>
         <planeGeometry args={[2.55, 0.5]} />
         <meshBasicMaterial color="#fffdf7" transparent opacity={0.82} />
@@ -1764,6 +1771,7 @@ function RoomRug({
 }
 
 function Walls() {
+  const officeTemplate = useOfficeStore((state) => state.officeTemplate);
   return (
     <group>
       {/* Exterior Perimeter Walls (24m x 18m) */}
@@ -1789,7 +1797,9 @@ function Walls() {
       <InteriorWall position={[10.4, 0.7, -3.0]} size={[3.2, 1.4, 0.16]} />
 
       {/* North Row Vertical Walls */}
-      <InteriorWall position={[-3.5, 0.7, -6.0]} size={[0.16, 1.4, 6.0]} />
+      {officeTemplate !== "client-lab" && (
+        <InteriorWall position={[-3.5, 0.7, -6.0]} size={[0.16, 1.4, 6.0]} />
+      )}
       <InteriorWall position={[0.5, 0.7, -6.0]} size={[0.16, 1.4, 6.0]} />
       <InteriorWall position={[4.5, 0.7, -6.0]} size={[0.16, 1.4, 6.0]} />
       <InteriorWall position={[8.5, 0.7, -6.0]} size={[0.16, 1.4, 6.0]} />
@@ -1840,11 +1850,16 @@ function Wall({ position, size }: { position: [number, number, number]; size: [n
 }
 
 function GlassPartitions() {
+  const officeTemplate = useOfficeStore((state) => state.officeTemplate);
   return (
     <group>
-      {/* Collaboration Area Divider - framed portal with wide central walkthrough */}
-      <GlassPanel position={[-4.5, 0.75, -2.0]} depth={1.6} />
-      <GlassPanel position={[-4.5, 0.75, 2.0]} depth={1.6} />
+      {/* Collaboration Area Divider - omitted in product-studio for open loft flow */}
+      {officeTemplate !== "product-studio" && (
+        <>
+          <GlassPanel position={[-4.5, 0.75, -2.0]} depth={1.6} />
+          <GlassPanel position={[-4.5, 0.75, 2.0]} depth={1.6} />
+        </>
+      )}
       {/* Waiting Area Divider */}
       <GlassPanel position={[4.5, 0.75, 6.0]} depth={3.6} />
     </group>
@@ -2291,6 +2306,27 @@ function BoardroomScreen() {
 
 function FounderCabin() {
   const setIsSitting = useOfficeStore((state) => state.setIsSitting);
+  const officeTemplate = useOfficeStore((state) => state.officeTemplate);
+
+  if (officeTemplate === "client-lab") {
+    return (
+      <group position={[-1.5, 0, -6.0]}>
+        {/* Client Presentation Podium & Pitch Seating (expanded Presentation Hall) */}
+        <RoundedBox castShadow position={[-0.6, 0.55, -0.3]} args={[0.9, 1.1, 0.55]} radius={0.04}>
+          <meshStandardMaterial color="#3d281a" roughness={0.35} />
+        </RoundedBox>
+        <mesh position={[-0.6, 1.14, -0.25]} rotation-x={-0.2}>
+          <boxGeometry args={[0.42, 0.02, 0.28]} />
+          <meshStandardMaterial color="#1a1e1b" roughness={0.4} />
+        </mesh>
+        {[-0.65, 0.65].map((vx) => (
+          <group key={vx} position={[vx, 0, 1.0]} rotation-y={Math.PI} onClick={(e) => sitOnSeat(e, setIsSitting)}>
+            <Chair position={[0, 0, 0]} />
+          </group>
+        ))}
+      </group>
+    );
+  }
 
   return (
     <group position={[-1.5, 0, -6.0]}>
@@ -2584,16 +2620,15 @@ function CollaborationArea() {
 }
 
 function WorkstationsArea() {
-  const topRowX = [-3.0, -1.0, 1.0, 3.0] as const;
-  const bottomRowX = [-3.0, -1.0, 1.0, 3.0] as const;
+  const teamSize = useOfficeStore((state) => state.teamSize);
+  const sizing = useMemo(() => getOfficeSizingForTeamSize(teamSize), [teamSize]);
 
   return (
     <group position={[0, 0, 0]}>
-      {topRowX.map((x, idx) => (
-        <Desk key={`work-top-${idx}`} position={[x, 0, -1.15]} deskIndex={idx} />
-      ))}
-      {bottomRowX.map((x, idx) => (
-        <Desk key={`work-bottom-${idx}`} position={[x, 0, 1.15]} deskIndex={idx + 4} />
+      {sizing.desks3D.map((desk) => (
+        <group key={`work-desk-${desk.deskIndex}`} position={[desk.x, 0, desk.z]} scale={desk.scale}>
+          <Desk position={[0, 0, 0]} deskIndex={desk.deskIndex} />
+        </group>
       ))}
     </group>
   );

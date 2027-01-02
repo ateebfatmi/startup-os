@@ -1,4 +1,6 @@
 import { z } from "zod";
+import type { OfficeTemplateId } from "@/features/auth/company-intake";
+import { normalizeOfficeTemplate } from "@/features/virtual-office/office-templates";
 import { createSupabaseBrowserClient, hasSupabaseConfig } from "@/lib/supabase/client";
 import { DEFAULT_OFFICE_DESIGN, type OfficeDesignSettings } from "@/features/virtual-office/office-design";
 import { isUuid } from "./workspace-service";
@@ -11,6 +13,30 @@ const DesignSchema = z.object({
 });
 
 const localKey = (workspaceId: string) => `crewvilla-office-design:${workspaceId}`;
+const localTemplateKey = (workspaceId: string) => `crewvilla-office-template:${workspaceId}`;
+
+export async function loadOfficeTemplate(workspaceId: string): Promise<OfficeTemplateId> {
+  if (!hasSupabaseConfig || !isUuid(workspaceId)) {
+    if (typeof window === "undefined") return "remote-hq";
+    try {
+      return normalizeOfficeTemplate(
+        window.localStorage.getItem(localTemplateKey(workspaceId)) ||
+          window.localStorage.getItem("crewvilla-office-template"),
+      );
+    } catch {
+      return "remote-hq";
+    }
+  }
+  const { data, error } = await createSupabaseBrowserClient()
+    .from("office_layouts")
+    .select("template_key")
+    .eq("workspace_id", workspaceId)
+    .order("version", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) return "remote-hq";
+  return normalizeOfficeTemplate(data?.template_key);
+}
 
 export async function loadOfficeDesign(workspaceId: string): Promise<OfficeDesignSettings> {
   if (!hasSupabaseConfig || !isUuid(workspaceId)) {

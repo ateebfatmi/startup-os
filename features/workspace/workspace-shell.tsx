@@ -49,7 +49,7 @@ import type { Availability } from "@/features/virtual-office/types";
 import { ActivityView } from "./activity-view";
 import { DocumentsView } from "./documents-view";
 import { DEMO_WORKSPACE, fetchMyWorkspaces, isLocalWorkspaceId, type WorkspaceSummary } from "./workspace-service";
-import { loadOfficeDesign } from "./office-design-service";
+import { loadOfficeDesign, loadOfficeTemplate } from "./office-design-service";
 import { OfficeDesignView } from "./office-design-view";
 import { MeetingsView } from "./meetings-view";
 import { GoalsView } from "./goals-view";
@@ -232,15 +232,30 @@ function WorkspaceContent({ identity, workspaces, selectWorkspace }: { identity:
   const { signOut } = useClerk();
   useEffect(() => {
     const canManage = identity.workspaceRole === "owner" || identity.workspaceRole === "admin";
+    const activeWorkspace = workspaces.find((w) => w.id === identity.workspaceId);
+    let resolvedTeamSize = activeWorkspace?.teamSize;
+    if (!resolvedTeamSize && typeof window !== "undefined") {
+      try {
+        const stored = Number(window.localStorage.getItem("crewvilla-team-size"));
+        if (Number.isFinite(stored) && stored >= 1) resolvedTeamSize = stored;
+      } catch {
+        // Ignore storage access errors
+      }
+    }
     useOfficeStore.getState().setActiveWorkspaceId(identity.workspaceId);
+    useOfficeStore.getState().setTeamSize(resolvedTeamSize ?? 8);
     useOfficeStore.getState().setCanEditLayout(canManage);
     useOfficeStore.getState().setLayoutError(null);
     let active = true;
-    void Promise.all([loadOfficeDesign(identity.workspaceId), loadOfficeObjects(identity.workspaceId)]).then(([design, objects]) => {
-      if (active) { useOfficeStore.getState().setOfficeDesign(design); useOfficeStore.getState().setOfficeObjects(objects); }
+    void Promise.all([loadOfficeDesign(identity.workspaceId), loadOfficeTemplate(identity.workspaceId), loadOfficeObjects(identity.workspaceId)]).then(([design, officeTemplate, objects]) => {
+      if (active) {
+        useOfficeStore.getState().setOfficeDesign(design);
+        useOfficeStore.getState().setOfficeTemplate(officeTemplate);
+        useOfficeStore.getState().setOfficeObjects(objects);
+      }
     }).catch((error) => console.error("Could not load office design", error));
     return () => { active = false; };
-  }, [identity.workspaceId, identity.workspaceRole]);
+  }, [identity.workspaceId, identity.workspaceRole, workspaces]);
   useEffect(() => {
     closeWorkspacePanels();
     return closeWorkspacePanels;

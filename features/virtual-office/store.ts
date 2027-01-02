@@ -3,6 +3,8 @@
 import { create } from "zustand";
 import type { Availability, ConnectionState, InteractionKind, PlayerSnapshot } from "./types";
 import { DEFAULT_OFFICE_DESIGN, type OfficeDesignSettings } from "./office-design";
+import type { OfficeTemplateId } from "@/features/auth/company-intake";
+import { normalizeOfficeTemplate } from "./office-templates";
 import type { OfficeAssetKey, OfficeObject } from "./office-object-catalog";
 import { getOfficeRoomAt } from "./office-data";
 import { dispatchOfficeEvent } from "@/features/multiplayer/transport";
@@ -41,6 +43,8 @@ type OfficeState = {
   screenStream: MediaStream | null;
   presenterName: string | null;
   activeWorkspaceId: string | null;
+  teamSize: number;
+  officeTemplate: OfficeTemplateId;
   inSpotlight: boolean;
   screenShareError: string | null;
   avatarStatus: Availability;
@@ -107,6 +111,8 @@ type OfficeState = {
   setBoardroomSlide: (slide: number) => void;
   setScreenSharing: (active: boolean, stream?: MediaStream | null, presenterName?: string | null) => void;
   setActiveWorkspaceId: (workspaceId: string | null) => void;
+  setTeamSize: (teamSize: number) => void;
+  setOfficeTemplate: (template: OfficeTemplateId) => void;
   setScreenShareError: (error: string | null) => void;
   activeEmbedObjectId: string | null;
   setActiveEmbedObjectId: (id: string | null) => void;
@@ -317,6 +323,8 @@ export const useOfficeStore = create<OfficeState>((set) => {
   screenStream: null,
   presenterName: null,
   activeWorkspaceId: null,
+  teamSize: 8,
+  officeTemplate: "remote-hq",
   inSpotlight: false,
   screenShareError: null,
   activeEmbedObjectId: null,
@@ -576,6 +584,8 @@ export const useOfficeStore = create<OfficeState>((set) => {
       },
     };
   }),
+  setTeamSize: (teamSize) => set({ teamSize: Number.isFinite(teamSize) && teamSize >= 1 ? Math.round(teamSize) : 8 }),
+  setOfficeTemplate: (officeTemplate) => set({ officeTemplate: normalizeOfficeTemplate(officeTemplate) }),
   setScreenShareError: (screenShareError) => set({ screenShareError }),
   setActiveEmbedObjectId: (activeEmbedObjectId) => set({ activeEmbedObjectId }),
   updateOfficeObjectEmbedUrl: (id, embedUrl) => set((state) => ({
