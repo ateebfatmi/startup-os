@@ -360,7 +360,7 @@ export default function OnboardingPage() {
                       }
                     }}
                     autoComplete="name"
-                    className="h-10 w-full bg-transparent pl-9 pr-9 text-sm outline-none"
+                    className="h-10 w-full rounded-xl border-0 bg-transparent pl-9 pr-10 text-sm outline-none focus:outline-none focus-visible:outline-none focus-visible:ring-0"
                     placeholder="Ateeb Fatmi"
                   />
                   {displayName.trim() && displayName.trim() !== committedDisplayName && (
@@ -368,7 +368,7 @@ export default function OnboardingPage() {
                       type="button"
                       aria-label="Apply display name"
                       onClick={() => setCommittedDisplayName(displayName.trim())}
-                      className="mr-1.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#173f2b] text-[#c8f560] transition hover:bg-[#205339]"
+                      className="absolute right-1.5 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-lg bg-[#173f2b] text-[#c8f560] shadow-sm transition hover:bg-[#205339]"
                     >
                       <Check size={14} strokeWidth={2.6} />
                     </button>
@@ -386,7 +386,7 @@ export default function OnboardingPage() {
                       }
                     }}
                     autoComplete="organization"
-                    className="h-10 w-full bg-transparent pl-9 pr-9 text-sm outline-none"
+                    className="h-10 w-full rounded-xl border-0 bg-transparent pl-9 pr-10 text-sm outline-none focus:outline-none focus-visible:outline-none focus-visible:ring-0"
                     placeholder="e.g. Acme Studio"
                   />
                   {name.trim() && name.trim() !== committedName && (
@@ -394,7 +394,7 @@ export default function OnboardingPage() {
                       type="button"
                       aria-label="Apply organization name"
                       onClick={() => setCommittedName(name.trim())}
-                      className="mr-1.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#173f2b] text-[#c8f560] transition hover:bg-[#205339]"
+                      className="absolute right-1.5 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-lg bg-[#173f2b] text-[#c8f560] shadow-sm transition hover:bg-[#205339]"
                     >
                       <Check size={14} strokeWidth={2.6} />
                     </button>
@@ -610,7 +610,7 @@ function Field({ label, icon, children }: { label: string; icon: React.ReactNode
   return (
     <label className="text-xs font-bold uppercase tracking-wider text-[#536058]">
       {label}
-      <div className="relative mt-1.5 flex h-10 items-center rounded-xl border border-black/10 bg-white focus-within:border-[#4b7a5e]">
+      <div className="relative mt-1.5 flex h-10 items-center rounded-xl border border-black/10 bg-white transition focus-within:border-[#173f2b] focus-within:ring-2 focus-within:ring-[#173f2b]/15">
         <span className="pointer-events-none absolute left-3 text-[#68736b]">{icon}</span>
         {children}
       </div>
