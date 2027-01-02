@@ -53,6 +53,11 @@ export default function SignUpPage() {
             <span className="font-extrabold tracking-tight text-xl text-[#173f2b]">CrewVilla</span>
           </div>
 
+          <div className="mb-5 w-full text-center">
+            <h2 className="text-2xl font-extrabold tracking-tight text-[#17211b]">Create your CrewVilla HQ</h2>
+            <p className="mt-1 text-sm text-[#68736b]">Set up your organization’s virtual office in under a minute</p>
+          </div>
+
           <ClerkLoading>
             {showShieldsNotice && (
               <div className="mb-4 w-full rounded-2xl border border-amber-300 bg-amber-50/90 p-4 text-xs text-amber-900 shadow-sm backdrop-blur">
@@ -94,10 +99,19 @@ export default function SignUpPage() {
               signInUrl={nextPath === "/office" ? "/login" : `/login?next=${encodeURIComponent(nextPath)}`}
               appearance={{
                 elements: {
-                  formButtonPrimary: "bg-[#173f2b] hover:bg-[#205339] text-[#c8f560] transition-colors font-semibold",
-                  card: "shadow-panel rounded-[24px] border border-black/10 bg-[#fffdf7] w-full",
-                  headerTitle: "text-2xl font-extrabold text-[#173f2b]",
-                  headerSubtitle: "text-[#68736b]",
+                  rootBox: "w-full",
+                  cardBox: "w-full shadow-[0_20px_50px_rgba(16,32,24,0.08)] rounded-[24px]",
+                  card: "rounded-[24px] border border-black/[.08] bg-[#fffdf7] w-full shadow-none",
+                  headerTitle: "hidden",
+                  headerSubtitle: "hidden",
+                  formButtonPrimary:
+                    "h-11 rounded-xl bg-[#173f2b] hover:bg-[#205339] text-[#c8f560] transition-colors font-bold shadow-sm",
+                  formFieldInput:
+                    "h-11 rounded-xl border-black/15 bg-white focus:border-[#173f2b] focus:ring-[#173f2b]/20",
+                  socialButtonsBlockButton:
+                    "h-11 rounded-xl border border-black/12 bg-white hover:bg-black/[.02] transition-colors",
+                  socialButtonsBlockButtonText: "font-semibold text-neutral-800",
+                  footerActionLink: "font-bold text-[#173f2b] hover:text-[#205339]",
                 },
               }}
             />
